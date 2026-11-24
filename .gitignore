@@ -1,0 +1,39 @@
+# Euron Code (local memory and findings; rules and commands stay in git)
+.euron/cache/
+.euron/knowledge/
+.euron/security/
+.euron/settings.local.json
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_rsa*
+credentials.json
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# Logs
+*.log
+logs/
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# Node
+node_modules/
+.next/
+out/
+dist/
+

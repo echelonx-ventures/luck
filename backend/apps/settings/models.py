@@ -1,0 +1,97 @@
+"""Platform setting model with encrypted value storage."""
+
+import enum
+from datetime import datetime, timezone
+
+from typing import Optional
+
+from sqlalchemy import String, Boolean, DateTime, Enum, Text, func
+from sqlalchemy.orm import Mapped, mapped_column
+
+from core.database import Base
+
+
+class SettingCategory(str, enum.Enum):
+    system = "system"
+    encryption = "encryption"
+    api = "api"
+    smtp = "smtp"
+    astrology = "astrology"
+    rate_limit = "rate_limit"
+    payment = "payment"
+    i18n = "i18n"
+    auth = "auth"
+
+
+class PlatformSetting(Base):
+    """Runtime configurable platform setting — value is encrypted at rest.
+
+    Only bootstrapping env vars (database_url, encryption key, etc.) remain
+    in ``.env``; everything else lives here and is configurable from the admin UI.
+    """
+
+    __tablename__ = "platform_settings"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    key: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+
+    # Encrypted via Fernet (LUCK_SETTINGS_ENCRYPTION_KEY)
+    encrypted_value: Mapped[str] = mapped_column(Text, nullable=False)
+
+    # Plain text for non-secret settings
+    value: Mapped[str] = mapped_column(Text, nullable=True)
+
+    category: Mapped[SettingCategory] = mapped_column(
+        Enum(SettingCategory, name="setting_category"), nullable=False
+    )
+
+    # If True, the value is a secret and won't be returned in list endpoints
+    is_secret: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    description: Mapped[str] = mapped_column(String(500), nullable=True)
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+# ── Default settings seeded on first deploy ──────────────────────────────────
+# Each entry: (key, value, category, is_secret, description)
+
+DEFAULT_SETTINGS: list[tuple[str, Optional[str], SettingCategory, bool, str]] = [
+    # ── API ──
+    ("api_rate_limit_per_minute", "60", SettingCategory.api, False, "API rate limit (requests/minute)"),
+    # ── CORS ──
+    ("cors_origins", "http://localhost:3000", SettingCategory.api, False, "Allowed CORS origins (comma-separated)"),
+    # ── JWT ──
+    ("jwt_algorithm", "HS256", SettingCategory.auth, False, "JWT signing algorithm"),
+    ("jwt_expire_minutes", "1440", SettingCategory.auth, False, "JWT access token expiry (minutes)"),
+    # ── SMTP ──
+    ("smtp_host", "localhost", SettingCategory.smtp, False, "SMTP server hostname"),
+    ("smtp_port", "587", SettingCategory.smtp, False, "SMTP server port"),
+    ("smtp_user", "", SettingCategory.smtp, False, "SMTP username"),
+    ("smtp_password", None, SettingCategory.smtp, True, "SMTP password (secret)"),
+    ("from_email", "noreply@luck.example.com", SettingCategory.smtp, False, "From-address for outgoing emails"),
+    # ── Astrology ──
+    ("ephemeris_precision", "0.01", SettingCategory.astrology, False, "Ephemeris calculation precision"),
+    ("default_ayanamsa", "lahiri", SettingCategory.astrology, False, "Default ayanamsa system"),
+    ("default_house_system", "placidus", SettingCategory.astrology, False, "Default house system"),
+    # ── i18n ──
+    ("default_locale", "en", SettingCategory.i18n, False, "Default language locale code"),
+    ("supported_locales", "en,sa,hi,te,ta,kn,ml", SettingCategory.i18n, False,
+     "Comma-separated supported locale codes"),
+    # ── Payment ──
+    ("stripe_webhook_secret", None, SettingCategory.payment, True, "Stripe webhook signing secret"),
+    # ── Multi-tenant ──
+    ("default_tenant_slug", "default", SettingCategory.system, False, "Default tenant identifier"),
+    ("enforce_tenant_isolation", "True", SettingCategory.system, False, "Enforce tenant data isolation"),
+    # ── Cache ──
+    ("cache_ttl", "300", SettingCategory.system, False, "Default cache TTL (seconds)"),
+    # ── App ──
+    ("debug", "False", SettingCategory.system, False, "Enable debug mode"),
+    # ── Rate limit default ──
+    ("rate_limit_enabled", "True", SettingCategory.rate_limit, False, "Enable global rate limiter"),
+]

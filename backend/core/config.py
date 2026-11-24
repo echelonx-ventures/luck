@@ -1,0 +1,79 @@
+"""Application configuration via environment variables."""
+
+from typing import Annotated
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Root settings — reads all LUCK_* env vars via prefix."""
+
+    model_config = SettingsConfigDict(
+        env_file=(".env",),
+        env_file_encoding="utf-8",
+        env_prefix="LUCK_",
+        extra="ignore",
+    )
+
+    # App
+    app_name: str = "Luck Platform"
+    app_version: str = "0.0.0"
+    debug: bool = False
+    app_port: int = 8000
+    app_host: str = "0.0.0.0"
+
+    # Database
+    database_url: str = "postgresql+asyncpg://user:pass@localhost:5432/luck_dev"
+    pool_size: int = 5
+    max_overflow: int = 10
+
+    # Cache
+    redis_url: str = "redis://localhost:6379/0"
+    cache_ttl: int = 300
+
+    # JWT
+    jwt_secret: Annotated[str, Field(min_length=32)] = "CHANGE-ME-USE-A-REAL-SECRET-AT-LEAST-32-CHARS-HERE"
+    jwt_algorithm: str = "HS256"
+    jwt_expire_minutes: int = 1440
+
+    # API
+    api_prefix: str = "/api/v1"
+    rate_limit_per_minute: int = 60
+
+    # CORS (stored as comma-separated string, parsed into list)
+    cors_origins_str: str = "http://localhost:3000"
+
+    # Email
+    smtp_host: str = "localhost"
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    from_email: str = "noreply@luck.example.com"
+
+    # Astrology
+    ephemeris_precision: float = 0.01
+    default_ayanamsa: str = "lahiri"
+    default_house_system: str = "placidus"
+
+    # Multi-tenant
+    default_tenant_slug: str = "default"
+    enforce_tenant_isolation: bool = True
+
+    # i18n
+    default_locale: str = "en"
+    supported_locales_str: str = "en,sa,hi,te,ta,kn,ml"
+
+    # Payment
+    stripe_webhook_secret: str = ""
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [v.strip() for v in self.cors_origins_str.split(",") if v.strip()]
+
+    @property
+    def supported_locales(self) -> list[str]:
+        return [v.strip() for v in self.supported_locales_str.split(",") if v.strip()]
+
+
+settings = Settings()
