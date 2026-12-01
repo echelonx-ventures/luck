@@ -59,18 +59,20 @@ class TenantMiddleware(BaseHTTPMiddleware):
     """Attach resolved tenant to request.state and set PostgreSQL session variables for RLS."""
 
     async def dispatch(self, request: Request, call_next) -> Response:
-        # Skip tenant resolution for auth routes (login, register, etc.)
-        if request.url.path.startswith("/api/v1/auth"):
-            return await call_next(request)
+        # For auth routes, we still extract tenant info but don't enforce it
+        # This ensures RLS session variables are set for auth endpoints
+        is_auth_route = request.url.path.startswith("/api/v1/auth")
 
         tenant_slug = _extract_tenant_slug(request)
 
-        if tenant_slug is None and settings.enforce_tenant_isolation:
+        # Only enforce tenant isolation for non-auth routes
+        if tenant_slug is None and settings.enforce_tenant_isolation and not is_auth_route:
             return JSONResponse(
                 status_code=404,
                 content={"detail": "Tenant not found"},
             )
 
+        # Use default tenant if none found (for auth routes or when isolation not enforced)
         tenant_slug = tenant_slug or settings.default_tenant_slug
         request.state.tenant_slug = tenant_slug
 
