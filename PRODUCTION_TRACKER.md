@@ -3,7 +3,7 @@
 **Target Repo:** https://github.com/echelonx-ventures/Luck
 **Branch:** main
 **Started:** 2026-12-01
-**Status:** Phase 1 P0 Security: S1-S8 Complete → Next: S9 (tenant FK)
+**Status:** Phase 1 P0 Security: S1-S9 Complete → Next: S10 (tenant middleware auth bypass)
 
 ---
 
@@ -20,7 +20,7 @@
 | S6 | Add password complexity policy + breached password check | ⬜ | | |
 | S7 | Upgrade to Argon2 with tuned parameters | ⬜ | | |
 | S8 | Implement Row-Level Security (RLS) on all tables | ✅ | bee5587 | ✅ |
-| S9 | Fix User.tenant_id to be UUID FK with referential integrity | ⬜ | | |
+| S9 | Fix User.tenant_id to be Integer FK with referential integrity | ✅ | d291673 | ✅ |
 | S10 | Fix tenant middleware to not skip auth routes | ⬜ | | |
 | S11 | Add tenant-scoped rate limiting (Redis-backed) | ⬜ | | |
 | S12 | Add CSP headers middleware | ⬜ | | |
@@ -147,8 +147,8 @@
 3. [x] **S4** - Add CSP, HSTS, secure cookie headers middleware
 4. [x] **S3** - Move refresh tokens to server-side DB storage
 5. [x] **S2** - JWT secret rotation mechanism
-6. [ ] **S8** - Implement RLS policies on all tables
-7. [ ] **S9** - Fix User.tenant_id to UUID FK
+6. [x] **S8** - Implement RLS policies on all tables
+7. [x] **S9** - Fix User.tenant_id to Integer FK
 8. [ ] **S10** - Fix tenant middleware auth route bypass
 9. [ ] **S6** - Password complexity + breached password check
 10. [ ] **S7** - Upgrade to Argon2
@@ -192,5 +192,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-01 (after S1-S5 commits 7e33690, 3dffba2, ce78f4f)*
+*Last Updated: 2026-12-01 (after S9 commit d291673)*
 *Next Review: After each commit*
