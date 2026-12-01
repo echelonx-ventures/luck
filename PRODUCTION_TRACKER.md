@@ -3,7 +3,7 @@
 **Target Repo:** https://github.com/echelonx-ventures/Luck
 **Branch:** main
 **Started:** 2026-12-01
-**Status:** Phase 1 P0 Security: S1, S4, S5 Complete → Continuing with S3, S2, S8...
+**Status:** Phase 1 P0 Security: S1, S3, S4, S5 Complete → Next: S2 (JWT rotation), S8 (RLS)
 
 ---
 
@@ -14,7 +14,7 @@
 |---|------|--------|--------|----------|
 | S1 | Generate production JWT secrets (64 chars per env) | ✅ | 7e33690 | ✅ |
 | S2 | Implement JWT secret rotation mechanism | ⬜ | | |
-| S3 | Move refresh tokens to server-side storage (DB) | ⬜ | | |
+| S3 | Move refresh tokens to server-side storage (DB) | ✅ | 3dffba2 | ✅ |
 | S4 | Add HTTPS/TLS enforcement (HSTS, Secure cookies, CSP) | ✅ | 7e33690 | ✅ |
 | S5 | Fix password reset token leak (email instead of API return) | ✅ | 7e33690 | ✅ |
 | S6 | Add password complexity policy + breached password check | ⬜ | | |
@@ -145,11 +145,11 @@
 1. [x] **S1** - Generate production JWT secrets
 2. [x] **S5** - Fix password reset token leak (email token, don't return in API)
 3. [x] **S4** - Add CSP, HSTS, secure cookie headers middleware
-4. [ ] **S8** - Implement RLS policies on all tables
-5. [ ] **S9** - Fix User.tenant_id to UUID FK
-6. [ ] **S10** - Fix tenant middleware auth route bypass
-7. [ ] **S3** - Move refresh tokens to server-side DB storage
-8. [ ] **S2** - JWT secret rotation mechanism
+4. [x] **S3** - Move refresh tokens to server-side DB storage
+5. [ ] **S2** - JWT secret rotation mechanism
+6. [ ] **S8** - Implement RLS policies on all tables
+7. [ ] **S9** - Fix User.tenant_id to UUID FK
+8. [ ] **S10** - Fix tenant middleware auth route bypass
 9. [ ] **S6** - Password complexity + breached password check
 10. [ ] **S7** - Upgrade to Argon2
 11. [ ] **S11** - Tenant-scoped rate limiting (Redis)
@@ -192,5 +192,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-01 (after S1, S4, S5 commit 7e33690)*
+*Last Updated: 2026-12-01 (after S1, S3, S4, S5 commits 7e33690, 3dffba2)*
 *Next Review: After each commit*
