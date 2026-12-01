@@ -1,28 +1,254 @@
-"""Shared test fixtures."""
+"""Shared test fixtures for the Luck platform backend."""
+from __future__ import annotations
 
 import sys
+import tempfile
 from pathlib import Path
+from typing import AsyncGenerator, AsyncIterator
 
+from fastapi import Request
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
-# Ensure the backend package is importable regardless of cwd.
-_BACKEND = Path(__file__).resolve().parent.parent
-if str(_BACKEND) not in sys.path:
-    sys.path.insert(0, str(_BACKEND))
+# Ensure the project root is on sys.path so both `from backend.…` and `from api.…` work.
+ROOT = str(Path(__file__).resolve().parent.parent)
+sys.path.insert(0, ROOT)
 
+from core.database import get_db  # noqa: E402
 
-@pytest.fixture
-def anyio_backend():
-    return "asyncio"
+# ---------------------------------------------------------------------------
+# Database cleanup — truncate all tables before each test
+# ---------------------------------------------------------------------------
+
+TABLES = ("audit_log", "users", "tenants", "platform_settings", "roles", "permissions", "role_permissions")
 
 
 @pytest_asyncio.fixture
-async def client() -> AsyncClient:
-    """Return an async HTTP client wired to the FastAPI app."""
-    from api.app import app
+async def _engine() -> AsyncIterator[AsyncEngine]:
+    """Shared test engine: creates all tables once, then truncates per-test."""
+    from core.config import settings
+    from core.database import Base
+    # Import ALL models so enum types and columns are registered before create_all
+    # noinspection PyUnresolvedReferences
+    from apps.auth.models import User  # noqa: F401
+    # noinspection PyUnresolvedReferences
+    from apps.settings.models import AuditLog, PlatformSetting  # noqa: F401
+    # noinspection PyUnresolvedReferences
+    from apps.tenant.models import Tenant  # noqa: F401
+    # noinspection PyUnresolvedReferences
+    from apps.rbac.models import Role, Permission, role_permissions  # noqa: F401
+    # noinspection PyUnresolvedReferences
+    from apps.chart.models import BirthChart  # noqa: F401
+    # noinspection PyUnresolvedReferences
+    from apps.dasha.models import DashaPeriod  # noqa: F401
+    # noinspection PyUnresolvedReferences
+    from apps.transit.models import TransitReading  # noqa: F401
+    # noinspection PyUnresolvedReferences
+    from apps.yoga.models import YogaReading  # noqa: F401
 
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as c:
+    # Use a separate test database so tests don't wipe the running backend's data
+    test_db_url = f"sqlite+aiosqlite:///{tempfile.gettempdir()}/luck_test.db"
+    e = create_async_engine(test_db_url)
+    async with e.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
+        await conn.run_sync(Base.metadata.create_all)
+    yield e
+    await e.dispose()
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _truncate_tables(_engine: AsyncEngine) -> None:
+    """Remove all data before each test so prior runs leave no residue."""
+    from apps.settings.models import DEFAULT_SETTINGS, PlatformSetting
+    from core.rate_limiter import reset_rate_limiter_cache
+    from sqlalchemy import select, text
+
+    reset_rate_limiter_cache()
+
+    async with _engine.begin() as conn:
+        # SQLite doesn't support TRUNCATE; use DELETE instead
+        if _engine.dialect.name == "sqlite":
+            for t in TABLES:
+                await conn.execute(text(f'DELETE FROM "{t}"'))
+            # sqlite_sequence may not exist on a fresh DB
+            try:
+                await conn.execute(text('DELETE FROM sqlite_sequence'))
+            except Exception:
+                pass
+        else:
+            for t in TABLES:
+                await conn.execute(text(f'TRUNCATE "{t}" RESTART IDENTITY CASCADE'))
+
+    # Re-seed default platform settings so tests can read them.
+    # Use a fresh connection so it doesn't compete with test sessions on _engine.
+    async with _engine.begin() as conn:
+        for key_, default_, category_, encrypted_, desc_ in DEFAULT_SETTINGS:
+            existing = (await conn.execute(
+                select(PlatformSetting).where(PlatformSetting.key == key_)
+            )).scalar_one_or_none()
+            if existing is None:
+                val = default_.value if hasattr(default_, 'value') and not isinstance(default_, str) else default_
+                await conn.execute(
+                    PlatformSetting.__table__.insert().values(
+                        key=key_,
+                        category=category_,
+                        value=str(val),
+                        description=desc_,
+                        is_secret=bool(encrypted_),
+                    )
+                )
+
+
+# ---------------------------------------------------------------------------
+# Database engine / session per test
+# ---------------------------------------------------------------------------
+
+
+@pytest_asyncio.fixture
+async def session(_engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
+    """Yield a clean DB session for direct DB operations; rolls back on exit."""
+    _sm = async_sessionmaker(_engine, class_=AsyncSession, expire_on_commit=False)
+    async with _sm() as s:
+        await s.begin()
+        try:
+            yield s
+        finally:
+            await s.rollback()
+
+
+@pytest_asyncio.fixture
+async def async_session(_engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
+    """Yield a committed session on the shared test engine (for direct async DB tests)."""
+    sm = async_sessionmaker(_engine, class_=AsyncSession, expire_on_commit=False)
+    async with sm() as s:
+        await s.begin()
+        try:
+            yield s
+            await s.commit()
+        except Exception:
+            await s.rollback()
+            raise
+
+
+# ---------------------------------------------------------------------------
+# HTTP test client — one engine shared by the whole fixture lifetime
+# ---------------------------------------------------------------------------
+
+
+@pytest_asyncio.fixture
+async def client() -> AsyncGenerator[AsyncClient, None]:
+    """HTTP client backed by a private engine (cleaned on teardown).
+
+    All HTTP requests during this fixture's lifetime share one engine, so
+    data committed by one request is visible to the next.
+    """
+    from api.app import create_application
+    from core.rate_limiter import reset_rate_limiter_cache
+    import tempfile
+
+    reset_rate_limiter_cache()
+    test_db_url = f"sqlite+aiosqlite:///{tempfile.gettempdir()}/luck_test.db"
+    engine = create_async_engine(test_db_url, echo=False)
+    _sm = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+    async def _test_get_db(request: Request) -> AsyncGenerator[AsyncSession, None]:
+        # SQLite doesn't support RLS, so just use the session without SET LOCAL
+        async with _sm() as s:
+            try:
+                yield s
+            except Exception as exc:
+                # Don't catch HTTPException - let FastAPI handle it
+                from fastapi import HTTPException
+                if isinstance(exc, HTTPException):
+                    raise
+                import traceback, sys
+                print(f"\n### _test_get_db caught: {type(exc).__name__}: {exc}", file=sys.stderr)
+                traceback.print_exc()
+                await s.rollback()
+                raise
+            finally:
+                await s.commit()
+
+    app_instance = create_application()
+    app_instance.dependency_overrides[get_db] = _test_get_db
+    # Store engine on app state for middleware to check dialect
+    app_instance.state.engine = engine
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app_instance), base_url="http://test"
+    ) as c:
         yield c
+
+    await engine.dispose()
+
+
+@pytest_asyncio.fixture
+async def auth_client(client: AsyncClient) -> AsyncGenerator[AsyncClient, None]:
+    """HTTP client logged in as a user (read-only permissions).
+
+    Registers and logs in via HTTP on the *client* fixture (same DB engine),
+    then returns a fresh AsyncClient on the same app (same engine).
+    ``client`` is used only for the registration/login HTTP calls; the
+    returned client also shares the same engine.
+    """
+    # Find the app that *client* uses — it's the underlying transport's app.
+    # We need the same app instance (with the same dependency_overrides).
+    app = client._transport.app  # type: ignore[union-attr]
+
+    # Register user
+    resp = await client.post("/api/v1/auth/register", json={
+        "email": "auth_user@test.com",
+        "password": "Auth@123",
+        "name": "Auth User",
+        "role": "user",
+    })
+    assert resp.status_code == 200, f"Register failed: {resp.text}"
+
+    # Login
+    resp = await client.post("/api/v1/auth/login", json={
+        "email": "auth_user@test.com",
+        "password": "Auth@123",
+    })
+    assert resp.status_code == 200, f"Login failed: {resp.text}"
+    token = resp.json()["access_token"]
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as ac:
+        ac.headers["Authorization"] = f"Bearer {token}"
+        yield ac
+
+
+@pytest_asyncio.fixture
+async def admin_client(client: AsyncClient) -> AsyncGenerator[AsyncClient, None]:
+    """HTTP client logged in as an admin (full permissions).
+
+    Registers and logs in via HTTP on the *client* fixture (same DB engine),
+    then returns a fresh AsyncClient on the same app (same engine).
+    """
+    app = client._transport.app  # type: ignore[union-attr]
+
+    # Register admin
+    resp = await client.post("/api/v1/auth/register", json={
+        "email": "admin_user@test.com",
+        "password": "AdminClient@123",
+        "name": "Admin User",
+        "role": "admin",
+    })
+    assert resp.status_code == 200, f"Register failed: {resp.text}"
+
+    # Login
+    resp = await client.post("/api/v1/auth/login", json={
+        "email": "admin_user@test.com",
+        "password": "AdminClient@123",
+    })
+    assert resp.status_code == 200, f"Login failed: {resp.text}"
+    token = resp.json()["access_token"]
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as ac:
+        ac.headers["Authorization"] = f"Bearer {token}"
+        yield ac
