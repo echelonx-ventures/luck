@@ -1,0 +1,131 @@
+"""FastAPI routes for authentication."""
+
+from __future__ import annotations
+
+import logging
+
+from fastapi import APIRouter, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.database import get_db
+
+from .dependencies import get_current_user
+from .models import User
+from .schemas import (
+    AuthResponse,
+    ChangePassword,
+    ForgotPasswordRequest,
+    RefreshRequest,
+    RegisterResponse,
+    ResetPasswordRequest,
+    TokenResponse,
+    UserCreate,
+    UserLogin,
+    UserOut,
+)
+from .service import AuthService
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+# ── dependency helpers ───────────────────────────────────────────────────────
+
+def _get_service(session: AsyncSession = Depends(get_db)) -> AuthService:
+    return AuthService(session)
+
+
+# ── endpoints ────────────────────────────────────────────────────────────────
+
+@router.post("/register", response_model=RegisterResponse)
+async def register(
+    body: UserCreate,
+    service: AuthService = Depends(_get_service),
+):
+    user, access, refresh = await service.register(
+        body.email, body.password, body.name, body.role
+    )
+    await service.session.commit()
+    return RegisterResponse(
+        access_token=access,
+        refresh_token=refresh,
+        token_type="bearer",
+        user=UserOut.model_validate(user),
+    )
+
+
+@router.post("/login", response_model=TokenResponse)
+async def login(
+    body: UserLogin,
+    service: AuthService = Depends(_get_service),
+):
+    user, access, refresh = await service.login(body.email, body.password)
+    return TokenResponse(
+        access_token=access,
+        refresh_token=refresh,
+        token_type="bearer",
+        user=UserOut.model_validate(user),
+    )
+
+
+@router.get("/me", response_model=UserOut)
+async def me(user: User = Depends(get_current_user)):
+    return UserOut.model_validate(user)
+
+
+@router.post("/refresh", response_model=AuthResponse)
+async def refresh(
+    body: RefreshRequest,
+    service: AuthService = Depends(_get_service),
+):
+    user, access, new_refresh = await service.refresh(body.refresh_token)
+    return AuthResponse(
+        access_token=access,
+        refresh_token=new_refresh,
+        token_type="bearer",
+        user=UserOut.model_validate(user),
+    )
+
+
+@router.put("/password")
+async def change_password(
+    body: ChangePassword,
+    user: User = Depends(get_current_user),
+    service: AuthService = Depends(_get_service),
+):
+    await service.change_password(user.email, body.old_password, body.new_password)
+    await service.session.commit()
+    return {"detail": "Password changed successfully"}
+
+
+@router.post("/forgot-password")
+async def forgot_password(
+    body: ForgotPasswordRequest,
+    service: AuthService = Depends(_get_service),
+):
+    """Request a password-reset token.
+
+    Always returns 200 to avoid leaking which emails exist.
+    The reset token is sent via email (not returned in API response).
+    """
+    token = await service.create_reset_token(body.email)
+    if token:
+        # In production, send email with reset link
+        # For now, log it (dev only) - NEVER return in API response
+        import logging
+        logger = logging.getLogger(__name__)
+        logger.warning(f"DEV MODE: Password reset token for {body.email}: {token}")
+        # TODO: Implement actual email sending via EmailService
+    await service.session.commit()
+    return {"detail": "If the email exists, a reset link has been sent"}
+
+
+@router.post("/reset-password")
+async def reset_password(
+    body: ResetPasswordRequest,
+    service: AuthService = Depends(_get_service),
+):
+    user = await service.reset_password(body.token, body.new_password)
+    await service.session.commit()
+    return {"detail": "Password reset successfully"}

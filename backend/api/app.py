@@ -15,6 +15,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from core.config import settings
 from core.database import _engine, init_db
 from core.middleware import TenantMiddleware
+from core.security_headers import add_security_headers_middleware
+import logging
 
 
 @asynccontextmanager
@@ -22,17 +24,27 @@ async def _lifespan(app: FastAPI):
     """Startup / shutdown: initialise database, then clean up on exit."""
     await init_db()
     app.state.engine = _engine
-    # Seed default platform settings if table is empty
+    # Seed default platform settings, roles, tenant and admin user
     try:
-        from apps.settings.service import settings_service
+        from core.config import settings as cfg
         from core.database import async_session
+        from core.seeder import seed_all
+        from core.cache import cache
 
         async with async_session() as session:
-            await settings_service.seed_defaults(session)
+            result = await seed_all(session, cfg)
+            await session.commit()
+            logging.info("Seed complete: %s", result)
     except Exception:  # noqa: BLE001
-        import logging
+        logging.warning("Could not seed defaults", exc_info=True)
 
-        logging.warning("Could not seed default settings", exc_info=True)
+    # Connect to Redis cache if available
+    try:
+        if hasattr(settings, "REDIS_HOST") and settings.REDIS_HOST:
+            cache.connect(settings.REDIS_HOST, settings.REDIS_PORT)
+    except Exception:
+        pass
+
     yield
     await app.state.engine.dispose()
 
@@ -44,6 +56,7 @@ def create_application() -> FastAPI:
         title=settings.app_name,
         version=settings.app_version,
         lifespan=_lifespan,
+        redirect_slashes=False,
     )
 
     app.add_middleware(TenantMiddleware)
@@ -72,6 +85,11 @@ def create_application() -> FastAPI:
             return response
 
     app.add_middleware(RequestIdMiddleware)
+
+    # ------------------------------------------------------------------
+    # Security Headers (CSP, HSTS, etc.)
+    # ------------------------------------------------------------------
+    add_security_headers_middleware(app)
 
     # ------------------------------------------------------------------
     # Exception handlers
@@ -115,11 +133,13 @@ def create_application() -> FastAPI:
     @app.exception_handler(Exception)
     async def generic_exception_handler(request: Request, exc: Exception) -> JSONResponse:  # noqa: ARG001
         import logging
+        import traceback
 
-        logging.exception("Unhandled exception")
+        tb = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+        logging.exception("Unhandled exception: %s\n%s", exc, tb)
         return JSONResponse(
             status_code=500,
-            content={"detail": "Internal server error"},
+            content={"detail": f"{type(exc).__name__}: {exc}"},
         )
 
     # ------------------------------------------------------------------
@@ -139,12 +159,46 @@ def create_application() -> FastAPI:
     # ------------------------------------------------------------------
     # Router mounting
     # ------------------------------------------------------------------
-    from apps.settings.router import router as settings_router  # noqa: F811,E402
-    app.include_router(settings_router)
+    from apps.auth.router import router as auth_router
+    from apps.settings.router import router as settings_router
+    from apps.tenant.router import router as tenant_router
+    from apps.rbac.router import router as rbac_router
+    from apps.astrology.router import router as astrology_router
+    from apps.astrology.matchmaking_router import router as matchmaking_router
+    from apps.reports.router import router as reports_router
+    from apps.chart.share_router import router as share_router
+    from apps.chart.router import router as chart_router
+    from apps.dasha.router import router as dasha_router
+    from apps.transit.router import get_transit_router
+    transit_router = get_transit_router()
+    from apps.yoga.router import get_yoga_router
+    yoga_router = get_yoga_router()
+    from apps.auth.admin_router import router as admin_users_router
+    from apps.notifications.router import router as notifications_router
+    from core.rate_limiter import RateLimitMiddleware
 
-    # TODO: mount API routers here, e.g.:
-    #   from .routers import auth, charts, users
-    #   app.include_router(auth.router, prefix=settings.api_prefix)
+    # Register exception handlers so custom AppErrors become HTTP responses
+    from core.errors import register_exception_handlers
+    register_exception_handlers(app)
+
+    app.include_router(settings_router, prefix=settings.api_prefix)
+    app.include_router(auth_router, prefix=settings.api_prefix)
+    app.include_router(tenant_router, prefix=settings.api_prefix)
+    app.include_router(rbac_router, prefix=settings.api_prefix)
+    app.include_router(astrology_router, prefix=settings.api_prefix)
+    app.include_router(chart_router, prefix=settings.api_prefix)
+    app.include_router(dasha_router, prefix=settings.api_prefix)
+    app.include_router(transit_router, prefix=settings.api_prefix)
+    app.include_router(yoga_router, prefix=settings.api_prefix)
+    app.include_router(admin_users_router)  # has own prefix /api/admin/users
+    app.include_router(notifications_router, prefix=settings.api_prefix)
+    app.include_router(matchmaking_router, prefix=settings.api_prefix)
+    app.include_router(reports_router, prefix=settings.api_prefix)
+    app.include_router(share_router, prefix=settings.api_prefix)
+
+    # Rate limiting on auth endpoints
+    auth_path = f"{settings.api_prefix}/auth"
+    app.add_middleware(RateLimitMiddleware, paths=[f"{auth_path}/login", f"{auth_path}/register"])
 
     return app
 

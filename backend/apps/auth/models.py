@@ -1,0 +1,83 @@
+"""SQLAlchemy models for authentication."""
+
+from datetime import datetime, timezone
+from enum import Enum
+
+from sqlalchemy import Boolean, DateTime, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column
+
+from core.database import Base
+
+
+class Permission(str, Enum):
+    """Granular action-level permissions, checked at route level via JWT claims."""
+    SETTINGS_READ = "settings:read"
+    SETTINGS_WRITE = "settings:write"
+    TENANT_READ = "tenant:read"
+    TENANT_WRITE = "tenant:write"
+    TENANT_CREATE = "tenant:create"
+    TENANT_UPDATE = "tenant:update"
+    TENANT_DELETE = "tenant:delete"
+    USER_READ = "user:read"
+    USER_CREATE = "user:create"
+    USER_UPDATE = "user:update"
+    USER_DELETE = "user:delete"
+    AUDIT_READ = "audit:read"
+
+
+# ── Role → set of Permission strings ────────────────────────────────────────
+ROLE_PERMISSIONS: dict[str, set[str]] = {
+    "super_admin": {p.value for p in Permission},
+    "admin": {
+        Permission.SETTINGS_READ.value,
+        Permission.SETTINGS_WRITE.value,
+        Permission.TENANT_READ.value,
+        Permission.TENANT_WRITE.value,
+        Permission.TENANT_CREATE.value,
+        Permission.TENANT_UPDATE.value,
+        Permission.TENANT_DELETE.value,
+        Permission.USER_READ.value,
+        Permission.USER_CREATE.value,
+        Permission.USER_UPDATE.value,
+        Permission.USER_DELETE.value,
+        Permission.AUDIT_READ.value,
+    },
+    "user": {
+        Permission.SETTINGS_READ.value,
+        Permission.TENANT_READ.value,
+        Permission.USER_READ.value,
+    },
+}
+
+
+def permissions_for_role(role: str) -> list[str]:
+    """Return the sorted list of permission strings for a given role name."""
+    return sorted(ROLE_PERMISSIONS.get(role, set()))
+
+
+class User(Base):
+    """End-user account."""
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
+    role: Mapped[str] = mapped_column(String(50), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_superuser: Mapped[bool] = mapped_column(Boolean, default=False)
+    tenant_id: Mapped[str] = mapped_column(String(100), nullable=True)
+    # Password reset fields
+    reset_token: Mapped[str] = mapped_column(String(128), nullable=True, index=True)
+    reset_token_expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )

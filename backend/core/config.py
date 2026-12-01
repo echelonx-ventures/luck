@@ -33,9 +33,12 @@ class Settings(BaseSettings):
     cache_ttl: int = 300
 
     # JWT
-    jwt_secret: Annotated[str, Field(min_length=32)] = "CHANGE-ME-USE-A-REAL-SECRET-AT-LEAST-32-CHARS-HERE"
+    jwt_secret: Annotated[str, Field(min_length=32)]  # Required: set via LUCK_JWT_SECRET env var (64+ chars for production)
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 1440
+    jwt_refresh_expire_minutes: int = 10080  # 7 days
+    jwt_secret_rotation_enabled: bool = False
+    jwt_previous_secrets: str = ""  # Comma-separated list of previous secrets for rotation
 
     # API
     api_prefix: str = "/api/v1"
