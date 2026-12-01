@@ -3,7 +3,7 @@
 **Target Repo:** https://github.com/echelonx-ventures/Luck
 **Branch:** main
 **Started:** 2026-12-01
-**Status:** Phase 1 P0 Security: S1, S3, S4, S5 Complete → Next: S2 (JWT rotation), S8 (RLS)
+**Status:** Phase 1 P0 Security: S1, S2, S3, S4, S5 Complete → Next: S8 (RLS), S9 (tenant FK)
 
 ---
 
@@ -13,7 +13,7 @@
 | # | Task | Status | Commit | Verified |
 |---|------|--------|--------|----------|
 | S1 | Generate production JWT secrets (64 chars per env) | ✅ | 7e33690 | ✅ |
-| S2 | Implement JWT secret rotation mechanism | ⬜ | | |
+| S2 | Implement JWT secret rotation mechanism | ✅ | ce78f4f | ✅ |
 | S3 | Move refresh tokens to server-side storage (DB) | ✅ | 3dffba2 | ✅ |
 | S4 | Add HTTPS/TLS enforcement (HSTS, Secure cookies, CSP) | ✅ | 7e33690 | ✅ |
 | S5 | Fix password reset token leak (email instead of API return) | ✅ | 7e33690 | ✅ |
@@ -146,7 +146,7 @@
 2. [x] **S5** - Fix password reset token leak (email token, don't return in API)
 3. [x] **S4** - Add CSP, HSTS, secure cookie headers middleware
 4. [x] **S3** - Move refresh tokens to server-side DB storage
-5. [ ] **S2** - JWT secret rotation mechanism
+5. [x] **S2** - JWT secret rotation mechanism
 6. [ ] **S8** - Implement RLS policies on all tables
 7. [ ] **S9** - Fix User.tenant_id to UUID FK
 8. [ ] **S10** - Fix tenant middleware auth route bypass
@@ -192,5 +192,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-01 (after S1, S3, S4, S5 commits 7e33690, 3dffba2)*
+*Last Updated: 2026-12-01 (after S1-S5 commits 7e33690, 3dffba2, ce78f4f)*
 *Next Review: After each commit*
