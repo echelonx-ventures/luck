@@ -1,0 +1,196 @@
+# Production Readiness Tracker — Luck Vedic Astrology SaaS
+
+**Target Repo:** https://github.com/echelonx-ventures/Luck
+**Branch:** main
+**Started:** 2026-12-01
+**Status:** Phase 1 P0 Security: S1, S4, S5 Complete → Continuing with S3, S2, S8...
+
+---
+
+## 📋 MASTER CHECKLIST
+
+### Phase 1: Critical Security (P0) — Week 1-2
+| # | Task | Status | Commit | Verified |
+|---|------|--------|--------|----------|
+| S1 | Generate production JWT secrets (64 chars per env) | ✅ | 7e33690 | ✅ |
+| S2 | Implement JWT secret rotation mechanism | ⬜ | | |
+| S3 | Move refresh tokens to server-side storage (DB) | ⬜ | | |
+| S4 | Add HTTPS/TLS enforcement (HSTS, Secure cookies, CSP) | ✅ | 7e33690 | ✅ |
+| S5 | Fix password reset token leak (email instead of API return) | ✅ | 7e33690 | ✅ |
+| S6 | Add password complexity policy + breached password check | ⬜ | | |
+| S7 | Upgrade to Argon2 with tuned parameters | ⬜ | | |
+| S8 | Implement Row-Level Security (RLS) on all tables | ⬜ | | |
+| S9 | Fix User.tenant_id to be UUID FK with referential integrity | ⬜ | | |
+| S10 | Fix tenant middleware to not skip auth routes | ⬜ | | |
+| S11 | Add tenant-scoped rate limiting (Redis-backed) | ⬜ | | |
+| S12 | Add CSP headers middleware | ⬜ | | |
+| S13 | Add XSS sanitization on all text inputs | ⬜ | | |
+| S14 | Add GDPR data export/delete endpoints | ⬜ | | |
+| S15 | Add data retention policies + auto-purge | ⬜ | | |
+| S16 | Add immutable audit log hash chain | ⬜ | | |
+| S17 | Add consent management (cookies, processing) | ⬜ | | |
+| S18 | Add PII encryption at rest | ⬜ | | |
+
+### Phase 2: Core Platform Features (P1) — Week 3-8
+| # | Task | Status | Commit | Verified |
+|---|------|--------|--------|----------|
+| B1 | Stripe integration + webhooks | ⬜ | | |
+| B2 | Subscription lifecycle (create, pause, cancel, resume) | ⬜ | | |
+| B3 | Invoice generation + PDF | ⬜ | | |
+| B4 | Usage metering (charts, predictions, API calls) | ⬜ | | |
+| B5 | Multi-currency (USD, EUR, INR) with conversion | ⬜ | | |
+| B6 | Dunning management, grace periods | ⬜ | | |
+| B7 | Refunds, disputes, chargebacks | ⬜ | | |
+| B8 | Tax calculation (GST, VAT) | ⬜ | | |
+| N1 | SMTP email service + transactional emails | ⬜ | | |
+| N2 | Email templates (i18n) | ⬜ | | |
+| N3 | Push notifications (FCM/APNs) | ⬜ | | |
+| N4 | In-app notification center API | ⬜ | | |
+| N5 | Webhook delivery with retry + signature verification | ⬜ | | |
+| A1 | Ephemeris validation test suite vs Swiss Ephemeris | ⬜ | | |
+| A2 | Ayanamsa validation (Lahiri, Raman, KP) | ⬜ | | |
+| A3 | House system validation (all 18) | ⬜ | | |
+| A4 | Dasha calculations (Vimshottari, Yogini, Koota) | ⬜ | | |
+| A5 | Transit orb configuration per aspect type | ⬜ | | |
+| A6 | Yoga detection (30+) implementation + validation | ⬜ | | |
+| R1 | PDF generation engine (WeasyPrint) | ⬜ | | |
+| R2 | Birth chart report template | ⬜ | | |
+| R3 | Kundali matching report | ⬜ | | |
+| R4 | Yearly prediction report | ⬜ | | |
+| R5 | White-label branding on reports | ⬜ | | |
+| R6 | Multi-language report generation | ⬜ | | |
+| R7 | Async report generation + notification | ⬜ | | |
+| AI1 | Local LLM inference (ONNX/llama.cpp) | ⬜ | | |
+| AI2 | Prompt engineering for astrology predictions | ⬜ | | |
+| AI3 | RAG over classical texts | ⬜ | | |
+| AI4 | WebSocket chat handler | ⬜ | | |
+| AI5 | Human astrologer booking system | ⬜ | | |
+| AI6 | Tier-gated chat limits | ⬜ | | |
+| M1 | MCP server implementation | ⬜ | | |
+| M2 | MCP tool definitions | ⬜ | | |
+| M3 | Vector store (pgvector) + embedding model | ⬜ | | |
+| M4 | Classical text indexing pipeline | ⬜ | | |
+
+### Phase 3: Operational Excellence (P2) — Week 9-14
+| # | Task | Status | Commit | Verified |
+|---|------|--------|--------|----------|
+| O1 | Structured JSON logging with tenant context | ⬜ | | |
+| O2 | Request tracing (OpenTelemetry) | ⬜ | | |
+| O3 | Prometheus metrics (latency, errors, cache hit rate) | ⬜ | | |
+| O4 | Health check with DB/Redis connectivity | ⬜ | | |
+| O5 | Sentry integration wired | ⬜ | | |
+| O6 | Alerting rules (PagerDuty/Slack) | ⬜ | | |
+| D1 | Migration rollback testing in CI | ⬜ | | |
+| D2 | Production seed data (default tenant, roles, settings) | ⬜ | | |
+| D3 | Backup/restore strategy | ⬜ | | |
+| D4 | Connection pooling monitoring | ⬜ | | |
+| D5 | Query performance analysis (pg_stat_statements) | ⬜ | | |
+| C1 | Cache invalidation strategy | ⬜ | | |
+| C2 | Ephemeris position caching (Redis) | ⬜ | | |
+| C3 | Per-tenant cache namespacing | ⬜ | | |
+| C4 | Redis cluster/sentinel for HA | ⬜ | | |
+| RL1 | Per-tenant / per-user rate limits (Redis) | ⬜ | | |
+| RL2 | Adaptive rate limiting (burst handling) | ⬜ | | |
+| RL3 | WAF rules (SQLi, XSS, path traversal) | ⬜ | | |
+| CI1 | Fix CI: frontend tests without continue-on-error | ⬜ | | |
+| CI2 | Add E2E tests (Playwright) | ⬜ | | |
+| CI3 | Add security scanning (SAST/DAST/dependency audit) | ⬜ | | |
+| CI4 | Add staging deployment | ⬜ | | |
+| CI5 | Add DB migration testing in CI (forward + rollback) | ⬜ | | |
+| CI6 | Add performance benchmarks | ⬜ | | |
+
+### Phase 4: Frontend & Polish (P3) — Week 15-18
+| # | Task | Status | Commit | Verified |
+|---|------|--------|--------|----------|
+| F1 | Chart detail page (/charts/[id]) with visualization | ⬜ | | |
+| F2 | Predictions page with AI display + transit timeline | ⬜ | | |
+| F3 | Matching page (Kundali compatibility UI) | ⬜ | | |
+| F4 | Chat page (WebSocket UI + human booking) | ⬜ | | |
+| F5 | Billing page (plan selector, payment form, invoices) | ⬜ | | |
+| F6 | Marketplace page (astrologer cards, booking flow) | ⬜ | | |
+| F7 | Admin tenants page (CRUD, branding editor) | ⬜ | | |
+| F8 | User settings page (profile, language, notifications, 2FA) | ⬜ | | |
+| I1 | i18n infrastructure (20+ locales) | ⬜ | | |
+| I2 | Backend translation files (JSON) | ⬜ | | |
+| I3 | Frontend i18n (next-intl) | ⬜ | | |
+| I4 | RTL support (Urdu, Arabic) | ⬜ | | |
+| I5 | Astrology term glossary per language | ⬜ | | |
+| T1 | Auth tests → 90%+ | ⬜ | | |
+| T2 | RBAC tests → 90%+ | ⬜ | | |
+| T3 | Astrology engine tests → 80%+ | ⬜ | | |
+| T4 | Multi-tenant isolation tests → 100% | ⬜ | | |
+| T5 | API integration tests → 80%+ | ⬜ | | |
+| T6 | Frontend component tests → 70%+ | ⬜ | | |
+| T7 | E2E user journeys (5 critical paths) | ⬜ | | |
+
+### Phase 5: Deployment & Launch (P4) — Week 19-22
+| # | Task | Status | Commit | Verified |
+|---|------|--------|--------|----------|
+| DEP1 | Production Dockerfiles (multi-stage, optimized) | ⬜ | | |
+| DEP2 | Production docker-compose (SSL termination, reverse proxy) | ⬜ | | |
+| DEP3 | CI/CD pipeline (auto-deploy on merge) | ⬜ | | |
+| DEP4 | Load testing (1000 concurrent users) | ⬜ | | |
+| DEP5 | Security audit (OWASP top 10, dependency scan) | ⬜ | | |
+| DEP6 | Documentation (API docs, tenant setup, architecture) | ⬜ | | |
+| DEP7 | Health checks (liveness + readiness probes) | ⬜ | | |
+| DEP8 | Automated DB backups with point-in-time recovery | ⬜ | | |
+
+---
+
+## 🎯 CURRENT SPRINT: Phase 1 - Critical Security (P0)
+
+### Sprint Goal: Fix all P0 security vulnerabilities before any feature work
+
+### This Week's Tasks (in order):
+1. [x] **S1** - Generate production JWT secrets
+2. [x] **S5** - Fix password reset token leak (email token, don't return in API)
+3. [x] **S4** - Add CSP, HSTS, secure cookie headers middleware
+4. [ ] **S8** - Implement RLS policies on all tables
+5. [ ] **S9** - Fix User.tenant_id to UUID FK
+6. [ ] **S10** - Fix tenant middleware auth route bypass
+7. [ ] **S3** - Move refresh tokens to server-side DB storage
+8. [ ] **S2** - JWT secret rotation mechanism
+9. [ ] **S6** - Password complexity + breached password check
+10. [ ] **S7** - Upgrade to Argon2
+11. [ ] **S11** - Tenant-scoped rate limiting (Redis)
+12. [ ] **S12** - CSP headers
+13. [ ] **S13** - XSS sanitization
+14. [ ] **S14** - GDPR export/delete endpoints
+15. [ ] **S15** - Data retention policies
+16. [ ] **S16** - Immutable audit log hash chain
+17. [ ] **S17** - Consent management
+18. [ ] **S18** - PII encryption at rest
+
+---
+
+## 📝 COMMIT CONVENTION
+
+```
+<type>(<scope>): <subject>
+
+<body>
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+```
+
+**Types:** feat, fix, security, refactor, test, chore, docs, ci
+**Scopes:** auth, tenant, rbac, ephemeris, chart, billing, email, frontend, ci, security, db
+
+---
+
+## 🔄 WORKFLOW PER TASK
+
+1. **Implement** the feature/fix
+2. **Test** locally (unit + integration)
+3. **Verify** no regressions (run full test suite)
+4. **Commit** with proper message
+5. **Push** to remote
+6. **Verify** CI passes on GitHub
+7. **Update** this tracker ✅
+8. **Move** to next task
+
+---
+
+*Last Updated: 2026-12-01 (after S1, S4, S5 commit 7e33690)*
+*Next Review: After each commit*
