@@ -2,6 +2,7 @@
 
 Provides password verification, access/refresh token creation,
 and token decoding using the project's ``Settings`` for secrets.
+Supports JWT secret rotation via multiple valid secrets.
 """
 import hashlib
 import secrets
@@ -86,6 +87,80 @@ def get_jwt_algorithm() -> str:
     from .config import settings
 
     return settings.jwt_algorithm
+
+
+def get_jwt_secrets() -> list[str]:
+    """Return all valid JWT secrets for token verification (current + previous).
+
+    The first secret in the list is the current signing secret.
+    Previous secrets are kept for verification during rotation grace period.
+    """
+    from .config import settings
+
+    secrets_list = [settings.jwt_secret]
+    if settings.jwt_secret_rotation_enabled and settings.jwt_previous_secrets:
+        prev_secrets = [s.strip() for s in settings.jwt_previous_secrets.split(",") if s.strip()]
+        secrets_list.extend(prev_secrets)
+    return secrets_list
+
+
+def get_current_jwt_secret() -> str:
+    """Return the current JWT signing secret (for creating new tokens)."""
+    return get_jwt_secrets()[0]
+
+
+def decode_token(token: str) -> dict[str, Any]:
+    """Decode and verify a JWT token, trying all valid secrets (rotation support).
+
+    Raises:
+        ValueError: If the token is missing, expired, or otherwise invalid with all secrets.
+    """
+    secrets_list = get_jwt_secrets()
+    last_error = None
+
+    for secret in secrets_list:
+        try:
+            return jwt.decode(token, secret, algorithms=[get_jwt_algorithm()])
+        except JWTError as e:
+            last_error = e
+            continue
+
+    # If we get here, all secrets failed
+    raise ValueError(f"Invalid token: {last_error}")
+
+
+def create_access_token(
+    subject: str,
+    expires_delta: timedelta,
+    token_data: dict[str, Any] | None = None,
+) -> str:
+    """Create a short-lived JWT access token.
+
+    Args:
+        subject: Typically a user ID or tenant identifier.
+        expires_delta: How long the token remains valid.
+        token_data: Extra claims to embed (e.g. tenant_id, roles).
+
+    Returns:
+        The encoded JWT string.
+    """
+    to_encode = {"sub": subject} | (token_data or {})
+    expire = datetime.now(timezone.utc) + expires_delta
+    to_encode["exp"] = expire
+    return jwt.encode(to_encode, get_current_jwt_secret(), algorithm=get_jwt_algorithm())
+
+
+def create_refresh_token(
+    subject: str,
+    expires_delta: timedelta,
+) -> str:
+    """Create a long-lived JWT refresh token."""
+    expire = datetime.now(timezone.utc) + expires_delta
+    return jwt.encode(
+        {"sub": subject, "exp": expire, "type": "refresh"},
+        get_current_jwt_secret(),
+        algorithm=get_jwt_algorithm(),
+    )
 
 
 def hash_refresh_token(token: str) -> str:
