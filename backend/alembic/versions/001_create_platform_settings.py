@@ -1,6 +1,6 @@
 """create platform_settings table.
 
-Revision ID: 001_create_platform_settings
+Revision ID: 001
 Revises: 
 Create Date: 2026-01-01 00:00:00.000000
 
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers
-revision: str = "001_create_platform_settings"
+revision: str = "001"
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -44,4 +44,4 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_table("platform_settings")
-    # The enum type is dropped when the table is dropped in Postgres.
+    op.execute("DROP TYPE IF EXISTS settingcategory")

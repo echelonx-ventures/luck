@@ -1,0 +1,29 @@
+"""Pydantic schemas for report generation configuration and results."""
+
+from pydantic import BaseModel, Field
+
+
+class ReportConfig(BaseModel):
+    """Configuration for generating an astrology PDF report.
+
+    chart_data should contain the full BirthChartResponse-like dict
+    (including calculated_data with planets, houses, aspects),
+    plus optionally dasha and yoga data computed separately.
+    """
+
+    chart_data: dict = Field(
+        ...,
+        description="Full birth chart data dict including calculated_data",
+    )
+    include_dasha: bool = True
+    include_yogas: bool = True
+    include_transits: bool = True
+    include_aspects: bool = True
+
+
+class ReportResult(BaseModel):
+    """Result of a PDF report generation."""
+
+    pdf_bytes: bytes = Field(..., description="Generated PDF file content")
+    filename: str = Field(..., description="Suggested file name, e.g. chart-report.pdf")
+    page_count: int = Field(..., ge=1, description="Total number of pages in the PDF")

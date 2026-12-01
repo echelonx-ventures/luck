@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import base64
 import os
+import uuid
 from cryptography.fernet import Fernet
 from contextlib import contextmanager
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.settings.models import PlatformSetting, SettingCategory, DEFAULT_SETTINGS
+from apps.settings.models import AuditLog, PlatformSetting, SettingCategory, DEFAULT_SETTINGS
 from core.database import async_session
 
 
@@ -23,7 +24,7 @@ class _SettingsService:
             key_b64 = Fernet.generate_key()
             os.environ["LUCK_SETTINGS_ENCRYPTION_KEY"] = base64.urlsafe_b64encode(key_b64).decode()
         self._fernet = Fernet(key_b64)
-        self._cache: dict[str, PlatformSetting] | None = None
+        self._cache: dict[str, dict] | None = None
 
     # ── encryption helpers ────────────────────────────────────────────────
 
@@ -42,20 +43,58 @@ class _SettingsService:
 
     # ── caching ──────────────────────────────────────────────────────────
 
-    async def _load_all(self, session: AsyncSession) -> dict[str, PlatformSetting]:
+    async def _load_all(self, session: AsyncSession) -> dict[str, dict]:
         result = await session.execute(select(PlatformSetting))
-        mapping: dict[str, PlatformSetting] = {}
+        mapping: dict[str, dict] = {}
         for row in result.scalars().all():
-            mapping[row.key] = row
+            mapping[row.key] = {
+                "id": row.id,
+                "key": row.key,
+                "value": row.value,
+                "encrypted_value": row.encrypted_value,
+                "category": row.category,
+                "is_secret": row.is_secret,
+                "description": row.description,
+                "created_at": row.created_at,
+                "updated_at": row.updated_at,
+            }
         return mapping
 
-    async def _get_all(self, session: AsyncSession) -> dict[str, PlatformSetting]:
+    async def _get_all(self, session: AsyncSession) -> dict[str, dict]:
         if self._cache is None:
             self._cache = await self._load_all(session)
         return self._cache
 
     def invalidate_cache(self) -> None:
         self._cache = None
+
+    # ── audit logging ───────────────────────────────────────────────────
+
+    async def log_audit(
+        self,
+        session: AsyncSession,
+        user_id: int | None,
+        action: str,
+        resource_type: str,
+        resource_id: str | None = None,
+        details: dict | None = None,
+        ip_address: str | None = None,
+        user_agent: str | None = None,
+    ) -> None:
+        """Record an audit log entry."""
+        import json
+
+        details_str = json.dumps(details) if details else None
+        entry = AuditLog(
+            user_id=user_id,
+            action=action,
+            resource_type=resource_type,
+            resource_id=resource_id,
+            details=details_str,
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+        session.add(entry)
 
     # ── public API ───────────────────────────────────────────────────────
 
@@ -68,7 +107,7 @@ class _SettingsService:
         finally:
             session.close()
 
-    async def get_setting(self, session: AsyncSession, key: str) -> PlatformSetting | None:
+    async def get_setting(self, session: AsyncSession, key: str) -> dict | None:
         mapping = await self._get_all(session)
         return mapping.get(key)
 
@@ -77,41 +116,48 @@ class _SettingsService:
         if setting is None:
             return default
         # Secrets always live in encrypted_value
-        if setting.is_secret:
-            return self.decrypt(setting.encrypted_value)
+        if setting["is_secret"]:
+            return self.decrypt(setting["encrypted_value"])
         # Non-secrets: plain value column takes precedence; fall back to encrypted
-        if setting.value is not None:
-            return setting.value
-        return self.decrypt(setting.encrypted_value)
+        if setting["value"] is not None:
+            return setting["value"]
+        return self.decrypt(setting["encrypted_value"])
 
     async def list_settings(
         self, session: AsyncSession, category: SettingCategory | None = None
-    ) -> list[PlatformSetting]:
+    ) -> list[dict]:
         result = await self._get_all(session)
         if category is None:
-            return sorted(result.values(), key=lambda s: s.key)
+            return sorted(result.values(), key=lambda s: s["key"])
         return sorted(
-            (s for s in result.values() if s.category == category),
-            key=lambda s: s.key,
+            (s for s in result.values() if s["category"] == category),
+            key=lambda s: s["key"],
         )
 
     async def upsert_setting(
         self, session: AsyncSession, key: str, value: str | None,
         category: SettingCategory, is_secret: bool = False,
         description: str | None = None,
-    ) -> PlatformSetting:
+    ) -> dict:
         existing = await self.get_setting(session, key)
         if existing:
-            if is_secret or existing.is_secret:
-                existing.encrypted_value = self.encrypt(value)
-                existing.value = None
+            if is_secret or existing["is_secret"]:
+                existing["encrypted_value"] = self.encrypt(value)
+                existing["value"] = None
             else:
-                existing.value = value
-                existing.encrypted_value = self.encrypt("")
+                existing["value"] = value
+                existing["encrypted_value"] = self.encrypt("")
             if description is not None:
-                existing.description = description
-            if is_secret != existing.is_secret:
-                existing.is_secret = is_secret
+                existing["description"] = description
+            if is_secret != existing["is_secret"]:
+                existing["is_secret"] = is_secret
+            # Write back to DB
+            db_row = (await session.execute(select(PlatformSetting).where(PlatformSetting.key == key))).scalars().first()
+            if db_row:
+                db_row.value = existing["value"]
+                db_row.encrypted_value = existing["encrypted_value"]
+                db_row.description = existing["description"]
+                db_row.is_secret = existing["is_secret"]
             self.invalidate_cache()
         else:
             encrypted = self.encrypt(value) if is_secret else self.encrypt("")
@@ -126,14 +172,19 @@ class _SettingsService:
             )
             session.add(new_row)
             self.invalidate_cache()
-        await session.commit()
-        # Refresh to get server-side defaults
-        if existing:
-            await session.refresh(existing)
-        else:
-            await session.refresh(new_row)
-            existing = new_row
-        return existing
+        await session.flush()
+        db_row = (await session.execute(select(PlatformSetting).where(PlatformSetting.key == key))).scalars().first()
+        return {
+            "id": db_row.id,
+            "key": db_row.key,
+            "value": db_row.value,
+            "encrypted_value": db_row.encrypted_value,
+            "category": db_row.category,
+            "is_secret": db_row.is_secret,
+            "description": db_row.description,
+            "created_at": db_row.created_at,
+            "updated_at": db_row.updated_at,
+        }
 
     async def seed_defaults(self, session: AsyncSession) -> None:
         """Insert any default setting that does not yet exist."""
@@ -149,12 +200,12 @@ class _SettingsService:
         mapping = await self._get_all(session)
         result: dict[str, str] = {}
         for setting in mapping.values():
-            if setting.is_secret:
-                plaintext = self.decrypt(setting.encrypted_value)
+            if setting["is_secret"]:
+                plaintext = self.decrypt(setting["encrypted_value"])
             else:
-                plaintext = setting.value or self.decrypt(setting.encrypted_value)
+                plaintext = setting["value"] or self.decrypt(setting["encrypted_value"])
             if plaintext is not None:
-                result[setting.key] = plaintext
+                result[setting["key"]] = plaintext
         return result
 
 

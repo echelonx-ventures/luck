@@ -1,14 +1,39 @@
 """Platform setting model with encrypted value storage."""
 
 import enum
+import uuid
 from datetime import datetime, timezone
 
-from typing import Optional
-
-from sqlalchemy import String, Boolean, DateTime, Enum, Text, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Integer, String, Text, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.database import Base
+
+
+class AuditLog(Base):
+    """Log of admin / platform configuration changes."""
+
+    __tablename__ = "audit_log"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    action: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    resource_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    resource_id: Mapped[str] = mapped_column(String(256), nullable=True)
+    details: Mapped[str] = mapped_column(Text, nullable=True)
+    ip_address: Mapped[str] = mapped_column(String(45), nullable=True)
+    user_agent: Mapped[str] = mapped_column(String(1024), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    tenant = relationship("Tenant", foreign_keys=[tenant_id])
+    user = relationship("User", foreign_keys=[user_id])
 
 
 class SettingCategory(str, enum.Enum):
@@ -36,7 +61,7 @@ class PlatformSetting(Base):
     key: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
 
     # Encrypted via Fernet (LUCK_SETTINGS_ENCRYPTION_KEY)
-    encrypted_value: Mapped[str] = mapped_column(Text, nullable=False)
+    encrypted_value: Mapped[str] = mapped_column(Text, nullable=True)
 
     # Plain text for non-secret settings
     value: Mapped[str] = mapped_column(Text, nullable=True)
@@ -61,7 +86,7 @@ class PlatformSetting(Base):
 # ── Default settings seeded on first deploy ──────────────────────────────────
 # Each entry: (key, value, category, is_secret, description)
 
-DEFAULT_SETTINGS: list[tuple[str, Optional[str], SettingCategory, bool, str]] = [
+DEFAULT_SETTINGS: list[tuple[str, str | None, SettingCategory, bool, str]] = [
     # ── API ──
     ("api_rate_limit_per_minute", "60", SettingCategory.api, False, "API rate limit (requests/minute)"),
     # ── CORS ──
@@ -91,6 +116,7 @@ DEFAULT_SETTINGS: list[tuple[str, Optional[str], SettingCategory, bool, str]] = 
     # ── Cache ──
     ("cache_ttl", "300", SettingCategory.system, False, "Default cache TTL (seconds)"),
     # ── App ──
+    ("app.name", "Luck", SettingCategory.system, False, "Application display name"),
     ("debug", "False", SettingCategory.system, False, "Enable debug mode"),
     # ── Rate limit default ──
     ("rate_limit_enabled", "True", SettingCategory.rate_limit, False, "Enable global rate limiter"),

@@ -1,0 +1,37 @@
+# Python cache & bytecode
+__pycache__/
+*.pyc
+*.pyo
+
+# Test artefacts
+.pytest_cache/
+tests/
+
+# Virtual environments
+.venv/
+venv/
+
+# Node (if any tooling installs deps locally)
+node_modules/
+
+# OS / editor
+.DS_Store
+*.swp
+*.swo
+*~
+
+# Documentation (not needed at runtime)
+*.md
+LICENSE
+
+# IDE
+.idea/
+.vscode/
+*.sublime-*
+
+# Coverage reports
+.coverage
+htmlcov/
+
+# Log files
+*.log

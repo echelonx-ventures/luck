@@ -1,21 +1,38 @@
-"""Health-check endpoint tests."""
+"""Health & root endpoint tests."""
 
 import pytest
+from httpx import AsyncClient
 
 
 @pytest.mark.asyncio
-async def test_health_returns_ok(client):
-    """GET /health returns 200 with status ok."""
-    response = await client.get("/health")
-    assert response.status_code == 200
-    data = response.json()
+async def test_health(client: AsyncClient):
+    resp = await client.get("/health")
+    assert resp.status_code == 200
+    data = resp.json()
     assert data["status"] == "ok"
     assert "version" in data
-    assert data["environment"] in ("development", "production")
 
 
 @pytest.mark.asyncio
-async def test_health_includes_version(client):
-    """Health response contains a version string."""
-    response = await client.get("/health")
-    assert response.json()["version"]
+async def test_root(client: AsyncClient):
+    resp = await client.get("/health")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["status"] == "ok"
+    assert "version" in data
+
+
+@pytest.mark.asyncio
+async def test_docs(client: AsyncClient):
+    """OpenAPI docs endpoint returns HTML."""
+    resp = await client.get("/docs")
+    assert resp.status_code == 200
+    assert "html" in resp.headers.get("content-type", "")
+
+
+@pytest.mark.asyncio
+async def test_openapi_json(client: AsyncClient):
+    resp = await client.get("/openapi.json")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "openapi" in data

@@ -1,0 +1,97 @@
+# ──────────────────────────────────────────────
+# Luck Platform — Docker Compose
+# ──────────────────────────────────────────────
+
+services:
+  # ── PostgreSQL 16 ──────────────────────────
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: luck_dev_pass
+      POSTGRES_DB: luck_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ── Redis 7 ────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ── Backend (FastAPI) ──────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      LUCK_DATABASE_URL: postgresql+asyncpg://postgres:luck_dev_pass@db:5432/luck_dev
+      LUCK_REDIS_URL: redis://redis:6379/0
+      LUCK_DEBUG: "true"
+      LUCK_JWT_SECRET: dev-secret-key-change-in-production-use-32-chars
+      LUCK_CORS_ORIGINS_STR: http://localhost:3000
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ── Frontend (Next.js) ─────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+  # ── Database migrations (one-shot) ──────────
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command: ["sh", "-c", "alembic upgrade head"]
+    environment:
+      LUCK_DATABASE_URL: postgresql+asyncpg://postgres:luck_dev_pass@db:5432/luck_dev
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # ── pgAdmin 4 (dev only) ────────────────────
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    restart: unless-stopped
+    ports:
+      - "5050:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@luck.local
+      PGADMIN_DEFAULT_PASSWORD: admin
+    depends_on:
+      - db
+    profiles:
+      - dev
+
+volumes:
+  pgdata:
+  redis_data:

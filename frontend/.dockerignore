@@ -1,0 +1,27 @@
+# Dependencies & build output
+node_modules/
+.next/
+.turbo/
+out/
+
+# OS / editor
+.DS_Store
+*.swp
+*.swo
+*~
+
+# Documentation
+*.md
+LICENSE
+
+# IDE
+.idea/
+.vscode/
+*.sublime-*
+
+# Test coverage
+coverage/
+*.log
+
+# Git
+.git/

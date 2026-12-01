@@ -1,0 +1,34 @@
+# Version control
+.git/
+
+# Node
+node_modules/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# Next.js build output
+.next/
+out/
+
+# Internal tooling
+.euron/
+
+# OS / editor
+.DS_Store
+*.swp
+*.swo
+*~
+
+# IDE
+.idea/
+.vscode/
+
+# Docs & misc
+*.md
+LICENSE
+*.log

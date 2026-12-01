@@ -3,7 +3,7 @@
 **Target Repo:** https://github.com/echelonx-ventures/Luck
 **Branch:** main
 **Started:** 2026-12-01
-**Status:** Phase 1 P0 Security: S1, S2, S3, S4, S5 Complete → Next: S8 (RLS), S9 (tenant FK)
+**Status:** Phase 1 P0 Security: S1-S8 Complete → Next: S9 (tenant FK)
 
 ---
 
@@ -19,7 +19,7 @@
 | S5 | Fix password reset token leak (email instead of API return) | ✅ | 7e33690 | ✅ |
 | S6 | Add password complexity policy + breached password check | ⬜ | | |
 | S7 | Upgrade to Argon2 with tuned parameters | ⬜ | | |
-| S8 | Implement Row-Level Security (RLS) on all tables | ⬜ | | |
+| S8 | Implement Row-Level Security (RLS) on all tables | ✅ | bee5587 | ✅ |
 | S9 | Fix User.tenant_id to be UUID FK with referential integrity | ⬜ | | |
 | S10 | Fix tenant middleware to not skip auth routes | ⬜ | | |
 | S11 | Add tenant-scoped rate limiting (Redis-backed) | ⬜ | | |

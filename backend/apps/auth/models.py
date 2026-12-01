@@ -67,7 +67,7 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(50), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_superuser: Mapped[bool] = mapped_column(Boolean, default=False)
-    tenant_id: Mapped[str] = mapped_column(String(100), nullable=True)
+    tenant_id: Mapped[int] = mapped_column(Integer, ForeignKey("tenants.id", ondelete="SET NULL"), nullable=True, index=True)
     # Password reset fields
     reset_token: Mapped[str] = mapped_column(String(128), nullable=True, index=True)
     reset_token_expires_at: Mapped[datetime] = mapped_column(
