@@ -46,7 +46,10 @@
 | B2 | Subscription lifecycle (create, pause, cancel, resume) | ✅ | 0de2f82 | ✅ |
 | B3 | Invoice generation + PDF | ✅ | 3982cdc | ✅ |
 | B4 | Plan-gated feature enforcement middleware | ✅ | ea3ae0b | ✅ |
-| B5 | Usage metering (charts, predictions, API calls) | ⬜ | | |
+| B5 | Usage metering (charts, predictions, API calls) | ✅ | 2284342 | ✅ |
+| B6 | Dunning management, grace periods | ⬜ | | |
+| B7 | Refunds, disputes, chargebacks | ⬜ | | |
+| B8 | Tax calculation (GST, VAT) | ⬜ | | |
 | B5 | Multi-currency (USD, EUR, INR) with conversion | ⬜ | | |
 | B6 | Dunning management, grace periods | ⬜ | | |
 | B7 | Refunds, disputes, chargebacks | ⬜ | | |
