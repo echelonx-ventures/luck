@@ -30,7 +30,7 @@
 | S8 | Implement Row-Level Security (RLS) on all tables | ✅ | bee5587 | ✅ |
 | S9 | Fix User.tenant_id to be Integer FK with referential integrity | ✅ | d291673 | ✅ |
 | S10 | Fix tenant middleware to not skip auth routes | ✅ | a82e3c4 | ✅ |
-| S11 | Add tenant-scoped rate limiting (Redis-backed) | ⬜ | | |
+| S11 | Add tenant-scoped rate limiting (Redis-backed) | ✅ | 9237d66 | ✅ |
 | S12 | Add CSP headers middleware | ✅ | (core/security_headers.py with CSP, HSTS, X-Frame-Options, etc.) | ✅ |
 | S13 | Add XSS sanitization on all text inputs | ✅ | 385730f | ✅ |
 | S14 | Add GDPR data export/delete endpoints | ✅ | b822883 | ✅ |
@@ -162,7 +162,7 @@
 8. [x] **S10** - Fix tenant middleware auth route bypass
 9. [x] **S6** - Password complexity + breached password check
 10. [x] **S7** - Upgrade to Argon2
-11. [ ] **S11** - Tenant-scoped rate limiting (Redis)
+11. [x] **S11** - Tenant-scoped rate limiting (Redis)
 12. [x] **S12** - CSP headers
 13. [x] **S13** - XSS sanitization
 14. [x] **S14** - GDPR export/delete endpoints
@@ -202,5 +202,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-04 (after S16 commit 26969be - Immutable audit log hash chain complete, 230 tests passing)*
+*Last Updated: 2026-12-04 (after S11 commit 9237d66 - Tenant-scoped rate limiting with Redis complete, 230 tests passing)*
 *Next Review: After each commit*
