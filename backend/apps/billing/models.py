@@ -381,3 +381,29 @@ class WebhookEvent(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+class ExchangeRate(Base):
+    """Exchange rate for currency conversion."""
+
+    __tablename__ = "exchange_rates"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    base_currency: Mapped[Currency] = mapped_column(SQLEnum(Currency, name="base_currency"), nullable=False, index=True)
+    target_currency: Mapped[Currency] = mapped_column(SQLEnum(Currency, name="target_currency"), nullable=False, index=True)
+    rate: Mapped[Decimal] = mapped_column(Numeric(20, 8), nullable=False)  # 1 base = X target
+    source: Mapped[str] = mapped_column(String(50), nullable=False, default="manual")  # manual, fixer, exchangerate, stripe
+    date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)  # Rate date
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    # Unique: one rate per base/target per date
+    __table_args__ = (
+        UniqueConstraint("base_currency", "target_currency", "date", name="uq_exchange_rate_base_target_date"),
+    )

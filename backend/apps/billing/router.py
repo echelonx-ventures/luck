@@ -55,6 +55,11 @@ from apps.billing.schemas import (
     TaxCalculationResponse,
     TaxBreakdownResponse,
     TaxRateResponse,
+    ExchangeRateCreate,
+    ExchangeRateResponse,
+    ConversionRequest,
+    ConversionResponse,
+    InvoiceConversionResponse,
 )
 from apps.billing.service import StripeBillingService
 from apps.billing.dependencies import get_billing_service
@@ -746,6 +751,130 @@ async def get_tax_rates(
             country=r.country,
             region=r.region,
             description=r.description,
+        )
+        for r in rates
+    ]
+
+
+# =============================================================================
+# Currency Conversion (Admin)
+# =============================================================================
+
+@router.post("/currency/convert", response_model=ConversionResponse)
+async def convert_currency(
+    conversion: ConversionRequest,
+    current_user: User = Depends(require_admin),
+    billing_service: StripeBillingService = Depends(get_billing_service),
+):
+    """Convert amount between currencies (admin only)."""
+    result = await billing_service.convert_currency(
+        amount=conversion.amount,
+        from_currency=conversion.from_currency,
+        to_currency=conversion.to_currency,
+        date=conversion.date,
+    )
+
+    return ConversionResponse(
+        from_amount=Decimal(result["from_amount"]),
+        from_currency=Currency(result["from_currency"]),
+        to_amount=Decimal(result["to_amount"]),
+        to_currency=Currency(result["to_currency"]),
+        rate=Decimal(result["rate"]),
+        rate_date=datetime.fromisoformat(result["rate_date"]),
+        rate_source=result["rate_source"],
+    )
+
+
+@router.get("/currency/invoices/{invoice_id}/convert", response_model=InvoiceConversionResponse)
+async def convert_invoice_currency(
+    invoice_id: int,
+    target_currency: Currency,
+    date: Optional[datetime] = None,
+    subscription: Subscription = Depends(get_tenant_subscription),
+    session: AsyncSession = Depends(get_db),
+    billing_service: StripeBillingService = Depends(get_billing_service),
+):
+    """Convert invoice amounts to another currency (tenant or admin)."""
+    result = await session.execute(
+        select(Invoice).where(
+            Invoice.id == invoice_id,
+            Invoice.subscription_id == subscription.id,
+        )
+    )
+    invoice = result.scalar_one_or_none()
+    if not invoice:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Invoice not found",
+        )
+
+    conversion = await billing_service.convert_invoice_amounts(
+        invoice=invoice,
+        target_currency=target_currency,
+        date=date,
+    )
+
+    return InvoiceConversionResponse(
+        original_currency=conversion["original_currency"],
+        target_currency=conversion["target_currency"],
+        conversion_date=conversion["conversion_date"],
+        subtotal=conversion["subtotal"],
+        tax=conversion["tax"],
+        total=conversion["total"],
+        rate=conversion["rate"],
+        rate_source=conversion["rate_source"],
+    )
+
+
+@router.post("/currency/rates", response_model=ExchangeRateResponse)
+async def set_exchange_rate(
+    rate_data: ExchangeRateCreate,
+    current_user: User = Depends(require_admin),
+    billing_service: StripeBillingService = Depends(get_billing_service),
+):
+    """Set or update an exchange rate (admin only)."""
+    result = await billing_service.set_exchange_rate(
+        base_currency=rate_data.base_currency,
+        target_currency=rate_data.target_currency,
+        rate=rate_data.rate,
+        date=rate_data.date,
+        source=rate_data.source,
+    )
+
+    return ExchangeRateResponse(
+        id=result["id"],
+        base_currency=Currency(result["base_currency"]),
+        target_currency=Currency(result["target_currency"]),
+        rate=Decimal(result["rate"]),
+        source=result["source"],
+        date=datetime.fromisoformat(result["date"]),
+        is_active=result["is_active"],
+        created_at=datetime.now(timezone.utc),  # Will be set by DB
+        updated_at=datetime.now(timezone.utc),
+    )
+
+
+@router.get("/currency/rates", response_model=list[ExchangeRateResponse])
+async def get_latest_exchange_rates(
+    base_currency: Currency = Currency.usd,
+    limit: int = 50,
+    current_user: User = Depends(require_admin),
+    billing_service: StripeBillingService = Depends(get_billing_service),
+):
+    """Get latest exchange rates for a base currency (admin only)."""
+    rates = await billing_service.get_latest_exchange_rates(base_currency, limit)
+
+    return [
+        ExchangeRateResponse(
+            id=r["id"],
+            base_currency=Currency(r["base_currency"]),
+            target_currency=Currency(r["target_currency"]),
+            rate=Decimal(r["rate"]),
+            source=r["source"],
+            date=datetime.fromisoformat(r["date"]),
+            is_active=r["is_active"],
+            created_at=datetime.now(timezone.utc),  # Placeholder
+            updated_at=datetime.now(timezone.utc),
         )
         for r in rates
     ]

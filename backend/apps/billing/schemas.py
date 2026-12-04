@@ -426,6 +426,71 @@ class TaxCalculationResponse(BaseModel):
 
 
 # =============================================================================
+# Currency Conversion Schemas
+# =============================================================================
+
+
+class ExchangeRateResponse(BaseModel):
+    """Schema for exchange rate response."""
+
+    id: int
+    base_currency: Currency
+    target_currency: Currency
+    rate: Decimal
+    source: str
+    date: datetime
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ExchangeRateCreate(BaseModel):
+    """Schema for creating/updating exchange rate."""
+
+    base_currency: Currency
+    target_currency: Currency
+    rate: Decimal = Field(..., gt=0, decimal_places=8)
+    date: Optional[datetime] = None
+    source: str = "manual"
+
+
+class ConversionRequest(BaseModel):
+    """Schema for currency conversion request."""
+
+    amount: Decimal = Field(..., gt=0, decimal_places=2)
+    from_currency: Currency
+    to_currency: Currency
+    date: Optional[datetime] = None
+
+
+class ConversionResponse(BaseModel):
+    """Schema for currency conversion response."""
+
+    from_amount: Decimal
+    from_currency: Currency
+    to_amount: Decimal
+    to_currency: Currency
+    rate: Decimal
+    rate_date: datetime
+    rate_source: str
+
+
+class InvoiceConversionResponse(BaseModel):
+    """Schema for invoice currency conversion response."""
+
+    original_currency: str
+    target_currency: str
+    conversion_date: str
+    subtotal: dict
+    tax: dict
+    total: dict
+    rate: str
+    rate_source: str
+
+
+# =============================================================================
 # Stripe Checkout / Portal Schemas
 # =============================================================================
 

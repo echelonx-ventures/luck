@@ -49,8 +49,8 @@
 | B5 | Usage metering (charts, predictions, API calls) | ✅ | 2284342 | ✅ |
 | B6 | Dunning management, grace periods | ✅ | ff1b8dd | ✅ |
 | B7 | Refunds, disputes, chargebacks | ✅ | 25c9413 | ✅ |
-| B8 | Tax calculation (GST, VAT) | ✅ | (pending commit) | ✅ |
-| B5 | Multi-currency (USD, EUR, INR) with conversion | ⬜ | | |
+| B8 | Tax calculation (GST, VAT) | ✅ | 897712b | ✅ |
+| B5 | Multi-currency (USD, EUR, INR) with conversion | ✅ | (pending commit) | ✅ |
 | B6 | Dunning management, grace periods | ⬜ | | |
 | B7 | Refunds, disputes, chargebacks | ⬜ | | |
 | B8 | Tax calculation (GST, VAT) | ⬜ | | |
@@ -206,5 +206,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-05 (after B7 commit 25c9413 - Refunds, disputes, chargebacks complete, 245 tests passing)*
+*Last Updated: 2026-12-05 (after B8 commit 897712b - Tax calculation (GST, VAT) complete, 245 tests passing)*
 *Next Review: After each commit*

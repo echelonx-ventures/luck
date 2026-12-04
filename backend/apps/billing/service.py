@@ -30,6 +30,7 @@ from apps.tenant.models import Tenant
 from apps.auth.models import User
 from apps.billing.dunning import DunningService
 from apps.billing.tax import tax_service, DEFAULT_TAX_RATES
+from apps.billing.currency import CurrencyService
 
 logger = logging.getLogger(__name__)
 
@@ -560,6 +561,87 @@ class StripeBillingService:
 
         await self.session.flush()
         return invoice
+
+    # =============================================================================
+    # Currency Conversion
+    # =============================================================================
+
+    async def convert_currency(
+        self,
+        amount: Decimal,
+        from_currency: Currency,
+        to_currency: Currency,
+        date: Optional[datetime] = None,
+    ) -> dict:
+        """Convert amount from one currency to another."""
+        currency_service = CurrencyService(self.session)
+        result = await currency_service.convert(amount, from_currency, to_currency, date)
+
+        return {
+            "from_amount": str(result.from_amount),
+            "from_currency": result.from_currency.value,
+            "to_amount": str(result.to_amount),
+            "to_currency": result.to_currency.value,
+            "rate": str(result.rate),
+            "rate_date": result.rate_date.isoformat(),
+            "rate_source": result.rate_source,
+        }
+
+    async def convert_invoice_amounts(
+        self,
+        invoice: Invoice,
+        target_currency: Currency,
+        date: Optional[datetime] = None,
+    ) -> dict:
+        """Convert all invoice amounts to target currency."""
+        currency_service = CurrencyService(self.session)
+        return await currency_service.convert_invoice_amounts(invoice, target_currency, date)
+
+    async def set_exchange_rate(
+        self,
+        base_currency: Currency,
+        target_currency: Currency,
+        rate: Decimal,
+        date: Optional[datetime] = None,
+        source: str = "manual",
+    ) -> dict:
+        """Set or update an exchange rate."""
+        currency_service = CurrencyService(self.session)
+        exchange_rate = await currency_service.set_exchange_rate(
+            base_currency, target_currency, rate, date, source
+        )
+
+        return {
+            "id": exchange_rate.id,
+            "base_currency": exchange_rate.base_currency.value,
+            "target_currency": exchange_rate.target_currency.value,
+            "rate": str(exchange_rate.rate),
+            "source": exchange_rate.source,
+            "date": exchange_rate.date.isoformat(),
+            "is_active": exchange_rate.is_active,
+        }
+
+    async def get_latest_exchange_rates(
+        self,
+        base_currency: Currency = Currency.usd,
+        limit: int = 50,
+    ) -> list[dict]:
+        """Get latest exchange rates for a base currency."""
+        currency_service = CurrencyService(self.session)
+        rates = await currency_service.get_latest_rates(base_currency, limit)
+
+        return [
+            {
+                "id": r.id,
+                "base_currency": r.base_currency.value,
+                "target_currency": r.target_currency.value,
+                "rate": str(r.rate),
+                "source": r.source,
+                "date": r.date.isoformat(),
+                "is_active": r.is_active,
+            }
+            for r in rates
+        ]
 
     # =============================================================================
     # Checkout & Portal
