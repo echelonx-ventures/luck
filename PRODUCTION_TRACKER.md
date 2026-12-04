@@ -50,11 +50,11 @@
 | B6 | Dunning management, grace periods | ✅ | ff1b8dd | ✅ |
 | B7 | Refunds, disputes, chargebacks | ✅ | 25c9413 | ✅ |
 | B8 | Tax calculation (GST, VAT) | ✅ | 897712b | ✅ |
-| B5 | Multi-currency (USD, EUR, INR) with conversion | ✅ | (pending commit) | ✅ |
+| B5 | Multi-currency (USD, EUR, INR) with conversion | ✅ | f730eed | ✅ |
 | B6 | Dunning management, grace periods | ⬜ | | |
 | B7 | Refunds, disputes, chargebacks | ⬜ | | |
 | B8 | Tax calculation (GST, VAT) | ⬜ | | |
-| N1 | SMTP email service + transactional emails | ⬜ | | |
+| N1 | SMTP email service + transactional emails | ✅ | (pending commit) | ✅ |
 | N2 | Email templates (i18n) | ⬜ | | |
 | N3 | Push notifications (FCM/APNs) | ⬜ | | |
 | N4 | In-app notification center API | ⬜ | | |
@@ -206,5 +206,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-05 (after B8 commit 897712b - Tax calculation (GST, VAT) complete, 245 tests passing)*
+*Last Updated: 2026-12-05 (after B5 commit f730eed - Multi-currency support complete, 245 tests passing)*
 *Next Review: After each commit*

@@ -31,6 +31,7 @@ from apps.auth.models import User
 from apps.billing.dunning import DunningService
 from apps.billing.tax import tax_service, DEFAULT_TAX_RATES
 from apps.billing.currency import CurrencyService
+from apps.email.service import EmailService
 
 logger = logging.getLogger(__name__)
 
@@ -644,6 +645,245 @@ class StripeBillingService:
         ]
 
     # =============================================================================
+    # Email Integration
+    # =============================================================================
+
+    def _get_email_service(self) -> EmailService:
+        """Get email service instance with DB config."""
+        return EmailService(db=self.session)
+
+    def _get_billing_url(self, tenant: Tenant) -> str:
+        """Get billing dashboard URL for tenant."""
+        # In production, this would come from tenant settings or config
+        return f"https://app.luck.example.com/billing?tenant={tenant.id}"
+
+    async def _send_invoice_created_email(self, invoice: Invoice, subscription: Subscription) -> None:
+        """Send invoice created email."""
+        try:
+            result = await self.session.execute(
+                select(Tenant).where(Tenant.id == invoice.tenant_id)
+            )
+            tenant = result.scalar_one_or_none()
+            if not tenant:
+                return
+
+            result = await self.session.execute(
+                select(User).where(User.tenant_id == tenant.id).limit(1)
+            )
+            user = result.scalar_one_or_none()
+            if not user:
+                return
+
+            email_service = self._get_email_service()
+            billing_url = self._get_billing_url(tenant)
+
+            # Format amounts
+            formatted_total = f"{invoice.currency.value.upper()} {invoice.total:,.2f}"
+            period_start = invoice.period_start.strftime("%B %d, %Y")
+            period_end = invoice.period_end.strftime("%B %d, %Y")
+            due_date = invoice.due_date.strftime("%B %d, %Y") if invoice.due_date else "N/A"
+
+            await email_service.send_invoice_created(
+                to=user.email,
+                name=user.name or "Customer",
+                invoice_number=invoice.number,
+                formatted_total=formatted_total,
+                period_start=period_start,
+                period_end=period_end,
+                due_date=due_date,
+                billing_url=billing_url,
+            )
+        except Exception as e:
+            logger.warning(f"Failed to send invoice created email: {e}")
+
+    async def _send_payment_failed_email(self, invoice: Invoice, failure_reason: str, next_retry_date: str) -> None:
+        """Send payment failed email."""
+        try:
+            result = await self.session.execute(
+                select(Tenant).where(Tenant.id == invoice.tenant_id)
+            )
+            tenant = result.scalar_one_or_none()
+            if not tenant:
+                return
+
+            result = await self.session.execute(
+                select(User).where(User.tenant_id == tenant.id).limit(1)
+            )
+            user = result.scalar_one_or_none()
+            if not user:
+                return
+
+            email_service = self._get_email_service()
+            billing_url = self._get_billing_url(tenant)
+
+            formatted_total = f"{invoice.currency.value.upper()} {invoice.total:,.2f}"
+
+            await email_service.send_payment_failed(
+                to=user.email,
+                name=user.name or "Customer",
+                invoice_number=invoice.number,
+                formatted_total=formatted_total,
+                failure_reason=failure_reason,
+                next_retry_date=next_retry_date,
+                billing_url=billing_url,
+            )
+        except Exception as e:
+            logger.warning(f"Failed to send payment failed email: {e}")
+
+    async def _send_payment_succeeded_email(self, invoice: Invoice, payment: Payment) -> None:
+        """Send payment succeeded email."""
+        try:
+            result = await self.session.execute(
+                select(Tenant).where(Tenant.id == invoice.tenant_id)
+            )
+            tenant = result.scalar_one_or_none()
+            if not tenant:
+                return
+
+            result = await self.session.execute(
+                select(User).where(User.tenant_id == tenant.id).limit(1)
+            )
+            user = result.scalar_one_or_none()
+            if not user:
+                return
+
+            email_service = self._get_email_service()
+            billing_url = self._get_billing_url(tenant)
+
+            formatted_total = f"{invoice.currency.value.upper()} {invoice.total:,.2f}"
+            payment_method = payment.payment_method_type or "Card"
+            payment_date = payment.processed_at.strftime("%B %d, %Y") if payment.processed_at else "Today"
+
+            await email_service.send_payment_succeeded(
+                to=user.email,
+                name=user.name or "Customer",
+                invoice_number=invoice.number,
+                formatted_total=formatted_total,
+                payment_method=payment_method,
+                payment_date=payment_date,
+                billing_url=billing_url,
+            )
+        except Exception as e:
+            logger.warning(f"Failed to send payment succeeded email: {e}")
+
+    async def _send_subscription_created_email(self, subscription: Subscription, plan: BillingPlan) -> None:
+        """Send subscription created email."""
+        try:
+            result = await self.session.execute(
+                select(Tenant).where(Tenant.id == subscription.tenant_id)
+            )
+            tenant = result.scalar_one_or_none()
+            if not tenant:
+                return
+
+            result = await self.session.execute(
+                select(User).where(User.tenant_id == tenant.id).limit(1)
+            )
+            user = result.scalar_one_or_none()
+            if not user:
+                return
+
+            email_service = self._get_email_service()
+            billing_url = self._get_billing_url(tenant)
+
+            billing_interval = f"{plan.interval.value}"
+            if plan.interval_count > 1:
+                billing_interval = f"Every {plan.interval_count} {plan.interval.value}(s)"
+
+            formatted_amount = f"{plan.currency.value.upper()} {plan.amount:,.2f}"
+            next_billing_date = subscription.current_period_end.strftime("%B %d, %Y") if subscription.current_period_end else "N/A"
+
+            await email_service.send_subscription_created(
+                to=user.email,
+                name=user.name or "Customer",
+                plan_name=plan.name,
+                billing_interval=billing_interval,
+                formatted_amount=formatted_amount,
+                next_billing_date=next_billing_date,
+                billing_url=billing_url,
+            )
+        except Exception as e:
+            logger.warning(f"Failed to send subscription created email: {e}")
+
+    async def _send_subscription_canceled_email(self, subscription: Subscription, plan: BillingPlan) -> None:
+        """Send subscription canceled email."""
+        try:
+            result = await self.session.execute(
+                select(Tenant).where(Tenant.id == subscription.tenant_id)
+            )
+            tenant = result.scalar_one_or_none()
+            if not tenant:
+                return
+
+            result = await self.session.execute(
+                select(User).where(User.tenant_id == tenant.id).limit(1)
+            )
+            user = result.scalar_one_or_none()
+            if not user:
+                return
+
+            email_service = self._get_email_service()
+            billing_url = self._get_billing_url(tenant)
+
+            canceled_date = subscription.canceled_at.strftime("%B %d, %Y") if subscription.canceled_at else "Today"
+            access_until = subscription.current_period_end.strftime("%B %d, %Y") if subscription.current_period_end else "N/A"
+
+            await email_service.send_subscription_canceled(
+                to=user.email,
+                name=user.name or "Customer",
+                plan_name=plan.name,
+                canceled_date=canceled_date,
+                access_until=access_until,
+                cancellation_reason=subscription.cancellation_reason,
+                billing_url=billing_url,
+            )
+        except Exception as e:
+            logger.warning(f"Failed to send subscription canceled email: {e}")
+
+    async def _send_subscription_renewed_email(self, subscription: Subscription, plan: BillingPlan) -> None:
+        """Send subscription renewed email."""
+        try:
+            result = await self.session.execute(
+                select(Tenant).where(Tenant.id == subscription.tenant_id)
+            )
+            tenant = result.scalar_one_or_none()
+            if not tenant:
+                return
+
+            result = await self.session.execute(
+                select(User).where(User.tenant_id == tenant.id).limit(1)
+            )
+            user = result.scalar_one_or_none()
+            if not user:
+                return
+
+            email_service = self._get_email_service()
+            billing_url = self._get_billing_url(tenant)
+
+            billing_interval = f"{plan.interval.value}"
+            if plan.interval_count > 1:
+                billing_interval = f"Every {plan.interval_count} {plan.interval.value}(s)"
+
+            formatted_amount = f"{plan.currency.value.upper()} {plan.amount:,.2f}"
+            period_start = subscription.current_period_start.strftime("%B %d, %Y") if subscription.current_period_start else "N/A"
+            period_end = subscription.current_period_end.strftime("%B %d, %Y") if subscription.current_period_end else "N/A"
+            next_renewal_date = subscription.current_period_end.strftime("%B %d, %Y") if subscription.current_period_end else "N/A"
+
+            await email_service.send_subscription_renewed(
+                to=user.email,
+                name=user.name or "Customer",
+                plan_name=plan.name,
+                billing_interval=billing_interval,
+                formatted_amount=formatted_amount,
+                period_start=period_start,
+                period_end=period_end,
+                next_renewal_date=next_renewal_date,
+                billing_url=billing_url,
+            )
+        except Exception as e:
+            logger.warning(f"Failed to send subscription renewed email: {e}")
+
+    # =============================================================================
     # Checkout & Portal
     # =============================================================================
 
@@ -781,11 +1021,50 @@ class StripeBillingService:
         """Handle subscription created webhook."""
         sub_data = event_data["data"]["object"]
         await self._sync_subscription_from_stripe(sub_data)
+        # Send subscription created email
+        result = await self.session.execute(
+            select(Subscription).where(Subscription.stripe_subscription_id == sub_data["id"])
+        )
+        subscription = result.scalar_one_or_none()
+        if subscription:
+            result = await self.session.execute(
+                select(BillingPlan).where(BillingPlan.id == subscription.plan_id)
+            )
+            plan = result.scalar_one_or_none()
+            if plan:
+                await self._send_subscription_created_email(subscription, plan)
 
     async def _handle_subscription_updated(self, event_data: dict) -> None:
         """Handle subscription updated webhook."""
         sub_data = event_data["data"]["object"]
+        stripe_sub_id = sub_data["id"]
+
+        result = await self.session.execute(
+            select(Subscription).where(Subscription.stripe_subscription_id == stripe_sub_id)
+        )
+        subscription = result.scalar_one_or_none()
+
+        # Check if subscription was canceled
+        was_canceled = False
+        if subscription and subscription.status != SubscriptionStatus.canceled:
+            if sub_data.get("status") == "canceled":
+                was_canceled = True
+
         await self._sync_subscription_from_stripe(sub_data)
+
+        # Send subscription canceled email if status changed to canceled
+        if was_canceled:
+            result = await self.session.execute(
+                select(Subscription).where(Subscription.stripe_subscription_id == stripe_sub_id)
+            )
+            subscription = result.scalar_one_or_none()
+            if subscription:
+                result = await self.session.execute(
+                    select(BillingPlan).where(BillingPlan.id == subscription.plan_id)
+                )
+                plan = result.scalar_one_or_none()
+                if plan:
+                    await self._send_subscription_canceled_email(subscription, plan)
 
     async def _handle_subscription_deleted(self, event_data: dict) -> None:
         """Handle subscription deleted webhook."""
@@ -801,6 +1080,14 @@ class StripeBillingService:
             subscription.status = SubscriptionStatus.canceled
             subscription.canceled_at = datetime.now(timezone.utc)
             await self.session.flush()
+
+            # Send subscription canceled email
+            result = await self.session.execute(
+                select(BillingPlan).where(BillingPlan.id == subscription.plan_id)
+            )
+            plan = result.scalar_one_or_none()
+            if plan:
+                await self._send_subscription_canceled_email(subscription, plan)
 
     async def _sync_subscription_from_stripe(self, stripe_sub: dict) -> None:
         """Sync subscription from Stripe data."""
@@ -848,7 +1135,20 @@ class StripeBillingService:
     async def _handle_invoice_finalized(self, event_data: dict) -> None:
         """Handle invoice finalized webhook."""
         inv_data = event_data["data"]["object"]
-        await self._sync_invoice_from_stripe_data(inv_data)
+        invoice = await self._sync_invoice_from_stripe_data(inv_data)
+        if invoice:
+            # Send invoice created email
+            result = await self.session.execute(
+                select(Subscription).where(Subscription.id == invoice.subscription_id)
+            )
+            subscription = result.scalar_one_or_none()
+            if subscription:
+                result = await self.session.execute(
+                    select(BillingPlan).where(BillingPlan.id == subscription.plan_id)
+                )
+                plan = result.scalar_one_or_none()
+                if plan:
+                    await self._send_invoice_created_email(invoice, subscription)
 
     async def _handle_invoice_paid(self, event_data: dict) -> None:
         """Handle invoice paid webhook."""
@@ -859,6 +1159,14 @@ class StripeBillingService:
             dunning_service = DunningService(self.session)
             await dunning_service.resolve_dunning(invoice)
 
+            # Send payment succeeded email
+            result = await self.session.execute(
+                select(Payment).where(Payment.invoice_id == invoice.id, Payment.status == PaymentStatus.succeeded)
+            )
+            payment = result.scalar_one_or_none()
+            if payment:
+                await self._send_payment_succeeded_email(invoice, payment)
+
     async def _handle_invoice_payment_failed(self, event_data: dict) -> None:
         """Handle invoice payment failed webhook."""
         inv_data = event_data["data"]["object"]
@@ -867,6 +1175,12 @@ class StripeBillingService:
             # Start dunning process for failed payment
             dunning_service = DunningService(self.session)
             await dunning_service.start_dunning(invoice)
+
+            # Send payment failed email
+            failure_reason = inv_data.get("last_payment_error", {}).get("message", "Payment failed")
+            next_retry = inv_data.get("next_payment_attempt")
+            next_retry_date = datetime.fromtimestamp(next_retry, tz=timezone.utc).strftime("%B %d, %Y") if next_retry else "Soon"
+            await self._send_payment_failed_email(invoice, failure_reason, next_retry_date)
 
     async def _sync_invoice_from_stripe_data(self, stripe_inv: dict) -> Optional[Invoice]:
         """Sync invoice from Stripe data."""

@@ -154,6 +154,178 @@ class EmailService:
         return EmailResult(sent=sent, to=to, subject=subject)
 
     # ------------------------------------------------------------------
+    # Billing emails
+    # ------------------------------------------------------------------
+
+    async def send_invoice_created(
+        self,
+        to: str,
+        name: str,
+        invoice_number: str,
+        formatted_total: str,
+        period_start: str,
+        period_end: str,
+        due_date: str,
+        billing_url: str,
+    ) -> EmailResult:
+        """Send invoice created notification."""
+        html = self.render_template(
+            "invoice_created",
+            {
+                "name": name,
+                "invoice_number": invoice_number,
+                "formatted_total": formatted_total,
+                "period_start": period_start,
+                "period_end": period_end,
+                "due_date": due_date,
+                "billing_url": billing_url,
+            },
+        )
+        subject = f"New Invoice: {invoice_number}"
+        transport = await self._ensure_transport()
+        sent = await transport.send(to, subject, html)
+        return EmailResult(sent=sent, to=to, subject=subject)
+
+    async def send_payment_failed(
+        self,
+        to: str,
+        name: str,
+        invoice_number: str,
+        formatted_total: str,
+        failure_reason: str,
+        next_retry_date: str,
+        billing_url: str,
+    ) -> EmailResult:
+        """Send payment failed notification."""
+        html = self.render_template(
+            "payment_failed",
+            {
+                "name": name,
+                "invoice_number": invoice_number,
+                "formatted_total": formatted_total,
+                "failure_reason": failure_reason,
+                "next_retry_date": next_retry_date,
+                "billing_url": billing_url,
+            },
+        )
+        subject = f"Payment Failed: {invoice_number}"
+        transport = await self._ensure_transport()
+        sent = await transport.send(to, subject, html)
+        return EmailResult(sent=sent, to=to, subject=subject)
+
+    async def send_payment_succeeded(
+        self,
+        to: str,
+        name: str,
+        invoice_number: str,
+        formatted_total: str,
+        payment_method: str,
+        payment_date: str,
+        billing_url: str,
+    ) -> EmailResult:
+        """Send payment succeeded notification."""
+        html = self.render_template(
+            "payment_succeeded",
+            {
+                "name": name,
+                "invoice_number": invoice_number,
+                "formatted_total": formatted_total,
+                "payment_method": payment_method,
+                "payment_date": payment_date,
+                "billing_url": billing_url,
+            },
+        )
+        subject = f"Payment Received: {invoice_number}"
+        transport = await self._ensure_transport()
+        sent = await transport.send(to, subject, html)
+        return EmailResult(sent=sent, to=to, subject=subject)
+
+    async def send_subscription_created(
+        self,
+        to: str,
+        name: str,
+        plan_name: str,
+        billing_interval: str,
+        formatted_amount: str,
+        next_billing_date: str,
+        billing_url: str,
+    ) -> EmailResult:
+        """Send subscription activated notification."""
+        html = self.render_template(
+            "subscription_created",
+            {
+                "name": name,
+                "plan_name": plan_name,
+                "billing_interval": billing_interval,
+                "formatted_amount": formatted_amount,
+                "next_billing_date": next_billing_date,
+                "billing_url": billing_url,
+            },
+        )
+        subject = f"Subscription Activated: {plan_name}"
+        transport = await self._ensure_transport()
+        sent = await transport.send(to, subject, html)
+        return EmailResult(sent=sent, to=to, subject=subject)
+
+    async def send_subscription_canceled(
+        self,
+        to: str,
+        name: str,
+        plan_name: str,
+        canceled_date: str,
+        access_until: str,
+        cancellation_reason: str | None,
+        billing_url: str,
+    ) -> EmailResult:
+        """Send subscription canceled notification."""
+        context = {
+            "name": name,
+            "plan_name": plan_name,
+            "canceled_date": canceled_date,
+            "access_until": access_until,
+            "billing_url": billing_url,
+        }
+        if cancellation_reason:
+            context["cancellation_reason"] = cancellation_reason
+
+        html = self.render_template("subscription_canceled", context)
+        subject = f"Subscription Canceled: {plan_name}"
+        transport = await self._ensure_transport()
+        sent = await transport.send(to, subject, html)
+        return EmailResult(sent=sent, to=to, subject=subject)
+
+    async def send_subscription_renewed(
+        self,
+        to: str,
+        name: str,
+        plan_name: str,
+        billing_interval: str,
+        formatted_amount: str,
+        period_start: str,
+        period_end: str,
+        next_renewal_date: str,
+        billing_url: str,
+    ) -> EmailResult:
+        """Send subscription renewed notification."""
+        html = self.render_template(
+            "subscription_renewed",
+            {
+                "name": name,
+                "plan_name": plan_name,
+                "billing_interval": billing_interval,
+                "formatted_amount": formatted_amount,
+                "period_start": period_start,
+                "period_end": period_end,
+                "next_renewal_date": next_renewal_date,
+                "billing_url": billing_url,
+            },
+        )
+        subject = f"Subscription Renewed: {plan_name}"
+        transport = await self._ensure_transport()
+        sent = await transport.send(to, subject, html)
+        return EmailResult(sent=sent, to=to, subject=subject)
+
+    # ------------------------------------------------------------------
     # Generic send
     # ------------------------------------------------------------------
 
