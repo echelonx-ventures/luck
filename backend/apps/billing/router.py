@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from typing import Dict, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -54,6 +54,7 @@ from apps.billing.schemas import (
 )
 from apps.billing.service import StripeBillingService
 from apps.billing.dependencies import get_billing_service
+from apps.billing.pdf import pdf_generator
 
 router = APIRouter(prefix="/billing", tags=["billing"])
 
@@ -446,6 +447,62 @@ async def get_invoice(
         )
 
     return InvoiceDetailResponse.model_validate(invoice)
+
+
+@router.get("/invoices/{invoice_id}/pdf")
+async def get_invoice_pdf(
+    invoice_id: int,
+    subscription: Subscription = Depends(get_tenant_subscription),
+    session: AsyncSession = Depends(get_db),
+):
+    """Download invoice as PDF."""
+    result = await session.execute(
+        select(Invoice)
+        .options(selectinload(Invoice.subscription).selectinload(Subscription.plan))
+        .where(
+            Invoice.id == invoice_id,
+            Invoice.subscription_id == subscription.id,
+        )
+    )
+    invoice = result.scalar_one_or_none()
+    if not invoice:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Invoice not found",
+        )
+
+    # Get tenant info
+    from apps.tenant.models import Tenant
+    tenant_result = await session.execute(
+        select(Tenant).where(Tenant.id == subscription.tenant_id)
+    )
+    tenant = tenant_result.scalar_one_or_none()
+
+    if not tenant:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Tenant not found",
+        )
+
+    plan = subscription.plan
+
+    try:
+        pdf_bytes = pdf_generator.generate_pdf(invoice, tenant, plan)
+
+        filename = f"invoice-{invoice.number.replace('/', '-')}.pdf"
+
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+            },
+        )
+    except RuntimeError as e:
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail=str(e),
+        )
 
 
 # =============================================================================
