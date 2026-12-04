@@ -32,7 +32,7 @@
 | S10 | Fix tenant middleware to not skip auth routes | ✅ | a82e3c4 | ✅ |
 | S11 | Add tenant-scoped rate limiting (Redis-backed) | ⬜ | | |
 | S12 | Add CSP headers middleware | ✅ | (core/security_headers.py with CSP, HSTS, X-Frame-Options, etc.) | ✅ |
-| S13 | Add XSS sanitization on all text inputs | ⬜ | | |
+| S13 | Add XSS sanitization on all text inputs | ✅ | 385730f | ✅ |
 | S14 | Add GDPR data export/delete endpoints | ⬜ | | |
 | S15 | Add data retention policies + auto-purge | ⬜ | | |
 | S16 | Add immutable audit log hash chain | ⬜ | | |
@@ -164,7 +164,7 @@
 10. [x] **S7** - Upgrade to Argon2
 11. [ ] **S11** - Tenant-scoped rate limiting (Redis)
 12. [x] **S12** - CSP headers
-13. [ ] **S13** - XSS sanitization
+13. [x] **S13** - XSS sanitization
 14. [ ] **S14** - GDPR export/delete endpoints
 15. [ ] **S15** - Data retention policies
 16. [ ] **S16** - Immutable audit log hash chain
@@ -202,5 +202,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-04 (after F4 commit 8d14b92 - Phase 0 complete, 217 tests passing)*
+*Last Updated: 2026-12-04 (after S13 commit 385730f - XSS sanitization complete, 217 tests passing)*
 *Next Review: After each commit*
