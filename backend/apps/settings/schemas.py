@@ -137,3 +137,42 @@ class PurgeTriggerRequest(BaseModel):
 
     target: Optional[DataRetentionTarget] = Field(None, description="Specific target to purge (null = all)")
     tenant_id: Optional[int] = Field(None, description="Specific tenant (null = all active policies)")
+
+
+# ── Audit Log with Hash Chain ────────────────────────────────────────────────
+
+class AuditLogResponse(BaseModel):
+    """Response for an audit log entry with hash chain fields."""
+
+    id: int
+    tenant_id: Optional[int] = None
+    user_id: Optional[int] = None
+    action: str
+    resource_type: str
+    resource_id: Optional[str] = None
+    details: Optional[str] = None
+    ip_address: Optional[str] = None
+    user_agent: Optional[str] = None
+    created_at: datetime
+    previous_hash: Optional[str] = None
+    current_hash: Optional[str] = None
+
+    model_config = {"from_attributes": True}
+
+
+class AuditLogListResponse(BaseModel):
+    """List of audit log entries."""
+
+    items: list[AuditLogResponse]
+    total: int
+
+
+class AuditChainVerificationResponse(BaseModel):
+    """Response for audit chain verification."""
+
+    total_entries: int
+    verified: int
+    broken: int
+    first_broken_id: Optional[int] = None
+    details: list[dict] = []
+    chain_intact: bool

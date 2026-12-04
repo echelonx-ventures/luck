@@ -11,7 +11,7 @@ from core.database import Base
 
 
 class AuditLog(Base):
-    """Log of admin / platform configuration changes."""
+    """Log of admin / platform configuration changes with immutable hash chain."""
 
     __tablename__ = "audit_log"
 
@@ -32,8 +32,40 @@ class AuditLog(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
+    # ── Hash chain for immutability ──
+    # previous_hash: SHA-256 hash of the previous log entry (for chaining)
+    previous_hash: Mapped[str] = mapped_column(String(64), nullable=True, index=True)
+    # current_hash: SHA-256 hash of this entry's content + previous_hash
+    current_hash: Mapped[str] = mapped_column(String(64), nullable=True, index=True)
+
     tenant = relationship("Tenant", foreign_keys=[tenant_id])
     user = relationship("User", foreign_keys=[user_id])
+
+    def compute_hash(self, previous_hash: str | None = None) -> str:
+        """Compute SHA-256 hash of this entry for the immutable chain.
+
+        Hash includes: id, tenant_id, user_id, action, resource_type, resource_id,
+        details, ip_address, user_agent, created_at, and previous_hash.
+        """
+        import hashlib
+        import json
+
+        content = {
+            "id": self.id,
+            "tenant_id": self.tenant_id,
+            "user_id": self.user_id,
+            "action": self.action,
+            "resource_type": self.resource_type,
+            "resource_id": self.resource_id,
+            "details": self.details,
+            "ip_address": self.ip_address,
+            "user_agent": self.user_agent,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "previous_hash": previous_hash,
+        }
+        # Deterministic JSON serialization
+        content_str = json.dumps(content, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(content_str.encode()).hexdigest()
 
 
 class SettingCategory(str, enum.Enum):

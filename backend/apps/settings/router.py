@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional, Annotated
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.auth.dependencies import get_current_user, requires_permission
-from apps.settings.models import SettingCategory
+from apps.settings.models import SettingCategory, AuditLog
+from sqlalchemy import func, select
 from apps.settings.schemas import (
     EffectiveSettingsResponse,
     SettingCreate,
@@ -22,6 +24,9 @@ from apps.settings.schemas import (
     PurgeLogResponse,
     PurgeLogListResponse,
     PurgeTriggerRequest,
+    AuditLogResponse,
+    AuditLogListResponse,
+    AuditChainVerificationResponse,
 )
 from apps.settings.provider_schemas import (
     ProviderConfigRequest,
@@ -349,6 +354,81 @@ async def test_provider_config(
             return {"ok": False, "message": str(e)}
     else:
         return {"ok": True, "message": f"Configuration for {provider['name']} appears valid"}
+
+
+# ── Audit Log with Hash Chain endpoints (must come before generic {key} routes) ──
+
+@router.get(
+    "/audit",
+    response_model=AuditLogListResponse,
+    dependencies=[Depends(requires_permission("audit:read"))],
+    summary="List audit log entries",
+)
+async def list_audit_logs(
+    tenant_id: int | None = Query(None, description="Filter by tenant ID"),
+    user_id: int | None = Query(None, description="Filter by user ID"),
+    action: str | None = Query(None, description="Filter by action"),
+    resource_type: str | None = Query(None, description="Filter by resource type"),
+    start_date: datetime | None = Query(None, description="Filter by start date (ISO format)"),
+    end_date: datetime | None = Query(None, description="Filter by end date (ISO format)"),
+    limit: int = Query(100, ge=1, le=1000, description="Max results"),
+    offset: int = Query(0, ge=0, description="Offset for pagination"),
+    db: AsyncSession = Depends(get_db),
+) -> AuditLogListResponse:
+    """List audit log entries with optional filters."""
+    from sqlalchemy import and_
+
+    query = select(AuditLog).order_by(AuditLog.id.desc()).offset(offset).limit(limit)
+    conditions = []
+    if tenant_id is not None:
+        conditions.append(AuditLog.tenant_id == tenant_id)
+    if user_id is not None:
+        conditions.append(AuditLog.user_id == user_id)
+    if action is not None:
+        conditions.append(AuditLog.action == action)
+    if resource_type is not None:
+        conditions.append(AuditLog.resource_type == resource_type)
+    if start_date is not None:
+        conditions.append(AuditLog.created_at >= start_date)
+    if end_date is not None:
+        conditions.append(AuditLog.created_at <= end_date)
+    if conditions:
+        query = query.where(and_(*conditions))
+
+    result = await db.execute(query)
+    logs = result.scalars().all()
+
+    # Get total count
+    count_query = select(func.count(AuditLog.id))
+    if conditions:
+        count_query = count_query.where(and_(*conditions))
+    count_result = await db.execute(count_query)
+    total = count_result.scalar_one()
+
+    return AuditLogListResponse(
+        items=[AuditLogResponse.model_validate(l) for l in logs],
+        total=total,
+    )
+
+
+@router.get(
+    "/audit/verify",
+    response_model=AuditChainVerificationResponse,
+    dependencies=[Depends(requires_permission("audit:read"))],
+    summary="Verify audit log hash chain integrity",
+)
+async def verify_audit_chain(
+    tenant_id: int | None = Query(None, description="Verify chain for specific tenant"),
+    start_id: int | None = Query(None, description="Verify from specific entry ID"),
+    db: AsyncSession = Depends(get_db),
+) -> AuditChainVerificationResponse:
+    """Verify the integrity of the audit log hash chain.
+
+    Returns verification results including any broken links in the chain.
+    """
+    result = await settings_service.verify_audit_chain(db, tenant_id=tenant_id, start_id=start_id)
+    result["chain_intact"] = result["broken"] == 0
+    return AuditChainVerificationResponse(**result)
 
 
 # ---------------------------------------------------------------------------

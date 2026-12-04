@@ -82,8 +82,8 @@ class _SettingsService:
         details: dict | None = None,
         ip_address: str | None = None,
         user_agent: str | None = None,
-    ) -> None:
-        """Record an audit log entry."""
+    ) -> AuditLog:
+        """Record an audit log entry with immutable hash chain."""
         import json
 
         details_str = json.dumps(details) if details else None
@@ -97,6 +97,76 @@ class _SettingsService:
             user_agent=user_agent,
         )
         session.add(entry)
+        await session.flush()  # Get the ID assigned
+
+        # Get previous entry's hash for chaining
+        prev_result = await session.execute(
+            select(AuditLog)
+            .where(AuditLog.id < entry.id)
+            .order_by(AuditLog.id.desc())
+            .limit(1)
+        )
+        prev_entry = prev_result.scalar_one_or_none()
+        previous_hash = prev_entry.current_hash if prev_entry else None
+
+        # Compute and set hash chain
+        entry.previous_hash = previous_hash
+        entry.current_hash = entry.compute_hash(previous_hash)
+
+        return entry
+
+    async def verify_audit_chain(
+        self,
+        session: AsyncSession,
+        tenant_id: int | None = None,
+        start_id: int | None = None,
+    ) -> dict:
+        """Verify the integrity of the audit log hash chain.
+
+        Returns a dict with verification results.
+        """
+        query = select(AuditLog).order_by(AuditLog.id.asc())
+        if tenant_id is not None:
+            query = query.where(AuditLog.tenant_id == tenant_id)
+        if start_id is not None:
+            query = query.where(AuditLog.id >= start_id)
+
+        result = await session.execute(query)
+        entries = result.scalars().all()
+
+        verification = {
+            "total_entries": len(entries),
+            "verified": 0,
+            "broken": 0,
+            "first_broken_id": None,
+            "details": [],
+        }
+
+        expected_previous_hash = None
+        for entry in entries:
+            computed_hash = entry.compute_hash(expected_previous_hash)
+            is_valid = computed_hash == entry.current_hash
+            chain_valid = entry.previous_hash == expected_previous_hash
+
+            if is_valid and chain_valid:
+                verification["verified"] += 1
+            else:
+                verification["broken"] += 1
+                if verification["first_broken_id"] is None:
+                    verification["first_broken_id"] = entry.id
+                verification["details"].append({
+                    "id": entry.id,
+                    "expected_hash": computed_hash,
+                    "stored_hash": entry.current_hash,
+                    "hash_match": is_valid,
+                    "expected_previous": expected_previous_hash,
+                    "stored_previous": entry.previous_hash,
+                    "chain_match": chain_valid,
+                })
+
+            expected_previous_hash = entry.current_hash
+
+        return verification
 
     # ── public API ───────────────────────────────────────────────────────
 
