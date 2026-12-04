@@ -49,6 +49,79 @@ class SettingCategory(str, enum.Enum):
     provider = "provider"
 
 
+class DataRetentionTarget(str, enum.Enum):
+    """Data types that can have retention policies."""
+    audit_logs = "audit_logs"
+    refresh_tokens = "refresh_tokens"
+    notifications = "notifications"
+    transit_readings = "transit_readings"
+    dasha_periods = "dasha_periods"
+    yoga_readings = "yoga_readings"
+    birth_charts = "birth_charts"
+
+
+class DataRetentionPolicy(Base):
+    """Data retention policy for automatic purging of old data.
+
+    Each policy defines how long to keep a specific type of data before
+    automatic deletion. Policies can be global or per-tenant.
+    """
+
+    __tablename__ = "data_retention_policies"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    target: Mapped[DataRetentionTarget] = mapped_column(
+        Enum(DataRetentionTarget, name="data_retention_target"), nullable=False
+    )
+    retention_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    # Relationships
+    tenant = relationship("Tenant", foreign_keys=[tenant_id])
+
+    # Unique constraint: one active policy per tenant per target
+    # (using a composite index for partial uniqueness would be ideal)
+
+
+class PurgeLog(Base):
+    """Log of automatic data purge operations."""
+
+    __tablename__ = "purge_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    target: Mapped[DataRetentionTarget] = mapped_column(
+        Enum(DataRetentionTarget, name="purge_log_target"), nullable=False
+    )
+    policy_id: Mapped[int] = mapped_column(
+        ForeignKey("data_retention_policies.id", ondelete="SET NULL"), nullable=True
+    )
+    records_deleted: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    completed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    status: Mapped[str] = mapped_column(String(20), default="running", nullable=False)  # running, completed, failed
+    error_message: Mapped[str] = mapped_column(Text, nullable=True)
+
+    # Relationships
+    tenant = relationship("Tenant", foreign_keys=[tenant_id])
+    policy = relationship("DataRetentionPolicy", foreign_keys=[policy_id])
+
+
 class PlatformSetting(Base):
     """Runtime configurable platform setting — value is encrypted at rest.
 

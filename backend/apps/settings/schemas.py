@@ -5,7 +5,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-from apps.settings.models import SettingCategory
+from apps.settings.models import SettingCategory, DataRetentionTarget
 from core.xss import sanitize_plain_text
 
 
@@ -64,3 +64,76 @@ class EffectiveSettingsResponse(BaseModel):
 
     settings: dict[str, str] = {}
     categories: dict[str, list[str]] = {}
+
+
+# ── Data Retention Policies ────────────────────────────────────────────────
+
+class RetentionPolicyCreate(BaseModel):
+    """Create a data retention policy."""
+
+    tenant_id: Optional[int] = Field(None, description="Optional tenant ID (null = global policy)")
+    target: DataRetentionTarget
+    retention_days: int = Field(..., ge=1, le=3650, description="Days to retain data (1-3650)")
+    is_active: bool = True
+
+
+class RetentionPolicyUpdate(BaseModel):
+    """Update a data retention policy."""
+
+    retention_days: Optional[int] = Field(None, ge=1, le=3650)
+    is_active: Optional[bool] = None
+
+
+class RetentionPolicyResponse(BaseModel):
+    """Response for a retention policy."""
+
+    id: int
+    tenant_id: Optional[int] = None
+    target: DataRetentionTarget
+    retention_days: int
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class RetentionPolicyListResponse(BaseModel):
+    """List of retention policies."""
+
+    items: list[RetentionPolicyResponse]
+    total: int
+
+
+# ── Purge Logs ─────────────────────────────────────────────────────────────
+
+class PurgeLogResponse(BaseModel):
+    """Response for a purge log entry."""
+
+    id: int
+    tenant_id: Optional[int] = None
+    target: DataRetentionTarget
+    policy_id: Optional[int] = None
+    records_deleted: int
+    started_at: datetime
+    completed_at: Optional[datetime] = None
+    status: str
+    error_message: Optional[str] = None
+
+    model_config = {"from_attributes": True}
+
+
+class PurgeLogListResponse(BaseModel):
+    """List of purge log entries."""
+
+    items: list[PurgeLogResponse]
+    total: int
+
+
+# ── Purge Trigger ──────────────────────────────────────────────────────────
+
+class PurgeTriggerRequest(BaseModel):
+    """Request to manually trigger a purge."""
+
+    target: Optional[DataRetentionTarget] = Field(None, description="Specific target to purge (null = all)")
+    tenant_id: Optional[int] = Field(None, description="Specific tenant (null = all active policies)")

@@ -15,6 +15,13 @@ from apps.settings.schemas import (
     SettingListResponse,
     SettingResponse,
     SettingUpdate,
+    RetentionPolicyCreate,
+    RetentionPolicyUpdate,
+    RetentionPolicyResponse,
+    RetentionPolicyListResponse,
+    PurgeLogResponse,
+    PurgeLogListResponse,
+    PurgeTriggerRequest,
 )
 from apps.settings.provider_schemas import (
     ProviderConfigRequest,
@@ -467,3 +474,196 @@ async def update_setting_value(
         ip_address=request.client.host if request.client else None,
     )
     return _to_response(updated)
+
+
+# ── Data Retention Policy endpoints ──────────────────────────────────────────
+
+@router.get(
+    "/retention",
+    response_model=RetentionPolicyListResponse,
+    dependencies=[Depends(requires_permission("settings:read"))],
+    summary="List all data retention policies",
+)
+async def list_retention_policies(
+    tenant_id: int | None = Query(None, description="Filter by tenant ID"),
+    target: str | None = Query(None, description="Filter by target type"),
+    is_active: bool | None = Query(None, description="Filter by active status"),
+    db: AsyncSession = Depends(get_db),
+) -> RetentionPolicyListResponse:
+    """List all data retention policies with optional filters."""
+    target_enum = None
+    if target:
+        try:
+            from apps.settings.models import DataRetentionTarget
+            target_enum = DataRetentionTarget(target)
+        except ValueError:
+            raise HTTPException(status_code=400, detail=f"Invalid target: {target}")
+
+    policies = await settings_service.list_retention_policies(
+        db, tenant_id=tenant_id, target=target_enum, is_active=is_active
+    )
+    return RetentionPolicyListResponse(
+        items=[RetentionPolicyResponse.model_validate(p) for p in policies],
+        total=len(policies),
+    )
+
+
+@router.post(
+    "/retention",
+    response_model=RetentionPolicyResponse,
+    status_code=201,
+    dependencies=[Depends(requires_permission("settings:write"))],
+    summary="Create a data retention policy",
+)
+async def create_retention_policy(
+    body: RetentionPolicyCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user = Depends(get_current_user),
+) -> RetentionPolicyResponse:
+    """Create a new data retention policy."""
+    policy = await settings_service.create_retention_policy(
+        db,
+        tenant_id=body.tenant_id,
+        target=body.target,
+        retention_days=body.retention_days,
+        is_active=body.is_active,
+    )
+    await settings_service.log_audit(
+        db, user_id=current_user.id, action="create_retention_policy",
+        resource_type="data_retention_policy", resource_id=str(policy.id),
+        details=f"Created retention policy for {body.target.value} ({body.retention_days} days)",
+        ip_address=request.client.host if request.client else None,
+    )
+    return RetentionPolicyResponse.model_validate(policy)
+
+
+@router.get(
+    "/retention/{policy_id}",
+    response_model=RetentionPolicyResponse,
+    dependencies=[Depends(requires_permission("settings:read"))],
+    summary="Get a retention policy by ID",
+)
+async def get_retention_policy(
+    policy_id: int,
+    db: AsyncSession = Depends(get_db),
+) -> RetentionPolicyResponse:
+    """Get a single retention policy by ID."""
+    policy = await settings_service.get_retention_policy(db, policy_id)
+    if not policy:
+        raise HTTPException(status_code=404, detail="Retention policy not found")
+    return RetentionPolicyResponse.model_validate(policy)
+
+
+@router.patch(
+    "/retention/{policy_id}",
+    response_model=RetentionPolicyResponse,
+    dependencies=[Depends(requires_permission("settings:write"))],
+    summary="Update a retention policy",
+)
+async def update_retention_policy(
+    policy_id: int,
+    body: RetentionPolicyUpdate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user = Depends(get_current_user),
+) -> RetentionPolicyResponse:
+    """Update a retention policy."""
+    policy = await settings_service.update_retention_policy(
+        db, policy_id, retention_days=body.retention_days, is_active=body.is_active
+    )
+    if not policy:
+        raise HTTPException(status_code=404, detail="Retention policy not found")
+    await settings_service.log_audit(
+        db, user_id=current_user.id, action="update_retention_policy",
+        resource_type="data_retention_policy", resource_id=str(policy_id),
+        details=f"Updated retention policy {policy_id}",
+        ip_address=request.client.host if request.client else None,
+    )
+    return RetentionPolicyResponse.model_validate(policy)
+
+
+@router.delete(
+    "/retention/{policy_id}",
+    dependencies=[Depends(requires_permission("settings:write"))],
+    summary="Delete a retention policy",
+)
+async def delete_retention_policy(
+    policy_id: int,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user = Depends(get_current_user),
+):
+    """Delete a retention policy."""
+    success = await settings_service.delete_retention_policy(db, policy_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="Retention policy not found")
+    await settings_service.log_audit(
+        db, user_id=current_user.id, action="delete_retention_policy",
+        resource_type="data_retention_policy", resource_id=str(policy_id),
+        details=f"Deleted retention policy {policy_id}",
+        ip_address=request.client.host if request.client else None,
+    )
+    return {"detail": "Retention policy deleted"}
+
+
+# ── Purge endpoints ──────────────────────────────────────────────────────────
+
+@router.get(
+    "/purge/logs",
+    response_model=PurgeLogListResponse,
+    dependencies=[Depends(requires_permission("settings:read"))],
+    summary="List purge operation logs",
+)
+async def list_purge_logs(
+    tenant_id: int | None = Query(None, description="Filter by tenant ID"),
+    target: str | None = Query(None, description="Filter by target type"),
+    limit: int = Query(100, ge=1, le=1000, description="Max results"),
+    db: AsyncSession = Depends(get_db),
+) -> PurgeLogListResponse:
+    """List purge operation logs with optional filters."""
+    target_enum = None
+    if target:
+        try:
+            from apps.settings.models import DataRetentionTarget
+            target_enum = DataRetentionTarget(target)
+        except ValueError:
+            raise HTTPException(status_code=400, detail=f"Invalid target: {target}")
+
+    logs = await settings_service.list_purge_logs(db, tenant_id=tenant_id, target=target_enum, limit=limit)
+    return PurgeLogListResponse(
+        items=[PurgeLogResponse.model_validate(l) for l in logs],
+        total=len(logs),
+    )
+
+
+@router.post(
+    "/purge",
+    dependencies=[Depends(requires_permission("settings:write"))],
+    summary="Manually trigger data purge",
+)
+async def trigger_purge(
+    body: PurgeTriggerRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user = Depends(get_current_user),
+):
+    """Manually trigger data purge for active policies."""
+    target_enum = None
+    if body.target:
+        try:
+            from apps.settings.models import DataRetentionTarget
+            target_enum = DataRetentionTarget(body.target)
+        except ValueError:
+            raise HTTPException(status_code=400, detail=f"Invalid target: {body.target}")
+
+    result = await settings_service.run_purge(
+        db, target=target_enum, tenant_id=body.tenant_id
+    )
+    await settings_service.log_audit(
+        db, user_id=current_user.id, action="trigger_purge",
+        resource_type="purge_operation", resource_id=None,
+        details=f"Manual purge triggered: {result['total_deleted']} records deleted",
+        ip_address=request.client.host if request.client else None,
+    )
+    return result
