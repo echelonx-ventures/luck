@@ -3,30 +3,55 @@
 Provides password verification, access/refresh token creation,
 and token decoding using the project's ``Settings`` for secrets.
 Supports JWT secret rotation via multiple valid secrets.
+
+Password hashing: Uses Argon2id (primary) with bcrypt fallback for migration.
 """
 import hashlib
 import secrets
 import bcrypt
+import argon2
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from jose import JWTError, jwt
 
 
+# Argon2 password hasher configuration (OWASP recommended parameters)
+_argon2_hasher = argon2.PasswordHasher(
+    time_cost=3,        # Iterations (3-5 for production)
+    memory_cost=65536,  # Memory in KiB (64 MiB)
+    parallelism=2,      # Parallel threads
+    hash_len=32,
+    salt_len=16,
+)
+
+
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Check a plain-text password against a stored hash."""
-    return bcrypt.checkpw(
-        plain_password.encode("utf-8"),
-        hashed_password.encode("utf-8"),
-    )
+    """Check a plain-text password against a stored hash.
+
+    Supports both Argon2id (primary) and bcrypt (for migration).
+    """
+    # Try Argon2 first (new format)
+    if hashed_password.startswith("$argon2"):
+        try:
+            _argon2_hasher.verify(hashed_password, plain_password)
+            return True
+        except argon2.exceptions.VerificationError:
+            return False
+
+    # Fallback to bcrypt (legacy format)
+    try:
+        return bcrypt.checkpw(
+            plain_password.encode("utf-8"),
+            hashed_password.encode("utf-8"),
+        )
+    except Exception:
+        return False
 
 
 def hash_password(password: str) -> str:
-    """Return a bcrypt hash of *password*."""
-    return bcrypt.hashpw(
-        password.encode("utf-8"),
-        bcrypt.gensalt(),
-    ).decode("utf-8")
+    """Return an Argon2id hash of *password*."""
+    return _argon2_hasher.hash(password)
 
 
 def create_access_token(

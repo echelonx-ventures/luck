@@ -25,8 +25,8 @@
 | S3 | Move refresh tokens to server-side storage (DB) | ✅ | 3dffba2 | ✅ |
 | S4 | Add HTTPS/TLS enforcement (HSTS, Secure cookies, CSP) | ✅ | 7e33690 | ✅ |
 | S5 | Fix password reset token leak (email instead of API return) | ✅ | 7e33690 | ✅ |
-| S6 | Add password complexity policy + breached password check | ⬜ | | |
-| S7 | Upgrade to Argon2 with tuned parameters | ⬜ | | |
+| S6 | Add password complexity policy + breached password check | ✅ | (implemented in password_strength.py + auth/service.py) | ✅ |
+| S7 | Upgrade to Argon2 with tuned parameters | ✅ | (argon2-cffi with OWASP params: time_cost=3, memory=64MiB) | ✅ |
 | S8 | Implement Row-Level Security (RLS) on all tables | ✅ | bee5587 | ✅ |
 | S9 | Fix User.tenant_id to be Integer FK with referential integrity | ✅ | d291673 | ✅ |
 | S10 | Fix tenant middleware to not skip auth routes | ✅ | a82e3c4 | ✅ |
@@ -160,8 +160,8 @@
 6. [x] **S8** - Implement RLS policies on all tables
 7. [x] **S9** - Fix User.tenant_id to Integer FK
 8. [x] **S10** - Fix tenant middleware auth route bypass
-9. [ ] **S6** - Password complexity + breached password check
-10. [ ] **S7** - Upgrade to Argon2
+9. [x] **S6** - Password complexity + breached password check
+10. [x] **S7** - Upgrade to Argon2
 11. [ ] **S11** - Tenant-scoped rate limiting (Redis)
 12. [ ] **S12** - CSP headers
 13. [ ] **S13** - XSS sanitization
