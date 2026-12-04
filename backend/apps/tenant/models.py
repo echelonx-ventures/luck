@@ -19,6 +19,8 @@ class Tenant(Base):
     plan: Mapped[str] = mapped_column(String(50), default="free")
     features: Mapped[list] = mapped_column(JSON, default=list)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Default language for this tenant
+    default_language: Mapped[str] = mapped_column(String(10), default="en", nullable=False)
     # settings may contain PII - encrypt
     settings: Mapped[dict] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(

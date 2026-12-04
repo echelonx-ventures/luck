@@ -54,8 +54,8 @@
 | B6 | Dunning management, grace periods | ⬜ | | |
 | B7 | Refunds, disputes, chargebacks | ⬜ | | |
 | B8 | Tax calculation (GST, VAT) | ⬜ | | |
-| N1 | SMTP email service + transactional emails | ✅ | (pending commit) | ✅ |
-| N2 | Email templates (i18n) | ⬜ | | |
+| N1 | SMTP email service + transactional emails | ✅ | f03442e | ✅ |
+| N2 | Email templates (i18n) | ✅ | (new commit) | ✅ |
 | N3 | Push notifications (FCM/APNs) | ⬜ | | |
 | N4 | In-app notification center API | ⬜ | | |
 | N5 | Webhook delivery with retry + signature verification | ⬜ | | |
@@ -206,5 +206,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-05 (after B5 commit f730eed - Multi-currency support complete, 245 tests passing)*
+*Last Updated: 2026-12-05 (after N2 commit - Email templates i18n complete, 245 tests passing)*
 *Next Review: After each commit*

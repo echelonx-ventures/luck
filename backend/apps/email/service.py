@@ -86,16 +86,27 @@ class EmailService:
     # Template helpers
     # ------------------------------------------------------------------
 
-    def load_template(self, name: str) -> str:
-        """Read an HTML template file and return its contents."""
+    def load_template(self, name: str, language: str = "en") -> str:
+        """Read an HTML template file and return its contents.
+
+        Tries language-specific template first (e.g., welcome_hi.html),
+        falls back to base template (welcome.html).
+        """
+        # Try language-specific template first
+        if language != "en":
+            template_path = TEMPLATE_DIR / f"{name}_{language}.html"
+            if template_path.exists():
+                return template_path.read_text(encoding="utf-8")
+
+        # Fall back to base template
         template_path = TEMPLATE_DIR / f"{name}.html"
         if not template_path.exists():
             raise FileNotFoundError(f"Email template not found: {template_path}")
         return template_path.read_text(encoding="utf-8")
 
-    def render_template(self, name: str, context: dict[str, Any]) -> str:
+    def render_template(self, name: str, context: dict[str, Any], language: str = "en") -> str:
         """Load a template and substitute ``{{key}}`` placeholders."""
-        html = self.load_template(name)
+        html = self.load_template(name, language)
         for key, value in context.items():
             html = html.replace(f"{{{{{key}}}}}", str(value))
         return html
@@ -109,15 +120,21 @@ class EmailService:
         to: str,
         name: str,
         app_url: str = "https://app.luck.example.com",
+        language: str = "en",
     ) -> EmailResult:
         """Send a welcome email to a new user."""
+        subjects = {
+            "en": "Welcome to Luck!",
+            "hi": "लक में आपका स्वागत है!",
+        }
         html = self.render_template(
             "welcome",
             {"name": name, "app_url": app_url},
+            language=language,
         )
         transport = await self._ensure_transport()
-        sent = await transport.send(to, "Welcome to Luck!", html)
-        return EmailResult(sent=sent, to=to, subject="Welcome to Luck!")
+        sent = await transport.send(to, subjects.get(language, subjects["en"]), html)
+        return EmailResult(sent=sent, to=to, subject=subjects.get(language, subjects["en"]))
 
     async def send_password_reset(
         self,
@@ -125,16 +142,22 @@ class EmailService:
         name: str,
         reset_token: str,
         base_url: str = "https://app.luck.example.com",
+        language: str = "en",
     ) -> EmailResult:
         """Send a password-reset email with a one-time link."""
+        subjects = {
+            "en": "Reset Your Luck Password",
+            "hi": "अपना लक पासवर्ड रीसेट करें",
+        }
         reset_url = f"{base_url}/auth/reset-password?token={reset_token}"
         html = self.render_template(
             "password_reset",
             {"name": name, "reset_url": reset_url},
+            language=language,
         )
         transport = await self._ensure_transport()
-        sent = await transport.send(to, "Reset Your Luck Password", html)
-        return EmailResult(sent=sent, to=to, subject="Reset Your Luck Password")
+        sent = await transport.send(to, subjects.get(language, subjects["en"]), html)
+        return EmailResult(sent=sent, to=to, subject=subjects.get(language, subjects["en"]))
 
     async def send_chart_ready(
         self,
@@ -142,16 +165,21 @@ class EmailService:
         name: str,
         chart_name: str,
         chart_url: str,
+        language: str = "en",
     ) -> EmailResult:
         """Notify a user that their birth chart is ready to view."""
+        subjects = {
+            "en": f'Your Birth Chart "{chart_name}" is Ready',
+            "hi": f'आपकी जन्म कुंडली "{chart_name}" तैयार है',
+        }
         html = self.render_template(
             "chart_ready",
             {"name": name, "chart_name": chart_name, "chart_url": chart_url},
+            language=language,
         )
-        subject = f'Your Birth Chart "{chart_name}" is Ready'
         transport = await self._ensure_transport()
-        sent = await transport.send(to, subject, html)
-        return EmailResult(sent=sent, to=to, subject=subject)
+        sent = await transport.send(to, subjects.get(language, subjects["en"]), html)
+        return EmailResult(sent=sent, to=to, subject=subjects.get(language, subjects["en"]))
 
     # ------------------------------------------------------------------
     # Billing emails
@@ -167,8 +195,13 @@ class EmailService:
         period_end: str,
         due_date: str,
         billing_url: str,
+        language: str = "en",
     ) -> EmailResult:
         """Send invoice created notification."""
+        subjects = {
+            "en": f"New Invoice: {invoice_number}",
+            "hi": f"नया इनवॉयस: {invoice_number}",
+        }
         html = self.render_template(
             "invoice_created",
             {
@@ -180,11 +213,11 @@ class EmailService:
                 "due_date": due_date,
                 "billing_url": billing_url,
             },
+            language=language,
         )
-        subject = f"New Invoice: {invoice_number}"
         transport = await self._ensure_transport()
-        sent = await transport.send(to, subject, html)
-        return EmailResult(sent=sent, to=to, subject=subject)
+        sent = await transport.send(to, subjects.get(language, subjects["en"]), html)
+        return EmailResult(sent=sent, to=to, subject=subjects.get(language, subjects["en"]))
 
     async def send_payment_failed(
         self,
@@ -195,8 +228,13 @@ class EmailService:
         failure_reason: str,
         next_retry_date: str,
         billing_url: str,
+        language: str = "en",
     ) -> EmailResult:
         """Send payment failed notification."""
+        subjects = {
+            "en": f"Payment Failed: {invoice_number}",
+            "hi": f"भुगतान विफल: {invoice_number}",
+        }
         html = self.render_template(
             "payment_failed",
             {
@@ -207,11 +245,11 @@ class EmailService:
                 "next_retry_date": next_retry_date,
                 "billing_url": billing_url,
             },
+            language=language,
         )
-        subject = f"Payment Failed: {invoice_number}"
         transport = await self._ensure_transport()
-        sent = await transport.send(to, subject, html)
-        return EmailResult(sent=sent, to=to, subject=subject)
+        sent = await transport.send(to, subjects.get(language, subjects["en"]), html)
+        return EmailResult(sent=sent, to=to, subject=subjects.get(language, subjects["en"]))
 
     async def send_payment_succeeded(
         self,
@@ -222,8 +260,13 @@ class EmailService:
         payment_method: str,
         payment_date: str,
         billing_url: str,
+        language: str = "en",
     ) -> EmailResult:
         """Send payment succeeded notification."""
+        subjects = {
+            "en": f"Payment Received: {invoice_number}",
+            "hi": f"भुगतान प्राप्त: {invoice_number}",
+        }
         html = self.render_template(
             "payment_succeeded",
             {
@@ -234,11 +277,11 @@ class EmailService:
                 "payment_date": payment_date,
                 "billing_url": billing_url,
             },
+            language=language,
         )
-        subject = f"Payment Received: {invoice_number}"
         transport = await self._ensure_transport()
-        sent = await transport.send(to, subject, html)
-        return EmailResult(sent=sent, to=to, subject=subject)
+        sent = await transport.send(to, subjects.get(language, subjects["en"]), html)
+        return EmailResult(sent=sent, to=to, subject=subjects.get(language, subjects["en"]))
 
     async def send_subscription_created(
         self,
@@ -249,8 +292,13 @@ class EmailService:
         formatted_amount: str,
         next_billing_date: str,
         billing_url: str,
+        language: str = "en",
     ) -> EmailResult:
         """Send subscription activated notification."""
+        subjects = {
+            "en": f"Subscription Activated: {plan_name}",
+            "hi": f"सदस्यता सक्रिय: {plan_name}",
+        }
         html = self.render_template(
             "subscription_created",
             {
@@ -261,11 +309,11 @@ class EmailService:
                 "next_billing_date": next_billing_date,
                 "billing_url": billing_url,
             },
+            language=language,
         )
-        subject = f"Subscription Activated: {plan_name}"
         transport = await self._ensure_transport()
-        sent = await transport.send(to, subject, html)
-        return EmailResult(sent=sent, to=to, subject=subject)
+        sent = await transport.send(to, subjects.get(language, subjects["en"]), html)
+        return EmailResult(sent=sent, to=to, subject=subjects.get(language, subjects["en"]))
 
     async def send_subscription_canceled(
         self,
@@ -276,8 +324,13 @@ class EmailService:
         access_until: str,
         cancellation_reason: str | None,
         billing_url: str,
+        language: str = "en",
     ) -> EmailResult:
         """Send subscription canceled notification."""
+        subjects = {
+            "en": f"Subscription Canceled: {plan_name}",
+            "hi": f"सदस्यता रद्द: {plan_name}",
+        }
         context = {
             "name": name,
             "plan_name": plan_name,
@@ -288,11 +341,10 @@ class EmailService:
         if cancellation_reason:
             context["cancellation_reason"] = cancellation_reason
 
-        html = self.render_template("subscription_canceled", context)
-        subject = f"Subscription Canceled: {plan_name}"
+        html = self.render_template("subscription_canceled", context, language=language)
         transport = await self._ensure_transport()
-        sent = await transport.send(to, subject, html)
-        return EmailResult(sent=sent, to=to, subject=subject)
+        sent = await transport.send(to, subjects.get(language, subjects["en"]), html)
+        return EmailResult(sent=sent, to=to, subject=subjects.get(language, subjects["en"]))
 
     async def send_subscription_renewed(
         self,
@@ -305,8 +357,13 @@ class EmailService:
         period_end: str,
         next_renewal_date: str,
         billing_url: str,
+        language: str = "en",
     ) -> EmailResult:
         """Send subscription renewed notification."""
+        subjects = {
+            "en": f"Subscription Renewed: {plan_name}",
+            "hi": f"सदस्यता नवीनीकृत: {plan_name}",
+        }
         html = self.render_template(
             "subscription_renewed",
             {
@@ -319,11 +376,11 @@ class EmailService:
                 "next_renewal_date": next_renewal_date,
                 "billing_url": billing_url,
             },
+            language=language,
         )
-        subject = f"Subscription Renewed: {plan_name}"
         transport = await self._ensure_transport()
-        sent = await transport.send(to, subject, html)
-        return EmailResult(sent=sent, to=to, subject=subject)
+        sent = await transport.send(to, subjects.get(language, subjects["en"]), html)
+        return EmailResult(sent=sent, to=to, subject=subjects.get(language, subjects["en"]))
 
     # ------------------------------------------------------------------
     # Generic send
