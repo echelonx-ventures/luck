@@ -193,6 +193,14 @@ class Invoice(Base):
     total: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False, default=0)
     currency: Mapped[Currency] = mapped_column(SQLEnum(Currency, name="invoice_currency"), nullable=False, default=Currency.usd)
 
+    # Tax details
+    tax_rate: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=True)  # e.g., 0.18 for 18% GST
+    tax_type: Mapped[str] = mapped_column(String(20), nullable=True)  # gst, vat, sales_tax, etc.
+    tax_number: Mapped[str] = mapped_column(String(50), nullable=True)  # GSTIN, VAT number, etc.
+    tax_country: Mapped[str] = mapped_column(String(2), nullable=True)  # ISO country code
+    tax_region: Mapped[str] = mapped_column(String(50), nullable=True)  # State/province
+    tax_breakdown: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)  # Detailed tax breakdown
+
     # Period
     period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

@@ -51,11 +51,16 @@ from apps.billing.schemas import (
     BillingPortalCreate,
     BillingPortalResponse,
     WebhookEventResponse,
+    TaxCalculationRequest,
+    TaxCalculationResponse,
+    TaxBreakdownResponse,
+    TaxRateResponse,
 )
 from apps.billing.service import StripeBillingService
 from apps.billing.dependencies import get_billing_service
 from apps.billing.pdf import pdf_generator
 from apps.billing.dunning import DunningService, DunningStage
+from apps.billing.tax import tax_service
 
 
 async def get_dunning_service(
@@ -662,7 +667,6 @@ async def record_usage(
 
 from typing import Dict
 
-# ... (will fix in context)
 @router.get("/usage/summary", response_model=Dict[str, int])
 async def get_usage_summary(
     period_start: Optional[datetime] = None,
@@ -678,6 +682,73 @@ async def get_usage_summary(
         period_end = subscription.current_period_end or datetime.now(timezone.utc)
 
     return await billing_service.get_usage_summary(subscription, period_start, period_end)
+
+
+# =============================================================================
+# Tax Calculation
+# =============================================================================
+
+@router.post("/tax/calculate", response_model=TaxCalculationResponse)
+async def calculate_tax(
+    tax_request: TaxCalculationRequest,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Calculate tax for a given subtotal and tenant (admin only)."""
+    result = await session.execute(
+        select(Tenant).where(Tenant.id == tax_request.tenant_id)
+    )
+    tenant = result.scalar_one_or_none()
+    if not tenant:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Tenant not found",
+        )
+
+    tax_result = await tax_service.calculate_tax(
+        subtotal=tax_request.subtotal,
+        tenant=tenant,
+        tax_rate=tax_request.tax_rate,
+        tax_type=tax_request.tax_type,
+        is_interstate=tax_request.is_interstate,
+    )
+
+    return TaxCalculationResponse(
+        subtotal=tax_request.subtotal,
+        tax_amount=Decimal(tax_result["tax_amount"]),
+        total=Decimal(tax_result["total"]),
+        tax_rate=Decimal(tax_result["tax_rate"]),
+        tax_type=tax_result["tax_type"],
+        tax_country=tax_result["tax_country"],
+        tax_region=tax_result["tax_region"],
+        tax_number=tax_result["tax_number"],
+        breakdown=tax_result["breakdown"],
+    )
+
+
+@router.get("/tax/rates/{country_code}", response_model=list[TaxRateResponse])
+async def get_tax_rates(
+    country_code: str,
+    region: Optional[str] = None,
+    current_user: User = Depends(require_admin),
+):
+    """Get default tax rates for a country (admin only)."""
+    from apps.billing.tax import DEFAULT_TAX_RATES
+    rates = DEFAULT_TAX_RATES.get(country_code.upper(), [])
+
+    if region:
+        rates = [r for r in rates if r.region and region in r.region.split(",")]
+
+    return [
+        TaxRateResponse(
+            rate=r.rate,
+            tax_type=r.tax_type,
+            country=r.country,
+            region=r.region,
+            description=r.description,
+        )
+        for r in rates
+    ]
 
 
 # =============================================================================

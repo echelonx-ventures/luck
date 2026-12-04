@@ -29,6 +29,7 @@ from apps.billing.models import (
 from apps.tenant.models import Tenant
 from apps.auth.models import User
 from apps.billing.dunning import DunningService
+from apps.billing.tax import tax_service, DEFAULT_TAX_RATES
 
 logger = logging.getLogger(__name__)
 
@@ -476,6 +477,89 @@ class StripeBillingService:
             ).group_by(UsageRecord.metric_name)
         )
         return {row.metric_name: row.total for row in result.all()}
+
+    # =============================================================================
+    # Tax Calculation
+    # =============================================================================
+
+    async def calculate_tax(
+        self,
+        subtotal: Decimal,
+        tenant: Tenant,
+        tax_rate: Optional[Decimal] = None,
+        tax_type: Optional[str] = None,
+        is_interstate: bool = False,
+    ) -> dict:
+        """Calculate tax for an invoice subtotal based on tenant location."""
+        if tenant.country == "IN":
+            # Indian GST calculation
+            breakdown = tax_service.calculate_gst_india(
+                subtotal=subtotal,
+                tenant=tenant,
+                gst_rate=tax_rate or Decimal("0.18"),
+                is_interstate=is_interstate,
+            )
+        elif tenant.country in ("GB", "DE", "FR", "AE", "ZA") or (tenant.country and tenant.country in DEFAULT_TAX_RATES):
+            # EU/UK VAT calculation
+            breakdown = tax_service.calculate_vat_eu(
+                subtotal=subtotal,
+                tenant=tenant,
+                vat_rate=tax_rate,
+            )
+        else:
+            # Generic tax calculation
+            breakdown = tax_service.calculate_tax(
+                subtotal=subtotal,
+                tenant=tenant,
+                tax_rate=tax_rate,
+                tax_type=tax_type,
+            )
+
+        return {
+            "subtotal": str(breakdown.subtotal),
+            "tax_amount": str(breakdown.tax_amount),
+            "total": str(breakdown.total),
+            "tax_rate": str(breakdown.rates[0].rate) if breakdown.rates else "0",
+            "tax_type": breakdown.rates[0].tax_type if breakdown.rates else "none",
+            "tax_country": breakdown.rates[0].country if breakdown.rates else "US",
+            "tax_region": breakdown.rates[0].region,
+            "tax_number": breakdown.tax_number,
+            "breakdown": {
+                "subtotal": str(breakdown.subtotal),
+                "tax_amount": str(breakdown.tax_amount),
+                "total": str(breakdown.total),
+                "rates": [
+                    {
+                        "rate": str(r.rate),
+                        "type": r.tax_type,
+                        "country": r.country,
+                        "region": r.region,
+                        "description": r.description,
+                    }
+                    for r in breakdown.rates
+                ],
+                "tax_number": breakdown.tax_number,
+            },
+        }
+
+    async def apply_tax_to_invoice(self, invoice: Invoice, tenant: Tenant) -> Invoice:
+        """Apply tax calculation to an invoice."""
+        tax_result = await self.calculate_tax(
+            subtotal=invoice.subtotal,
+            tenant=tenant,
+        )
+
+        invoice.tax = Decimal(tax_result["tax_amount"])
+        invoice.total = Decimal(tax_result["total"])
+        invoice.tax_rate = Decimal(tax_result["tax_rate"])
+        invoice.tax_type = tax_result["tax_type"]
+        invoice.tax_country = tax_result["tax_country"]
+        invoice.tax_region = tax_result["tax_region"]
+        invoice.tax_number = tax_result["tax_number"]
+        invoice.tax_breakdown = tax_result["breakdown"]
+
+        await self.session.flush()
+        return invoice
 
     # =============================================================================
     # Checkout & Portal

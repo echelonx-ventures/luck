@@ -191,6 +191,13 @@ class InvoiceBase(BaseModel):
     hosted_invoice_url: Optional[str] = None
     attempt_count: int = 0
     next_payment_attempt: Optional[datetime] = None
+    # Tax fields
+    tax_rate: Optional[Decimal] = Field(default=None, ge=0, decimal_places=4)
+    tax_type: Optional[str] = None
+    tax_number: Optional[str] = None
+    tax_country: Optional[str] = None
+    tax_region: Optional[str] = None
+    tax_breakdown: dict = Field(default_factory=dict)
     metadata: dict = Field(default_factory=dict, alias="meta_data")
 
 
@@ -214,6 +221,13 @@ class InvoiceUpdate(BaseModel):
     hosted_invoice_url: Optional[str] = None
     attempt_count: Optional[int] = None
     next_payment_attempt: Optional[datetime] = None
+    # Tax fields
+    tax_rate: Optional[Decimal] = Field(default=None, ge=0, decimal_places=4)
+    tax_type: Optional[str] = None
+    tax_number: Optional[str] = None
+    tax_country: Optional[str] = None
+    tax_region: Optional[str] = None
+    tax_breakdown: Optional[dict] = None
     metadata: Optional[dict] = Field(default=None, alias="meta_data")
 
 
@@ -360,6 +374,55 @@ class UsageSummaryResponse(BaseModel):
     period_start: datetime
     period_end: datetime
     records: list[UsageRecordResponse]
+
+
+# =============================================================================
+# Tax Calculation Schemas
+# =============================================================================
+
+
+class TaxRateResponse(BaseModel):
+    """Schema for tax rate response."""
+
+    rate: Decimal
+    tax_type: str
+    country: str
+    region: Optional[str] = None
+    description: Optional[str] = None
+
+
+class TaxBreakdownResponse(BaseModel):
+    """Schema for tax breakdown response."""
+
+    subtotal: Decimal
+    tax_amount: Decimal
+    total: Decimal
+    rates: list[TaxRateResponse]
+    tax_number: Optional[str] = None
+
+
+class TaxCalculationRequest(BaseModel):
+    """Schema for tax calculation request."""
+
+    subtotal: Decimal = Field(..., gt=0, decimal_places=2)
+    tenant_id: int
+    tax_rate: Optional[Decimal] = Field(default=None, ge=0, decimal_places=4)
+    tax_type: Optional[str] = None
+    is_interstate: bool = False  # For Indian GST
+
+
+class TaxCalculationResponse(BaseModel):
+    """Schema for tax calculation response."""
+
+    subtotal: Decimal
+    tax_amount: Decimal
+    total: Decimal
+    tax_rate: Decimal
+    tax_type: str
+    tax_country: str
+    tax_region: Optional[str] = None
+    tax_number: Optional[str] = None
+    breakdown: dict
 
 
 # =============================================================================

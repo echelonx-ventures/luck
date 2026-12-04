@@ -48,8 +48,8 @@
 | B4 | Plan-gated feature enforcement middleware | ✅ | ea3ae0b | ✅ |
 | B5 | Usage metering (charts, predictions, API calls) | ✅ | 2284342 | ✅ |
 | B6 | Dunning management, grace periods | ✅ | ff1b8dd | ✅ |
-| B7 | Refunds, disputes, chargebacks | ✅ | (pending commit) | ✅ |
-| B8 | Tax calculation (GST, VAT) | ⬜ | | |
+| B7 | Refunds, disputes, chargebacks | ✅ | 25c9413 | ✅ |
+| B8 | Tax calculation (GST, VAT) | ✅ | (pending commit) | ✅ |
 | B5 | Multi-currency (USD, EUR, INR) with conversion | ⬜ | | |
 | B6 | Dunning management, grace periods | ⬜ | | |
 | B7 | Refunds, disputes, chargebacks | ⬜ | | |
@@ -206,5 +206,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-05 (after B1 commit 0de2f82 - Stripe billing integration complete, 245 tests passing)*
+*Last Updated: 2026-12-05 (after B7 commit 25c9413 - Refunds, disputes, chargebacks complete, 245 tests passing)*
 *Next Review: After each commit*
