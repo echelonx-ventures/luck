@@ -36,7 +36,7 @@
 | S14 | Add GDPR data export/delete endpoints | ✅ | b822883 | ✅ |
 | S15 | Add data retention policies + auto-purge | ✅ | f3f4abd | ✅ |
 | S16 | Add immutable audit log hash chain | ✅ | 26969be | ✅ |
-| S17 | Add consent management (cookies, processing) | ⬜ | | |
+| S17 | Add consent management (cookies, processing) | ✅ | 5efe0c5 | ✅ |
 | S18 | Add PII encryption at rest | ⬜ | | |
 
 ### Phase 2: Core Platform Features (P1) — Week 3-8
@@ -168,7 +168,7 @@
 14. [x] **S14** - GDPR export/delete endpoints
 15. [x] **S15** - Data retention policies
 16. [x] **S16** - Immutable audit log hash chain
-17. [ ] **S17** - Consent management
+17. [x] **S17** - Consent management
 18. [ ] **S18** - PII encryption at rest
 
 ---
@@ -202,5 +202,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-04 (after S11 commit 9237d66 - Tenant-scoped rate limiting with Redis complete, 230 tests passing)*
+*Last Updated: 2026-12-04 (after S17 commit 5efe0c5 - Consent management complete, 245 tests passing)*
 *Next Review: After each commit*
