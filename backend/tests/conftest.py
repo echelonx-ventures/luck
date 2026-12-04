@@ -22,7 +22,7 @@ from core.database import get_db  # noqa: E402
 # Database cleanup — truncate all tables before each test
 # ---------------------------------------------------------------------------
 
-TABLES = ("audit_log", "users", "tenants", "platform_settings", "roles", "permissions", "role_permissions")
+TABLES = ("audit_log", "users", "tenants", "platform_settings", "roles", "permissions", "role_permissions", "user_consents", "data_retention_policies", "purge_logs")
 
 
 @pytest_asyncio.fixture
@@ -34,7 +34,7 @@ async def _engine() -> AsyncIterator[AsyncEngine]:
     # noinspection PyUnresolvedReferences
     from apps.auth.models import User  # noqa: F401
     # noinspection PyUnresolvedReferences
-    from apps.settings.models import AuditLog, PlatformSetting  # noqa: F401
+    from apps.settings.models import AuditLog, PlatformSetting, UserConsent, DataRetentionPolicy, PurgeLog  # noqa: F401
     # noinspection PyUnresolvedReferences
     from apps.tenant.models import Tenant  # noqa: F401
     # noinspection PyUnresolvedReferences
@@ -153,7 +153,7 @@ async def client() -> AsyncGenerator[AsyncClient, None]:
     # noinspection PyUnresolvedReferences
     from apps.auth.models import User  # noqa: F401
     # noinspection PyUnresolvedReferences
-    from apps.settings.models import AuditLog, PlatformSetting  # noqa: F401
+    from apps.settings.models import AuditLog, PlatformSetting, UserConsent, DataRetentionPolicy, PurgeLog  # noqa: F401
     # noinspection PyUnresolvedReferences
     from apps.tenant.models import Tenant  # noqa: F401
     # noinspection PyUnresolvedReferences

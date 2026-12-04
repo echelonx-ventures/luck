@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from sqlalchemy import select, delete, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.settings.models import AuditLog, PlatformSetting, SettingCategory, DEFAULT_SETTINGS, DataRetentionPolicy, DataRetentionTarget, PurgeLog
+from apps.settings.models import AuditLog, PlatformSetting, SettingCategory, DEFAULT_SETTINGS, DataRetentionPolicy, DataRetentionTarget, PurgeLog, UserConsent, ConsentType, ConsentStatus
 from core.database import async_session
 
 
@@ -576,6 +576,113 @@ class _SettingsService:
             query = query.where(and_(*conditions))
         result = await session.execute(query)
         return list(result.scalars().all())
+
+    # ── Consent Management ────────────────────────────────────────────────────
+
+    async def upsert_consent(
+        self,
+        session: AsyncSession,
+        user_id: int,
+        consent_type: ConsentType,
+        status: ConsentStatus,
+        version: str,
+        tenant_id: int | None = None,
+        ip_address: str | None = None,
+        user_agent: str | None = None,
+    ) -> UserConsent:
+        """Create or update a user's consent for a specific type."""
+        # Check if consent record exists
+        result = await session.execute(
+            select(UserConsent).where(
+                and_(
+                    UserConsent.user_id == user_id,
+                    UserConsent.consent_type == consent_type,
+                )
+            )
+        )
+        consent = result.scalar_one_or_none()
+
+        if consent:
+            # Update existing
+            consent.status = status
+            consent.version = version
+            if ip_address:
+                consent.ip_address = ip_address
+            if user_agent:
+                consent.user_agent = user_agent
+            consent.updated_at = datetime.now(timezone.utc)
+        else:
+            # Create new
+            consent = UserConsent(
+                user_id=user_id,
+                tenant_id=tenant_id,
+                consent_type=consent_type,
+                status=status,
+                version=version,
+                ip_address=ip_address,
+                user_agent=user_agent,
+            )
+            session.add(consent)
+
+        await session.flush()
+        return consent
+
+    async def get_user_consents(
+        self,
+        session: AsyncSession,
+        user_id: int,
+        tenant_id: int | None = None,
+    ) -> list[UserConsent]:
+        """Get all consent records for a user."""
+        query = select(UserConsent).where(UserConsent.user_id == user_id)
+        if tenant_id is not None:
+            query = query.where(UserConsent.tenant_id == tenant_id)
+        result = await session.execute(query)
+        return list(result.scalars().all())
+
+    async def get_user_consent(
+        self,
+        session: AsyncSession,
+        user_id: int,
+        consent_type: ConsentType,
+        tenant_id: int | None = None,
+    ) -> UserConsent | None:
+        """Get a specific consent record for a user."""
+        query = select(UserConsent).where(
+            and_(
+                UserConsent.user_id == user_id,
+                UserConsent.consent_type == consent_type,
+            )
+        )
+        if tenant_id is not None:
+            query = query.where(UserConsent.tenant_id == tenant_id)
+        result = await session.execute(query)
+        return result.scalar_one_or_none()
+
+    async def has_consent(
+        self,
+        session: AsyncSession,
+        user_id: int,
+        consent_type: ConsentType,
+        tenant_id: int | None = None,
+    ) -> bool:
+        """Check if user has granted consent for a specific type."""
+        consent = await self.get_user_consent(session, user_id, consent_type, tenant_id)
+        return consent is not None and consent.status == ConsentStatus.granted
+
+    async def get_consent_config(self) -> dict:
+        """Get consent configuration (required/optional types, version, policy URL)."""
+        return {
+            "required_consents": [ConsentType.necessary],
+            "optional_consents": [
+                ConsentType.analytics,
+                ConsentType.marketing,
+                ConsentType.personalization,
+                ConsentType.third_party,
+            ],
+            "current_version": "1.0",
+            "policy_url": None,  # Could be configured via settings
+        }
 
 
 settings_service = _SettingsService()

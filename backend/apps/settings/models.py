@@ -92,6 +92,67 @@ class DataRetentionTarget(str, enum.Enum):
     birth_charts = "birth_charts"
 
 
+class ConsentType(str, enum.Enum):
+    """Types of consent that can be requested from users."""
+    necessary = "necessary"          # Essential cookies, session management
+    analytics = "analytics"          # Analytics, usage tracking
+    marketing = "marketing"          # Marketing emails, personalized ads
+    personalization = "personalization"  # Content personalization
+    third_party = "third_party"      # Third-party integrations, social media
+
+
+class ConsentStatus(str, enum.Enum):
+    """Status of user consent."""
+    granted = "granted"
+    denied = "denied"
+    withdrawn = "withdrawn"
+
+
+class UserConsent(Base):
+    """User consent records for GDPR/ePrivacy compliance.
+
+    Each record tracks a user's consent decision for a specific consent type.
+    Supports granular consent per type with audit trail.
+    """
+
+    __tablename__ = "user_consents"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    consent_type: Mapped[ConsentType] = mapped_column(
+        Enum(ConsentType, name="consent_type"), nullable=False, index=True
+    )
+    status: Mapped[ConsentStatus] = mapped_column(
+        Enum(ConsentStatus, name="consent_status"), nullable=False
+    )
+    # Version of consent text/policy user agreed to
+    version: Mapped[str] = mapped_column(String(50), nullable=False)
+    # IP address when consent was given/changed
+    ip_address: Mapped[str] = mapped_column(String(45), nullable=True)
+    # User agent for audit trail
+    user_agent: Mapped[str] = mapped_column(String(1024), nullable=True)
+    # When consent was granted/denied
+    decided_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    # When consent was last updated
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    # Relationships
+    user = relationship("User", foreign_keys=[user_id])
+    tenant = relationship("Tenant", foreign_keys=[tenant_id])
+
+    # Unique constraint: one consent record per user per type
+    # (enforced at application level, DB index for queries)
+
+
 class DataRetentionPolicy(Base):
     """Data retention policy for automatic purging of old data.
 

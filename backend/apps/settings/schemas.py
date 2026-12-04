@@ -5,7 +5,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-from apps.settings.models import SettingCategory, DataRetentionTarget
+from apps.settings.models import SettingCategory, DataRetentionTarget, ConsentType, ConsentStatus
 from core.xss import sanitize_plain_text
 
 
@@ -176,3 +176,53 @@ class AuditChainVerificationResponse(BaseModel):
     first_broken_id: Optional[int] = None
     details: list[dict] = []
     chain_intact: bool
+
+
+# ── Consent Management ──────────────────────────────────────────────────────
+
+class ConsentRecordCreate(BaseModel):
+    """Create or update a user's consent for a specific type."""
+
+    consent_type: ConsentType
+    status: ConsentStatus
+    version: str = Field(..., min_length=1, max_length=50)
+    ip_address: Optional[str] = Field(None, max_length=45)
+    user_agent: Optional[str] = Field(None, max_length=1024)
+
+
+class ConsentRecordResponse(BaseModel):
+    """Response for a user consent record."""
+
+    id: int
+    user_id: int
+    tenant_id: Optional[int] = None
+    consent_type: ConsentType
+    status: ConsentStatus
+    version: str
+    ip_address: Optional[str] = None
+    user_agent: Optional[str] = None
+    decided_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class ConsentRecordListResponse(BaseModel):
+    """List of user consent records."""
+
+    items: list[ConsentRecordResponse]
+    total: int
+
+
+class ConsentConfigResponse(BaseModel):
+    """Response for consent configuration (what consent types are required)."""
+
+    required_consents: list[ConsentType] = [ConsentType.necessary]
+    optional_consents: list[ConsentType] = [
+        ConsentType.analytics,
+        ConsentType.marketing,
+        ConsentType.personalization,
+        ConsentType.third_party,
+    ]
+    current_version: str = "1.0"
+    policy_url: Optional[str] = None

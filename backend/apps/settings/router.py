@@ -27,6 +27,10 @@ from apps.settings.schemas import (
     AuditLogResponse,
     AuditLogListResponse,
     AuditChainVerificationResponse,
+    ConsentRecordCreate,
+    ConsentRecordResponse,
+    ConsentRecordListResponse,
+    ConsentConfigResponse,
 )
 from apps.settings.provider_schemas import (
     ProviderConfigRequest,
@@ -747,3 +751,85 @@ async def trigger_purge(
         ip_address=request.client.host if request.client else None,
     )
     return result
+
+
+# ── Consent Management endpoints ──────────────────────────────────────────────
+
+@router.get(
+    "/consent/config",
+    response_model=ConsentConfigResponse,
+    dependencies=[Depends(requires_permission("settings:read"))],
+    summary="Get consent configuration",
+)
+async def get_consent_config() -> ConsentConfigResponse:
+    """Get consent configuration (required/optional types, version, policy URL)."""
+    config = await settings_service.get_consent_config()
+    return ConsentConfigResponse(**config)
+
+
+@router.get(
+    "/consent/me",
+    response_model=ConsentRecordListResponse,
+    summary="Get current user's consent records",
+)
+async def get_my_consents(
+    db: AsyncSession = Depends(get_db),
+    current_user = Depends(get_current_user),
+) -> ConsentRecordListResponse:
+    """Get all consent records for the current user."""
+    # Use user's tenant_id from user model
+    tenant_id = current_user.tenant_id
+
+    consents = await settings_service.get_user_consents(db, current_user.id, tenant_id)
+    return ConsentRecordListResponse(
+        items=[ConsentRecordResponse.model_validate(c) for c in consents],
+        total=len(consents),
+    )
+
+
+@router.post(
+    "/consent/me",
+    response_model=ConsentRecordResponse,
+    status_code=201,
+    summary="Record or update user consent",
+)
+async def record_my_consent(
+    body: ConsentRecordCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user = Depends(get_current_user),
+) -> ConsentRecordResponse:
+    """Record or update the current user's consent for a specific type."""
+    tenant_id = current_user.tenant_id
+    ip_address = request.client.host if request.client else None
+    user_agent = request.headers.get("User-Agent")
+
+    consent = await settings_service.upsert_consent(
+        db,
+        user_id=current_user.id,
+        consent_type=body.consent_type,
+        status=body.status,
+        version=body.version,
+        tenant_id=tenant_id,
+        ip_address=body.ip_address or ip_address,
+        user_agent=body.user_agent or user_agent,
+    )
+    return ConsentRecordResponse.model_validate(consent)
+
+
+@router.get(
+    "/consent/users/{user_id}",
+    response_model=ConsentRecordListResponse,
+    dependencies=[Depends(requires_permission("users:read"))],
+    summary="Get consent records for a specific user (admin)",
+)
+async def get_user_consents_admin(
+    user_id: int,
+    db: AsyncSession = Depends(get_db),
+) -> ConsentRecordListResponse:
+    """Get all consent records for a specific user (admin endpoint)."""
+    consents = await settings_service.get_user_consents(db, user_id)
+    return ConsentRecordListResponse(
+        items=[ConsentRecordResponse.model_validate(c) for c in consents],
+        total=len(consents),
+    )
