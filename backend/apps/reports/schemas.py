@@ -23,6 +23,16 @@ class ReportConfig(BaseModel):
     include_aspects: bool = True
 
 
+class MatchReportConfig(BaseModel):
+    """Configuration for generating a Kundali matching PDF report."""
+
+    chart_1_data: dict = Field(..., description="First birth chart data")
+    chart_2_data: dict = Field(..., description="Second birth chart data")
+    match_result: dict = Field(..., description="Full match result from match_kundlis")
+    include_manglik: bool = True
+    include_detailed_breakdown: bool = True
+
+
 class ReportResult(BaseModel):
     """Result of a PDF report generation."""
 

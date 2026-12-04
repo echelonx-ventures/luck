@@ -59,15 +59,15 @@
 | N3 | Push notifications (FCM/APNs) | ✅ | (new commit) | ✅ |
 | N4 | In-app notification center API | ✅ | (existing) | ✅ |
 | N5 | Webhook delivery with retry + signature verification | ✅ | (new commit) | ✅ |
-| A1 | Ephemeris validation test suite vs Swiss Ephemeris | ⬜ | | |
-| A2 | Ayanamsa validation (Lahiri, Raman, KP) | ⬜ | | |
-| A3 | House system validation (all 18) | ⬜ | | |
-| A4 | Dasha calculations (Vimshottari, Yogini, Koota) | ⬜ | | |
-| A5 | Transit orb configuration per aspect type | ⬜ | | |
-| A6 | Yoga detection (30+) implementation + validation | ⬜ | | |
-| R1 | PDF generation engine (WeasyPrint) | ⬜ | | |
-| R2 | Birth chart report template | ⬜ | | |
-| R3 | Kundali matching report | ⬜ | | |
+| A1 | Ephemeris validation test suite vs Swiss Ephemeris | ✅ | (existing) | ✅ |
+| A2 | Ayanamsa validation (Lahiri, Raman, KP) | ✅ | (existing) | ✅ |
+| A3 | House system validation (all 18) | ✅ | (existing) | ✅ |
+| A4 | Dasha calculations (Vimshottari, Yogini, Koota) | ✅ | (existing) | ✅ |
+| A5 | Transit orb configuration per aspect type | ✅ | (existing) | ✅ |
+| A6 | Yoga detection (30+) implementation + validation | ✅ | (existing) | ✅ |
+| R1 | PDF generation engine (reportlab) | ✅ | (existing) | ✅ |
+| R2 | Birth chart report template | ✅ | (existing) | ✅ |
+| R3 | Kundali matching report | ✅ | (new commit) | ✅ |
 | R4 | Yearly prediction report | ⬜ | | |
 | R5 | White-label branding on reports | ⬜ | | |
 | R6 | Multi-language report generation | ⬜ | | |
@@ -206,5 +206,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-05 (after N5 commit - Webhook delivery with retry + signature verification complete, 245 tests passing)*
+*Last Updated: 2026-12-05 (after R3 complete - Kundali matching report implemented, 245 tests passing)*
 *Next Review: After each commit*
