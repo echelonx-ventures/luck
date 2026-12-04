@@ -57,8 +57,8 @@
 | N1 | SMTP email service + transactional emails | ✅ | f03442e | ✅ |
 | N2 | Email templates (i18n) | ✅ | (new commit) | ✅ |
 | N3 | Push notifications (FCM/APNs) | ✅ | (new commit) | ✅ |
-| N4 | In-app notification center API | ⬜ | | |
-| N5 | Webhook delivery with retry + signature verification | ⬜ | | |
+| N4 | In-app notification center API | ✅ | (existing) | ✅ |
+| N5 | Webhook delivery with retry + signature verification | ✅ | (new commit) | ✅ |
 | A1 | Ephemeris validation test suite vs Swiss Ephemeris | ⬜ | | |
 | A2 | Ayanamsa validation (Lahiri, Raman, KP) | ⬜ | | |
 | A3 | House system validation (all 18) | ⬜ | | |
@@ -206,5 +206,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-05 (after N3 commit - Push notifications FCM/APNs complete, 245 tests passing)*
+*Last Updated: 2026-12-05 (after N5 commit - Webhook delivery with retry + signature verification complete, 245 tests passing)*
 *Next Review: After each commit*

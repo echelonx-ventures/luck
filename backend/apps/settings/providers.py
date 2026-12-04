@@ -132,6 +132,18 @@ PROVIDERS: dict[str, dict[str, Any]] = {
             SettingField("use_sandbox", "Use Sandbox", "boolean", True, True, "Use APNs sandbox environment (development)"),
         ],
     },
+    "webhooks": {
+        "key": "webhooks",
+        "name": "Outbound Webhooks",
+        "category": "webhooks",
+        "icon": "🔗",
+        "description": "Configure outbound webhook delivery with retry and signature verification.",
+        "fields": [
+            SettingField("default_timeout", "Default Timeout (s)", "number", False, 30, "Default request timeout for webhook delivery"),
+            SettingField("default_max_retries", "Default Max Retries", "number", False, 5, "Default maximum retry attempts"),
+            SettingField("default_retry_delay", "Default Retry Delay Base (s)", "number", False, 60, "Base delay for exponential backoff"),
+        ],
+    },
 }
 
 
