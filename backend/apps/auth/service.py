@@ -1,5 +1,6 @@
 """Authentication business logic."""
 
+import json
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -295,3 +296,262 @@ class AuthService:
             )
         )
         return result.rowcount
+
+    # ── GDPR: Data Export (Article 15) ────────────────────────────────────────
+
+    async def export_user_data(self, user: User) -> dict:
+        """Export all data associated with a user (GDPR Article 15 - Right of Access).
+
+        Returns a dictionary with all user data that can be serialized to JSON.
+        """
+        # Import models here to avoid circular imports
+        from apps.chart.models import BirthChart
+        from apps.dasha.models import DashaPeriod
+        from apps.transit.models import TransitReading
+        from apps.yoga.models import YogaReading
+        from apps.notifications.models import Notification
+
+        # Get user's birth charts
+        charts_result = await self.session.execute(
+            select(BirthChart).where(BirthChart.user_id == user.id)
+        )
+        charts = charts_result.scalars().all()
+
+        chart_ids = [c.id for c in charts]
+
+        # Get related data for all charts
+        dasha_periods = []
+        transit_readings = []
+        yoga_readings = []
+
+        if chart_ids:
+            dasha_result = await self.session.execute(
+                select(DashaPeriod).where(DashaPeriod.chart_id.in_(chart_ids))
+            )
+            dasha_periods = dasha_result.scalars().all()
+
+            transit_result = await self.session.execute(
+                select(TransitReading).where(TransitReading.chart_id.in_(chart_ids))
+            )
+            transit_readings = transit_result.scalars().all()
+
+            yoga_result = await self.session.execute(
+                select(YogaReading).where(YogaReading.chart_id.in_(chart_ids))
+            )
+            yoga_readings = yoga_result.scalars().all()
+
+        # Get notifications
+        notif_result = await self.session.execute(
+            select(Notification).where(Notification.user_id == user.id)
+        )
+        notifications = notif_result.scalars().all()
+
+        # Get refresh tokens (metadata only, not the actual tokens)
+        refresh_result = await self.session.execute(
+            select(RefreshToken).where(RefreshToken.user_id == user.id)
+        )
+        refresh_tokens = refresh_result.scalars().all()
+
+        # Build export data
+        export_data = {
+            "user": {
+                "id": user.id,
+                "email": user.email,
+                "name": user.name,
+                "role": user.role,
+                "is_active": user.is_active,
+                "is_superuser": user.is_superuser,
+                "tenant_id": user.tenant_id,
+                "created_at": user.created_at.isoformat() if user.created_at else None,
+                "updated_at": user.updated_at.isoformat() if user.updated_at else None,
+            },
+            "birth_charts": [
+                {
+                    "id": c.id,
+                    "name": c.name,
+                    "birth_year": c.birth_year,
+                    "birth_month": c.birth_month,
+                    "birth_day": c.birth_day,
+                    "birth_hour": c.birth_hour,
+                    "birth_minute": c.birth_minute,
+                    "birth_second": c.birth_second,
+                    "birth_latitude": c.birth_latitude,
+                    "birth_longitude": c.birth_longitude,
+                    "timezone": c.timezone,
+                    "ayanamsa": c.ayanamsa,
+                    "house_system": c.house_system,
+                    "calculated_data": c.calculated_data,
+                    "is_active": c.is_active,
+                    "created_at": c.created_at.isoformat() if c.created_at else None,
+                    "updated_at": c.updated_at.isoformat() if c.updated_at else None,
+                }
+                for c in charts
+            ],
+            "dasha_periods": [
+                {
+                    "id": d.id,
+                    "chart_id": d.chart_id,
+                    "dasha_type": d.dasha_type,
+                    "mahadasha_planet": d.mahadasha_planet,
+                    "antardasha_planet": d.antardasha_planet,
+                    "pratyantardasha": d.pratyantardasha,
+                    "start_date": d.start_date.isoformat() if d.start_date else None,
+                    "end_date": d.end_date.isoformat() if d.end_date else None,
+                    "created_at": d.created_at.isoformat() if d.created_at else None,
+                }
+                for d in dasha_periods
+            ],
+            "transit_readings": [
+                {
+                    "id": t.id,
+                    "chart_id": t.chart_id,
+                    "transit_date": t.transit_date.isoformat() if t.transit_date else None,
+                    "transit_type": t.transit_type,
+                    "transiting_planet": t.transiting_planet,
+                    "transiting_sign": t.transiting_sign,
+                    "transiting_longitude": t.transiting_longitude,
+                    "affected_house": t.affected_house,
+                    "affected_planet": t.affected_planet,
+                    "aspect_type": t.aspect_type,
+                    "interpretation": t.interpretation,
+                    "created_at": t.created_at.isoformat() if t.created_at else None,
+                }
+                for t in transit_readings
+            ],
+            "yoga_readings": [
+                {
+                    "id": y.id,
+                    "chart_id": y.chart_id,
+                    "yoga_name": y.yoga_name,
+                    "yoga_type": y.yoga_type,
+                    "description": y.description,
+                    "involved_planets": y.involved_planets,
+                    "involved_houses": y.involved_houses,
+                    "strength": y.strength,
+                    "is_active": y.is_active,
+                    "created_at": y.created_at.isoformat() if y.created_at else None,
+                }
+                for y in yoga_readings
+            ],
+            "notifications": [
+                {
+                    "id": n.id,
+                    "type": n.type.value if hasattr(n.type, 'value') else str(n.type),
+                    "title": n.title,
+                    "message": n.message,
+                    "link": n.link,
+                    "is_read": n.is_read,
+                    "created_at": n.created_at.isoformat() if n.created_at else None,
+                    "read_at": n.read_at.isoformat() if n.read_at else None,
+                }
+                for n in notifications
+            ],
+            "refresh_tokens": [
+                {
+                    "id": rt.id,
+                    "expires_at": rt.expires_at.isoformat() if rt.expires_at else None,
+                    "created_at": rt.created_at.isoformat() if rt.created_at else None,
+                    "revoked_at": rt.revoked_at.isoformat() if rt.revoked_at else None,
+                    "user_agent": rt.user_agent,
+                    "ip_address": rt.ip_address,
+                }
+                for rt in refresh_tokens
+            ],
+            "exported_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+        return export_data
+
+    # ── GDPR: Data Deletion (Article 17) ──────────────────────────────────────
+
+    async def delete_user_data(self, user: User, password: str) -> dict:
+        """Delete all data associated with a user (GDPR Article 17 - Right to Erasure).
+
+        Requires password verification for security.
+        Returns a summary of what was deleted.
+        """
+        # Verify password
+        if not verify_password(password, user.hashed_password):
+            raise HTTPException(status_code=401, detail="Invalid password")
+
+        # Import models here to avoid circular imports
+        from apps.chart.models import BirthChart
+        from apps.dasha.models import DashaPeriod
+        from apps.transit.models import TransitReading
+        from apps.yoga.models import YogaReading
+        from apps.notifications.models import Notification
+
+        user_id = user.id
+
+        # Get charts first (to get chart_ids for cascade deletes)
+        charts_result = await self.session.execute(
+            select(BirthChart).where(BirthChart.user_id == user_id)
+        )
+        charts = charts_result.scalars().all()
+        chart_ids = [c.id for c in charts]
+
+        # Count items to be deleted
+        counts = {
+            "birth_charts": len(charts),
+            "dasha_periods": 0,
+            "transit_readings": 0,
+            "yoga_readings": 0,
+            "notifications": 0,
+            "refresh_tokens": 0,
+        }
+
+        if chart_ids:
+            # Count related data
+            dasha_result = await self.session.execute(
+                select(DashaPeriod).where(DashaPeriod.chart_id.in_(chart_ids))
+            )
+            counts["dasha_periods"] = len(dasha_result.scalars().all())
+
+            transit_result = await self.session.execute(
+                select(TransitReading).where(TransitReading.chart_id.in_(chart_ids))
+            )
+            counts["transit_readings"] = len(transit_result.scalars().all())
+
+            yoga_result = await self.session.execute(
+                select(YogaReading).where(YogaReading.chart_id.in_(chart_ids))
+            )
+            counts["yoga_readings"] = len(yoga_result.scalars().all())
+
+        notif_result = await self.session.execute(
+            select(Notification).where(Notification.user_id == user_id)
+        )
+        counts["notifications"] = len(notif_result.scalars().all())
+
+        refresh_result = await self.session.execute(
+            select(RefreshToken).where(RefreshToken.user_id == user_id)
+        )
+        counts["refresh_tokens"] = len(refresh_result.scalars().all())
+
+        # Delete in correct order (children first due to FK constraints)
+        # 1. Delete related chart data (Dasha, Transit, Yoga) - cascade from chart delete handles this
+        # 2. Delete birth charts (cascade will delete Dasha, Transit, Yoga)
+        if chart_ids:
+            for chart in charts:
+                await self.session.delete(chart)
+
+        # 3. Delete notifications
+        await self.session.execute(
+            delete(Notification).where(Notification.user_id == user_id)
+        )
+
+        # 4. Delete refresh tokens
+        await self.session.execute(
+            delete(RefreshToken).where(RefreshToken.user_id == user_id)
+        )
+
+        # 5. Finally delete the user
+        await self.session.delete(user)
+
+        await self.session.flush()
+
+        return {
+            "detail": "All user data has been permanently deleted",
+            "deleted_user_id": user_id,
+            "deleted_at": datetime.now(timezone.utc).isoformat(),
+            "deleted_counts": counts,
+        }

@@ -121,3 +121,39 @@ class ForgotPasswordRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     token: str
     new_password: str = Field(..., min_length=8)
+
+
+# ── GDPR ────────────────────────────────────────────────────────────────────────
+
+class DataExportRequest(BaseModel):
+    """Request to export all user data (GDPR Article 15)."""
+    pass  # No additional fields needed - uses authenticated user
+
+
+class DataExportResponse(BaseModel):
+    """Response containing all user data for export."""
+
+    user: dict
+    birth_charts: list[dict] = []
+    dasha_periods: list[dict] = []
+    transit_readings: list[dict] = []
+    yoga_readings: list[dict] = []
+    notifications: list[dict] = []
+    refresh_tokens: list[dict] = []
+    exported_at: datetime
+
+
+class DataDeleteRequest(BaseModel):
+    """Request to delete all user data (GDPR Article 17 - Right to Erasure).
+
+    Requires password confirmation for security.
+    """
+    password: str = Field(..., min_length=1, description="Current password for confirmation")
+
+
+class DataDeleteResponse(BaseModel):
+    """Response confirming data deletion."""
+
+    detail: str
+    deleted_user_id: int
+    deleted_at: datetime

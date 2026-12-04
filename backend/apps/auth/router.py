@@ -17,6 +17,10 @@ from sqlalchemy import select
 from .schemas import (
     AuthResponse,
     ChangePassword,
+    DataDeleteRequest,
+    DataDeleteResponse,
+    DataExportRequest,
+    DataExportResponse,
     ForgotPasswordRequest,
     RefreshRequest,
     RegisterResponse,
@@ -145,3 +149,35 @@ async def reset_password(
     user = await service.reset_password(body.token, body.new_password)
     await service.session.commit()
     return {"detail": "Password reset successfully"}
+
+
+# ── GDPR endpoints ──────────────────────────────────────────────────────────────
+
+@router.post("/export", response_model=DataExportResponse)
+async def export_user_data(
+    body: DataExportRequest,
+    user: User = Depends(get_current_user),
+    service: AuthService = Depends(_get_service),
+):
+    """Export all user data (GDPR Article 15 - Right of Access).
+
+    Returns a complete JSON export of all data associated with the authenticated user.
+    """
+    export_data = await service.export_user_data(user)
+    return DataExportResponse(**export_data)
+
+
+@router.delete("/account", response_model=DataDeleteResponse)
+async def delete_user_account(
+    body: DataDeleteRequest,
+    user: User = Depends(get_current_user),
+    service: AuthService = Depends(_get_service),
+):
+    """Delete all user data (GDPR Article 17 - Right to Erasure).
+
+    Permanently deletes the user account and all associated data.
+    Requires password confirmation for security.
+    """
+    result = await service.delete_user_data(user, body.password)
+    await service.session.commit()
+    return DataDeleteResponse(**result)
