@@ -35,7 +35,7 @@
 | S13 | Add XSS sanitization on all text inputs | ✅ | 385730f | ✅ |
 | S14 | Add GDPR data export/delete endpoints | ✅ | b822883 | ✅ |
 | S15 | Add data retention policies + auto-purge | ✅ | f3f4abd | ✅ |
-| S16 | Add immutable audit log hash chain | ⬜ | | |
+| S16 | Add immutable audit log hash chain | ✅ | 26969be | ✅ |
 | S17 | Add consent management (cookies, processing) | ⬜ | | |
 | S18 | Add PII encryption at rest | ⬜ | | |
 
@@ -202,5 +202,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-04 (after S15 commit f3f4abd - Data retention policies complete, 217 tests passing)*
+*Last Updated: 2026-12-04 (after S16 commit 26969be - Immutable audit log hash chain complete, 230 tests passing)*
 *Next Review: After each commit*
