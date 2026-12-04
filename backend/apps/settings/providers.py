@@ -107,6 +107,31 @@ PROVIDERS: dict[str, dict[str, Any]] = {
             SettingField("from_name", "From Name", "text", False, "Luck"),
         ],
     },
+    "fcm": {
+        "key": "fcm",
+        "name": "Firebase Cloud Messaging",
+        "category": "push",
+        "icon": "📱",
+        "description": "Send push notifications to Android and Web via FCM.",
+        "fields": [
+            SettingField("server_key", "FCM Server Key", "password", True, "", "Legacy server key from Firebase Console (Cloud Messaging tab)", masked=True),
+            SettingField("sender_id", "Sender ID", "text", False, "", "Optional: Firebase project sender ID"),
+        ],
+    },
+    "apns": {
+        "key": "apns",
+        "name": "Apple Push Notification Service",
+        "category": "push",
+        "icon": "🍎",
+        "description": "Send push notifications to iOS via APNs.",
+        "fields": [
+            SettingField("key_id", "Key ID", "text", True, "", "APNs Auth Key ID from Apple Developer Console"),
+            SettingField("team_id", "Team ID", "text", True, "", "Apple Developer Team ID"),
+            SettingField("bundle_id", "Bundle ID", "text", True, "", "iOS App Bundle Identifier (e.g., com.luck.app)"),
+            SettingField("private_key", "Private Key (P8)", "textarea", True, "", "Contents of .p8 file from Apple Developer Console", masked=True),
+            SettingField("use_sandbox", "Use Sandbox", "boolean", True, True, "Use APNs sandbox environment (development)"),
+        ],
+    },
 }
 
 

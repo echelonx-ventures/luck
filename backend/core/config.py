@@ -81,6 +81,17 @@ class Settings(BaseSettings):
     stripe_publishable_key: str = ""
     stripe_webhook_secret: str = ""
 
+    # Push Notifications - FCM
+    fcm_server_key: str = ""
+    fcm_sender_id: str = ""
+
+    # Push Notifications - APNs
+    apns_key_id: str = ""
+    apns_team_id: str = ""
+    apns_bundle_id: str = ""
+    apns_private_key: str = ""
+    apns_use_sandbox: bool = True
+
     @property
     def cors_origins(self) -> list[str]:
         return [v.strip() for v in self.cors_origins_str.split(",") if v.strip()]

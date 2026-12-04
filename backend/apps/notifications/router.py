@@ -1,4 +1,4 @@
-"""FastAPI routes for in-app notifications."""
+"""FastAPI routes for in-app notifications and push notifications."""
 
 from __future__ import annotations
 
@@ -11,8 +11,12 @@ from core.database import get_db
 
 from .schemas import NotificationList, NotificationOut
 from .service import NotificationService
+from .push_router import router as push_router
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
+
+# Include push notification routes
+router.include_router(push_router)
 
 
 def _get_service(db: AsyncSession = Depends(get_db)) -> NotificationService:

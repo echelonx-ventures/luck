@@ -16,6 +16,8 @@ python-multipart==0.0.18
 alembic==1.14.0
 sentry-sdk==2.19.0
 aiosmtplib==3.0.1
+PyJWT==2.9.0
+cryptography==43.0.3
 
 # Testing (dev)
 pytest==8.3.4
