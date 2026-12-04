@@ -21,6 +21,15 @@ from apps.billing.middleware import (
     require_yearly_predictions,
     require_priority_matchmaking,
 )
+from apps.billing.usage import (
+    UsageTracker,
+    track_chart_creation,
+    track_report_generation,
+    track_api_call,
+    track_ai_chat_message,
+    track_matchmaking_request,
+    track_prediction_request,
+)
 
 __all__ = [
     "billing_router",
@@ -42,4 +51,11 @@ __all__ = [
     "require_white_label",
     "require_yearly_predictions",
     "require_priority_matchmaking",
+    "UsageTracker",
+    "track_chart_creation",
+    "track_report_generation",
+    "track_api_call",
+    "track_ai_chat_message",
+    "track_matchmaking_request",
+    "track_prediction_request",
 ]

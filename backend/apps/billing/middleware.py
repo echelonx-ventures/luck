@@ -75,11 +75,13 @@ DEFAULT_FEATURE_LIMITS = {
         FeatureAccess.AI_CHAT: True,
         FeatureAccess.UNLIMITED_AI_CHAT: False,
         FeatureAccess.BOOK_ASTROLOGER: False,
-        # Limits
-        "chart_limit": 5,
-        "report_limit": 2,
-        "api_calls_per_month": 0,
-        "ai_chat_messages_per_day": 5,
+        # Limits - use metric names for consistency with UsageTracker
+        "charts_created": 5,
+        "reports_generated": 2,
+        "api_calls": 0,
+        "ai_chat_messages": 5,
+        "matchmaking_requests": 3,
+        "predictions_requested": 10,
     },
     "pro": {
         FeatureAccess.CREATE_CHART: True,
@@ -102,10 +104,12 @@ DEFAULT_FEATURE_LIMITS = {
         FeatureAccess.UNLIMITED_AI_CHAT: True,
         FeatureAccess.BOOK_ASTROLOGER: True,
         # Limits
-        "chart_limit": -1,  # unlimited
-        "report_limit": -1,
-        "api_calls_per_month": -1,
-        "ai_chat_messages_per_day": -1,
+        "charts_created": -1,  # unlimited
+        "reports_generated": -1,
+        "api_calls": -1,
+        "ai_chat_messages": -1,
+        "matchmaking_requests": -1,
+        "predictions_requested": -1,
     },
     "enterprise": {
         FeatureAccess.CREATE_CHART: True,
@@ -130,10 +134,12 @@ DEFAULT_FEATURE_LIMITS = {
         FeatureAccess.TENANT_MANAGEMENT: True,
         FeatureAccess.BILLING_OVERSIGHT: True,
         # Limits
-        "chart_limit": -1,
-        "report_limit": -1,
-        "api_calls_per_month": -1,
-        "ai_chat_messages_per_day": -1,
+        "charts_created": -1,
+        "reports_generated": -1,
+        "api_calls": -1,
+        "ai_chat_messages": -1,
+        "matchmaking_requests": -1,
+        "predictions_requested": -1,
     },
 }
 
@@ -191,19 +197,23 @@ async def check_feature_access(
     features = await get_tenant_plan_features(tenant, session)
 
     has_access = features.get(feature, False)
-    limit = features.get(feature.replace("unlimited_", "").replace("access", "").replace("chat", "").replace("chart", "").replace("report", "").replace("api_", "").replace("calls_", "").replace("messages_", "").replace("per_", "").replace("day", "").replace("month", ""))
 
-    # Try to find the right limit key
-    limit_key = None
-    if "chart" in feature:
-        limit_key = "chart_limit"
-    elif "report" in feature:
-        limit_key = "report_limit"
-    elif "api" in feature:
-        limit_key = "api_calls_per_month"
-    elif "chat" in feature or "ai_chat" in feature:
-        limit_key = "ai_chat_messages_per_day"
+    # Map feature to its limit key (using metric names)
+    limit_key_map = {
+        FeatureAccess.CREATE_CHART: "charts_created",
+        FeatureAccess.UNLIMITED_CHARTS: "charts_created",
+        FeatureAccess.GENERATE_REPORT: "reports_generated",
+        FeatureAccess.UNLIMITED_REPORTS: "reports_generated",
+        FeatureAccess.API_ACCESS: "api_calls",
+        FeatureAccess.UNLIMITED_API: "api_calls",
+        FeatureAccess.AI_CHAT: "ai_chat_messages",
+        FeatureAccess.UNLIMITED_AI_CHAT: "ai_chat_messages",
+        FeatureAccess.MATCHMAKING: "matchmaking_requests",
+        FeatureAccess.PRIORITY_MATCHMAKING: "matchmaking_requests",
+        FeatureAccess.YEARLY_PREDICTIONS: "predictions_requested",
+    }
 
+    limit_key = limit_key_map.get(feature)
     limit_value = features.get(limit_key) if limit_key else None
 
     return has_access, limit_value
