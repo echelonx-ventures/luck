@@ -8,7 +8,7 @@ from httpx import AsyncClient
 async def test_register_success(client: AsyncClient):
     resp = await client.post("/api/v1/auth/register", json={
         "email": "user@example.com",
-        "password": "TestUser@123",
+        "password": "TestPass@x9kLm!",
         "name": "Test User",
         "role": "user",
     })
@@ -25,7 +25,7 @@ async def test_register_as_admin(client: AsyncClient):
     """Admin role can be set during registration (bootstrapping)."""
     resp = await client.post("/api/v1/auth/register", json={
         "email": "admin@example.com",
-        "password": "Admin@123",
+        "password": "AdminPass@x9kLm!",
         "name": "Admin User",
         "role": "admin",
     })
@@ -38,13 +38,13 @@ async def test_register_as_admin(client: AsyncClient):
 async def test_register_duplicate_email(client: AsyncClient):
     await client.post("/api/v1/auth/register", json={
         "email": "dup@example.com",
-        "password": "Default@123",
+        "password": "DefaultPass@x9kLm!",
         "name": "Dup",
         "role": "user",
     })
     resp = await client.post("/api/v1/auth/register", json={
         "email": "dup@example.com",
-        "password": "Default@123",
+        "password": "DefaultPass@x9kLm!",
         "name": "Dup2",
         "role": "user",
     })
@@ -59,7 +59,7 @@ async def test_register_weak_password(client: AsyncClient):
         "name": "Weak",
         "role": "user",
     })
-    assert resp.status_code == 422
+    assert resp.status_code in (400, 422)
 
 
 @pytest.mark.asyncio
@@ -74,13 +74,13 @@ async def test_register_missing_fields(client: AsyncClient):
 async def test_login_success(client: AsyncClient):
     await client.post("/api/v1/auth/register", json={
         "email": "login@test.com",
-        "password": "LoginPass@123",
+        "password": "LoginPass@x9kLm!",
         "name": "Login User",
         "role": "user",
     })
     resp = await client.post("/api/v1/auth/login", json={
         "email": "login@test.com",
-        "password": "LoginPass@123",
+        "password": "LoginPass@x9kLm!",
     })
     assert resp.status_code == 200
     data = resp.json()
@@ -93,13 +93,13 @@ async def test_login_success(client: AsyncClient):
 async def test_login_wrong_password(client: AsyncClient):
     await client.post("/api/v1/auth/register", json={
         "email": "wrong@test.com",
-        "password": "RightPass@123",
+        "password": "RightPass@x9kLm!",
         "name": "Wrong",
         "role": "user",
     })
     resp = await client.post("/api/v1/auth/login", json={
         "email": "wrong@test.com",
-        "password": "WrongPass@123",
+        "password": "WrongPass@x9kLm!",
     })
     assert resp.status_code == 401
 
@@ -108,7 +108,7 @@ async def test_login_wrong_password(client: AsyncClient):
 async def test_login_nonexistent_user(client: AsyncClient):
     resp = await client.post("/api/v1/auth/login", json={
         "email": "nope@nope.com",
-        "password": "Nope@123",
+        "password": "NopePass@x9kLm!",
     })
     assert resp.status_code == 401
 
@@ -117,13 +117,13 @@ async def test_login_nonexistent_user(client: AsyncClient):
 async def test_me_endpoint(client: AsyncClient):
     await client.post("/api/v1/auth/register", json={
         "email": "me@test.com",
-        "password": "MePass@123",
+        "password": "MePass@1234567",
         "name": "Me User",
         "role": "user",
     })
     login_resp = await client.post("/api/v1/auth/login", json={
         "email": "me@test.com",
-        "password": "MePass@123",
+        "password": "MePass@1234567",
     })
     token = login_resp.json()["access_token"]
     resp = await client.get("/api/v1/auth/me", headers={
@@ -160,13 +160,45 @@ async def test_permission_endpoint_user_denied(client: AsyncClient):
     """User-role users cannot access settings:write endpoints."""
     await client.post("/api/v1/auth/register", json={
         "email": "regular@test.com",
-        "password": "RegPass@123",
+        "password": "RegPass@x9kLm!",
         "name": "Regular",
         "role": "user",
     })
     login_resp = await client.post("/api/v1/auth/login", json={
         "email": "regular@test.com",
-        "password": "RegPass@123",
+        "password": "RegPass@x9kLm!",
+    })
+    token = login_resp.json()["access_token"]
+    # PUT /{key} requires settings:write — user role does not have it
+    resp = await client.put("/api/v1/admin/settings/regular.key", json={
+        "key": "regular.key",
+        "value": "user_tries_write",
+        "category": "custom",
+    }, headers={
+        "Authorization": f"Bearer {token}",
+    })
+    assert resp.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_admin_endpoint_unauthorized(client: AsyncClient):
+    """Permission-guarded endpoints reject unauthenticated requests."""
+    resp = await client.get("/api/v1/admin/settings/effective")
+    assert resp.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_permission_endpoint_user_denied(client: AsyncClient):
+    """User-role users cannot access settings:write endpoints."""
+    await client.post("/api/v1/auth/register", json={
+        "email": "regular@test.com",
+        "password": "RegPass@1234567",
+        "name": "Regular",
+        "role": "user",
+    })
+    login_resp = await client.post("/api/v1/auth/login", json={
+        "email": "regular@test.com",
+        "password": "RegPass@1234567",
     })
     token = login_resp.json()["access_token"]
     # PUT /{key} requires settings:write — user role does not have it
@@ -191,14 +223,15 @@ async def test_admin_endpoint_with_admin(admin_client: AsyncClient):
 async def test_refresh_token(client: AsyncClient):
     await client.post("/api/v1/auth/register", json={
         "email": "refresh@test.com",
-        "password": "Refresh@123",
+        "password": "StrongPass@x9kLm!",
         "name": "Refresh",
         "role": "user",
     })
     login_resp = await client.post("/api/v1/auth/login", json={
         "email": "refresh@test.com",
-        "password": "Refresh@123",
+        "password": "StrongPass@x9kLm!",
     })
+    assert login_resp.status_code == 200
     refresh_token = login_resp.json()["refresh_token"]
     resp = await client.post("/api/v1/auth/refresh", json={
         "refresh_token": refresh_token,
@@ -220,31 +253,31 @@ async def test_refresh_invalid_token(client: AsyncClient):
 async def test_change_password(client: AsyncClient):
     await client.post("/api/v1/auth/register", json={
         "email": "changepw@test.com",
-        "password": "OldPass@123",
+        "password": "OldPass@x9kLm!",
         "name": "ChangePW",
         "role": "user",
     })
     login_resp = await client.post("/api/v1/auth/login", json={
         "email": "changepw@test.com",
-        "password": "OldPass@123",
+        "password": "OldPass@x9kLm!",
     })
     token = login_resp.json()["access_token"]
     resp = await client.put("/api/v1/auth/password", json={
-        "old_password": "OldPass@123",
-        "new_password": "NewPass@123",
+        "old_password": "OldPass@x9kLm!",
+        "new_password": "NewPass@x9kLm!",
     }, headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 200
 
     # Verify old password no longer works
     resp = await client.post("/api/v1/auth/login", json={
         "email": "changepw@test.com",
-        "password": "OldPass@123",
+        "password": "OldPass@x9kLm!",
     })
     assert resp.status_code == 401
 
     # Verify new password works
     resp = await client.post("/api/v1/auth/login", json={
         "email": "changepw@test.com",
-        "password": "NewPass@123",
+        "password": "NewPass@x9kLm!",
     })
     assert resp.status_code == 200

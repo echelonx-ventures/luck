@@ -22,11 +22,65 @@ TEMPLATE_DIR = Path(__file__).parent / "templates"
 
 
 class EmailService:
-    """Render and send transactional emails."""
+    """Render and send transactional emails.
 
-    def __init__(self, settings: Settings):
-        self.transport = SMTPTransport(settings)
-        self.settings = settings
+    When ``db`` is provided the service will attempt to load the active
+    email-provider configuration from ``PlatformSetting`` rows, falling back
+    to the ``Settings`` object (env vars) when no DB config exists.
+    """
+
+    def __init__(self, settings: Settings | None = None, db: Any | None = None):
+        self.settings = settings or Settings()
+        self.db = db
+        self._provider_config: dict | None = None
+        self._transport: SMTPTransport | None = None
+        self._transport_ready: bool = False
+
+    async def _ensure_transport(self) -> SMTPTransport:
+        """Initialise transport from DB provider config or env fallback."""
+        if self._transport_ready and self._transport is not None:
+            return self._transport
+
+        db_config = await self._load_db_provider_config_async()
+        config = db_config or self.settings
+        self._transport = SMTPTransport(config)
+        self._transport_ready = True
+        return self._transport
+
+    async def _load_db_provider_config_async(self) -> dict | None:
+        """Load active email provider config from PlatformSetting rows."""
+        if not self.db:
+            return None
+        if self._provider_config:
+            return self._provider_config
+
+        try:
+            from apps.settings.service import settings_service
+            from apps.settings.providers import get_providers_by_category, setting_key
+
+            email_providers = get_providers_by_category("email")
+            cfg: dict[str, str] = {}
+            active_found = False
+
+            for prov in email_providers:
+                active_key = setting_key(prov["key"], "__active__")
+                active_setting = await settings_service.get_setting(active_key, self.db)
+                if active_setting and active_setting.value == "true":
+                    active_found = True
+                    for field_def in prov["fields"]:
+                        fk = setting_key(prov["key"], field_def.name)
+                        s = await settings_service.get_setting(fk, self.db)
+                        if s:
+                            val = s.decrypted_value
+                            cfg[field_def.name] = val
+                    break
+
+            if active_found:
+                self._provider_config = cfg
+                return cfg
+        except Exception:
+            logger.debug("Could not load email provider config from DB", exc_info=True)
+        return None
 
     # ------------------------------------------------------------------
     # Template helpers
@@ -61,7 +115,8 @@ class EmailService:
             "welcome",
             {"name": name, "app_url": app_url},
         )
-        sent = await self.transport.send(to, "Welcome to Luck!", html)
+        transport = await self._ensure_transport()
+        sent = await transport.send(to, "Welcome to Luck!", html)
         return EmailResult(sent=sent, to=to, subject="Welcome to Luck!")
 
     async def send_password_reset(
@@ -77,7 +132,8 @@ class EmailService:
             "password_reset",
             {"name": name, "reset_url": reset_url},
         )
-        sent = await self.transport.send(to, "Reset Your Luck Password", html)
+        transport = await self._ensure_transport()
+        sent = await transport.send(to, "Reset Your Luck Password", html)
         return EmailResult(sent=sent, to=to, subject="Reset Your Luck Password")
 
     async def send_chart_ready(
@@ -93,7 +149,8 @@ class EmailService:
             {"name": name, "chart_name": chart_name, "chart_url": chart_url},
         )
         subject = f'Your Birth Chart "{chart_name}" is Ready'
-        sent = await self.transport.send(to, subject, html)
+        transport = await self._ensure_transport()
+        sent = await transport.send(to, subject, html)
         return EmailResult(sent=sent, to=to, subject=subject)
 
     # ------------------------------------------------------------------
@@ -103,5 +160,6 @@ class EmailService:
     async def send(self, msg: EmailMessage) -> EmailResult:
         """Render a named template with the given context and send it."""
         html = self.render_template(msg.template, msg.context)
-        sent = await self.transport.send(msg.to, msg.subject, html)
+        transport = await self._ensure_transport()
+        sent = await transport.send(msg.to, msg.subject, html)
         return EmailResult(sent=sent, to=msg.to, subject=msg.subject)

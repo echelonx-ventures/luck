@@ -19,6 +19,7 @@ from core.security import (
     hash_refresh_token,
     verify_refresh_token,
 )
+from core.password_strength import validate_password, PasswordStrengthResult
 from .models import User, RefreshToken, permissions_for_role
 
 logger = logging.getLogger(__name__)
@@ -30,6 +31,15 @@ def _token_exp() -> timedelta:
 
 def _refresh_exp() -> timedelta:
     return timedelta(minutes=Settings().jwt_refresh_expire_minutes)
+
+
+def _raise_password_errors(result: PasswordStrengthResult) -> None:
+    """Raise HTTPException if password validation failed."""
+    if not result.is_valid:
+        detail = "; ".join(result.errors)
+        if result.warnings:
+            detail += " Warnings: " + "; ".join(result.warnings)
+        raise HTTPException(status_code=400, detail=detail)
 
 
 class AuthService:
@@ -46,6 +56,10 @@ class AuthService:
         existing = await self.session.execute(select(User).where(User.email == email))
         if existing.scalar_one_or_none():
             raise HTTPException(status_code=409, detail="Email already registered")
+
+        # Validate password strength
+        result = await validate_password(password, email=email, name=name)
+        _raise_password_errors(result)
 
         user = User(
             email=email,
@@ -116,6 +130,10 @@ class AuthService:
         if not verify_password(old_password, user.hashed_password):
             raise HTTPException(status_code=401, detail="Current password is incorrect")
 
+        # Validate new password strength
+        result = await validate_password(new_password, email=email, name=user.name)
+        _raise_password_errors(result)
+
         user.hashed_password = hash_password(new_password)
         # Revoke all refresh tokens on password change
         await self.revoke_all_user_tokens(user.id)
@@ -156,6 +174,10 @@ class AuthService:
             or user.reset_token_expires_at < datetime.now(timezone.utc)
         ):
             raise HTTPException(status_code=400, detail="Reset token has expired")
+
+        # Validate new password strength
+        result = await validate_password(new_password, email=user.email, name=user.name)
+        _raise_password_errors(result)
 
         user.hashed_password = hash_password(new_password)
         user.reset_token = None

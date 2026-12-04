@@ -10,13 +10,13 @@ from __future__ import annotations
 
 import time
 from collections import defaultdict
-from typing import Optional
+from typing import Optional, AsyncGenerator
 
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
-
-from core.database import async_session
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy import select
 
 
 class _SlidingWindow:
@@ -56,30 +56,45 @@ class _MemoryRateLimiter:
         self._max_req: int = 60
         self._window_sec: int = 60
         self._loaded = False
+        self._session_maker: async_sessionmaker[AsyncSession] | None = None
 
-    async def _load_config(self) -> None:
+    def set_session_maker(self, session_maker: async_sessionmaker[AsyncSession]) -> None:
+        """Set the session maker to use for loading config (for testing)."""
+        self._session_maker = session_maker
+
+    async def _load_config(self, request: Request | None = None) -> None:
         """Fetch rate limit settings from the PlatformSetting table."""
         if self._loaded:
             return
         try:
             from apps.settings.models import PlatformSetting
 
-            async with async_session() as session:
-                from sqlalchemy import select
+            # Use test session maker if set, otherwise try to get from request app state
+            session_maker = self._session_maker
+            if session_maker is None and request is not None:
+                engine = getattr(request.app.state, "engine", None)
+                if engine is not None:
+                    session_maker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
-                keys = ["rate_limit_enabled", "api_rate_limit_per_minute"]
-                result = await session.execute(
-                    select(PlatformSetting).where(PlatformSetting.key.in_(keys))
-                )
-                rows = result.scalars().all()
-                for row in rows:
-                    if row.key == "rate_limit_enabled":
-                        self._enabled = row.value == "True"
-                    elif row.key == "api_rate_limit_per_minute":
-                        try:
-                            self._max_req = int(row.value)
-                        except (ValueError, TypeError):
-                            pass
+            if session_maker is not None:
+                async with session_maker() as session:
+                    keys = ["rate_limit_enabled", "api_rate_limit_per_minute"]
+                    result = await session.execute(
+                        select(PlatformSetting).where(PlatformSetting.key.in_(keys))
+                    )
+                    rows = result.scalars().all()
+                    for row in rows:
+                        if row.key == "rate_limit_enabled":
+                            self._enabled = row.value == "True"
+                        elif row.key == "api_rate_limit_per_minute":
+                            try:
+                                self._max_req = int(row.value)
+                            except (ValueError, TypeError):
+                                pass
+            else:
+                # Fallback defaults if settings table does not exist yet
+                self._enabled = True
+                self._max_req = 60
         except Exception:
             # Fallback defaults if settings table does not exist yet
             self._enabled = True
@@ -91,9 +106,9 @@ class _MemoryRateLimiter:
         self._loaded = False
         self._windows.clear()
 
-    async def is_allowed(self, key: str) -> tuple[bool, int]:
+    async def is_allowed(self, key: str, request: Request | None = None) -> tuple[bool, int]:
         """Check rate limit for *key*. Returns (allowed, remaining)."""
-        await self._load_config()
+        await self._load_config(request)
         if self._enabled is False:
             return True, self._max_req
         window = self._windows[key]
@@ -129,7 +144,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         # Use client IP (or forwarded-for header) as key
         ip = request.headers.get("X-Forwarded-For", request.client.host if request.client else "unknown")
 
-        allowed, remaining = await _limiter.is_allowed(ip)
+        allowed, remaining = await _limiter.is_allowed(ip, request)
 
         response: Response
         if allowed:

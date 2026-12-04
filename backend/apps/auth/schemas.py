@@ -6,6 +6,8 @@ from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 
+from core.password_strength import validate_password
+
 # Minimal email regex to avoid the email-validator dependency
 EMAIL_RE = re.compile(r"^[^@]+@[^@]+\.[^@]+$")
 
@@ -13,7 +15,7 @@ EMAIL_RE = re.compile(r"^[^@]+@[^@]+\.[^@]+$")
 class UserCreate(BaseModel):
     email: str
     name: str
-    password: str = Field(..., min_length=8)
+    password: str = Field(..., min_length=12)
     role: str = "user"
 
     @field_validator("email")
@@ -21,6 +23,17 @@ class UserCreate(BaseModel):
     def check_email(cls, v: str) -> str:
         if not EMAIL_RE.match(v):
             raise ValueError("Invalid email address")
+        return v
+
+    @field_validator("password")
+    @classmethod
+    def check_password_strength(cls, v: str, info) -> str:
+        # We can't do async validation here easily, so we'll do basic checks
+        # Full validation (including breach check) happens in the service layer
+        from core.config import settings
+        min_length = getattr(settings, 'password_min_length', 12)
+        if len(v) < min_length:
+            raise ValueError(f"Password must be at least {min_length} characters long")
         return v
 
 
@@ -37,8 +50,17 @@ class UserLogin(BaseModel):
 
 
 class ChangePassword(BaseModel):
-    old_password: str = Field(..., min_length=8)
-    new_password: str = Field(..., min_length=8)
+    old_password: str = Field(..., min_length=12)
+    new_password: str = Field(..., min_length=12)
+
+    @field_validator("new_password")
+    @classmethod
+    def check_new_password_strength(cls, v: str) -> str:
+        from core.config import settings
+        min_length = getattr(settings, 'password_min_length', 12)
+        if len(v) < min_length:
+            raise ValueError(f"Password must be at least {min_length} characters long")
+        return v
 
 
 class RefreshRequest(BaseModel):

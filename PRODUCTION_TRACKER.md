@@ -3,7 +3,7 @@
 **Target Repo:** https://github.com/echelonx-ventures/Luck
 **Branch:** main
 **Started:** 2026-12-01
-**Status:** Phase 1 P0 Security: S1-S9 Complete → Next: S10 (tenant middleware auth bypass)
+**Status:** Phase 0: Fix (starting) → See IMPLEMENTATION_PLAN.md for full roadmap
 
 ---
 
@@ -21,7 +21,7 @@
 | S7 | Upgrade to Argon2 with tuned parameters | ⬜ | | |
 | S8 | Implement Row-Level Security (RLS) on all tables | ✅ | bee5587 | ✅ |
 | S9 | Fix User.tenant_id to be Integer FK with referential integrity | ✅ | d291673 | ✅ |
-| S10 | Fix tenant middleware to not skip auth routes | ⬜ | | |
+| S10 | Fix tenant middleware to not skip auth routes | ✅ | a82e3c4 | ✅ |
 | S11 | Add tenant-scoped rate limiting (Redis-backed) | ⬜ | | |
 | S12 | Add CSP headers middleware | ⬜ | | |
 | S13 | Add XSS sanitization on all text inputs | ⬜ | | |
@@ -149,7 +149,7 @@
 5. [x] **S2** - JWT secret rotation mechanism
 6. [x] **S8** - Implement RLS policies on all tables
 7. [x] **S9** - Fix User.tenant_id to Integer FK
-8. [ ] **S10** - Fix tenant middleware auth route bypass
+8. [x] **S10** - Fix tenant middleware auth route bypass
 9. [ ] **S6** - Password complexity + breached password check
 10. [ ] **S7** - Upgrade to Argon2
 11. [ ] **S11** - Tenant-scoped rate limiting (Redis)
@@ -192,5 +192,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-01 (after S9 commit d291673)*
+*Last Updated: 2026-12-01 (after S10 commit a82e3c4)*
 *Next Review: After each commit*

@@ -250,13 +250,13 @@ async def test_rate_limit_header_present(client: AsyncClient, auth_client: Async
     # Register first
     await client.post("/api/v1/auth/register", json={
         "email": "ratelimit@test.com",
-        "password": "RateLimit@123",
+        "password": "RateLimit@x9kLm!",
         "name": "RateLimit",
         "role": "user",
     })
     resp = await client.post("/api/v1/auth/login", json={
         "email": "ratelimit@test.com",
-        "password": "RateLimit@123",
+        "password": "RateLimit@x9kLm!",
     })
     assert "x-ratelimit-remaining" in resp.headers
     remaining = int(resp.headers["x-ratelimit-remaining"])
@@ -267,7 +267,7 @@ async def test_rate_limit_header_present(client: AsyncClient, auth_client: Async
 async def test_rate_limit_register_has_headers(client: AsyncClient):
     resp = await client.post("/api/v1/auth/register", json={
         "email": "ratelimit2@test.com",
-        "password": "RateLimit@123",
+        "password": "RateLimit@x9kLm!",
         "name": "RL2",
         "role": "user",
     })

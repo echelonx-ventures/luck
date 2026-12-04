@@ -47,8 +47,14 @@ services:
       LUCK_DATABASE_URL: postgresql+asyncpg://postgres:luck_dev_pass@db:5432/luck_dev
       LUCK_REDIS_URL: redis://redis:6379/0
       LUCK_DEBUG: "true"
-      LUCK_JWT_SECRET: dev-secret-key-change-in-production-use-32-chars
+      LUCK_JWT_SECRET: ${LUCK_JWT_SECRET:-change-me-use-env-file}
       LUCK_CORS_ORIGINS_STR: http://localhost:3000
+      SMTP_HOST: ${SMTP_HOST:-localhost}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_USE_TLS: "true"
+      LUCK_SETTINGS_ENCRYPTION_KEY: ${LUCK_SETTINGS_ENCRYPTION_KEY:-}
     depends_on:
       db:
         condition: service_healthy

@@ -1,10 +1,24 @@
-"""Async SMTP transport for sending emails."""
+"""Async SMTP transport for sending emails.
+
+The transport can be initialised with either a ``Settings`` object (env-var
+backed) or a ``dict`` with field names (from DB provider config).  When a
+dict is passed, the recognised keys are:
+
+* ``host`` / ``MAIL_HOST``
+* ``port`` / ``MAIL_PORT``
+* ``username`` / ``MAIL_USER``
+* ``password`` / ``MAIL_PASSWORD``
+* ``from_email`` / ``MAIL_FROM``
+* ``use_tls`` / ``MAIL_TLS``
+* ``use_ssl`` / ``MAIL_SSL``
+* ``timeout`` / ``MAIL_TIMEOUT``
+"""
 
 import asyncio
 import logging
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from typing import Optional
+from typing import Any, Optional
 
 import aiosmtplib
 
@@ -13,15 +27,40 @@ from core.config import Settings
 logger = logging.getLogger(__name__)
 
 
-class SMTPTransport:
-    """Thin async wrapper around aiosmtplib for sending email."""
+def _get_val(data: Any, *keys: str, default: Any = None) -> Any:
+    """Get value from a dict-like or attribute-like object via one of several keys."""
+    for key in keys:
+        if isinstance(data, dict):
+            if key in data:
+                return data[key]
+            upper = key.upper()
+            if upper in data:
+                return data[upper]
+        else:
+            val = getattr(data, key, None)
+            if val is not None:
+                return val
+            val = getattr(data, key.upper(), None)
+            if val is not None:
+                return val
+    return default
 
-    def __init__(self, settings: Settings):
-        self.host = settings.smtp_host
-        self.port = settings.smtp_port
-        self.user = settings.smtp_user
-        self.password = settings.smtp_password
-        self.from_email = settings.from_email
+
+class SMTPTransport:
+    """Thin async wrapper around aiosmtplib for sending email.
+
+    Accepts either a ``Settings`` object (env-var backed) or a ``dict`` (DB provider config).
+    """
+
+    def __init__(self, settings: Settings | dict[str, Any]):
+        self.host = _get_val(settings, "smtp_host", "host", "MAIL_HOST", default="")
+        self.port = int(_get_val(settings, "smtp_port", "port", "MAIL_PORT", default=587))
+        self.user = _get_val(settings, "smtp_user", "username", "MAIL_USER", default="")
+        self.password = _get_val(settings, "smtp_password", "password", "MAIL_PASSWORD", default="")
+        self.from_email = _get_val(settings, "from_email", "from_email", "MAIL_FROM", default="")
+        self.use_tls = _get_val(settings, "use_tls", "MAIL_TLS", "smtp_tls", default=True)
+        self.use_ssl = _get_val(settings, "use_ssl", "MAIL_SSL", "smtp_ssl", default=False)
+        self.timeout = int(_get_val(settings, "timeout", "MAIL_TIMEOUT", default=30))
 
     async def send(
         self,

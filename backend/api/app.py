@@ -175,6 +175,7 @@ def create_application() -> FastAPI:
     yoga_router = get_yoga_router()
     from apps.auth.admin_router import router as admin_users_router
     from apps.notifications.router import router as notifications_router
+    from apps.email.router import router as email_router
     from core.rate_limiter import RateLimitMiddleware
 
     # Register exception handlers so custom AppErrors become HTTP responses
@@ -192,6 +193,7 @@ def create_application() -> FastAPI:
     app.include_router(yoga_router, prefix=settings.api_prefix)
     app.include_router(admin_users_router)  # has own prefix /api/admin/users
     app.include_router(notifications_router, prefix=settings.api_prefix)
+    app.include_router(email_router, prefix=settings.api_prefix)
     app.include_router(matchmaking_router, prefix=settings.api_prefix)
     app.include_router(reports_router, prefix=settings.api_prefix)
     app.include_router(share_router, prefix=settings.api_prefix)

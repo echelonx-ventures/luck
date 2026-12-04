@@ -55,7 +55,7 @@ jobs:
           LUCK_DATABASE_URL: postgresql+asyncpg://postgres:luck_dev_pass@localhost:5432/luck_dev
           LUCK_REDIS_URL: redis://localhost:6379/0
           LUCK_DEBUG: "true"
-          LUCK_JWT_SECRET: ci-test-secret-key-at-least-32-chars-long
+          LUCK_JWT_SECRET: ${{ secrets.LUCK_JWT_SECRET }}
           LUCK_CORS_ORIGINS_STR: http://localhost:3000
 
       - name: Upload coverage
@@ -94,12 +94,10 @@ jobs:
           NEXT_PUBLIC_API_URL: http://localhost:8000
 
       - name: Lint
-        continue-on-error: true
         run: npm run lint
         working-directory: frontend
 
       - name: Test
-        continue-on-error: true
         run: npm run test
         working-directory: frontend
         env:
@@ -120,4 +118,3 @@ jobs:
 
       - name: Validate compose file
         run: docker compose config --quiet
-        continue-on-error: true

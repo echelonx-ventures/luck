@@ -177,10 +177,12 @@ async def seed_admin_user(db: AsyncSession, tenant: Tenant) -> User:
     count = result.scalar_one()
 
     if count == 0:
+        # Use a strong default password (min 12 chars, mixed case, digits, special)
+        default_admin_password = os.environ.get("ADMIN_PASSWORD", "Admin@Secure123!")
         user = User(
             email="admin@localhost",
             name="System Administrator",
-            hashed_password=hash_password(os.environ.get("ADMIN_PASSWORD", "Admin@12345")),
+            hashed_password=hash_password(default_admin_password),
             role="admin",
             is_active=True,
             is_superuser=True,

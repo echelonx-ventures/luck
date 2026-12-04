@@ -7,10 +7,13 @@ import logging
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.config import Settings
 from core.database import get_db
+from apps.email.service import EmailService
 
 from .dependencies import get_current_user
 from .models import User
+from sqlalchemy import select
 from .schemas import (
     AuthResponse,
     ChangePassword,
@@ -34,6 +37,10 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 def _get_service(session: AsyncSession = Depends(get_db)) -> AuthService:
     return AuthService(session)
+
+
+def _get_email_service() -> EmailService:
+    return EmailService(Settings())
 
 
 # ── endpoints ────────────────────────────────────────────────────────────────
@@ -103,6 +110,7 @@ async def change_password(
 async def forgot_password(
     body: ForgotPasswordRequest,
     service: AuthService = Depends(_get_service),
+    email_service: EmailService = Depends(_get_email_service),
 ):
     """Request a password-reset token.
 
@@ -111,12 +119,20 @@ async def forgot_password(
     """
     token = await service.create_reset_token(body.email)
     if token:
-        # In production, send email with reset link
-        # For now, log it (dev only) - NEVER return in API response
-        import logging
-        logger = logging.getLogger(__name__)
-        logger.warning(f"DEV MODE: Password reset token for {body.email}: {token}")
-        # TODO: Implement actual email sending via EmailService
+        result = await service.session.execute(
+            select(User).where(User.reset_token == token)
+        )
+        user = result.scalar_one_or_none()
+        if user:
+            try:
+                await email_service.send_password_reset(
+                    to=user.email,
+                    name=user.name or "User",
+                    reset_token=token,
+                )
+                logger.info("Password-reset email sent to %s", user.email)
+            except Exception as exc:
+                logger.warning("Failed to send password-reset email to %s: %s", user.email, exc)
     await service.session.commit()
     return {"detail": "If the email exists, a reset link has been sent"}
 

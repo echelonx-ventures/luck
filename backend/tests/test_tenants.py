@@ -131,14 +131,13 @@ async def test_tenant_user_can_read(client: AsyncClient):
     """A user-role user can read tenants."""
     await client.post("/api/v1/auth/register", json={
         "email": "usernonadmin@test.com",
-        "password": "TenantUser@123",
+        "password": "TenantUser@x9kLm!",
         "name": "UserNonAdmin",
         "role": "user",
     })
     login_resp = await client.post("/api/v1/auth/login", json={
         "email": "usernonadmin@test.com",
-        "password": "TenantUser@123",
-    })
+        "password": "TenantUser@x9kLm!",    })
     token = login_resp.json()["access_token"]
     resp = await client.get("/api/v1/tenants", headers={
         "Authorization": f"Bearer {token}",

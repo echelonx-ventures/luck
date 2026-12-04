@@ -63,6 +63,15 @@ class Settings(BaseSettings):
     default_tenant_slug: str = "default"
     enforce_tenant_isolation: bool = True
 
+    # Password policy
+    password_min_length: int = 12
+    password_require_uppercase: bool = True
+    password_require_lowercase: bool = True
+    password_require_digit: bool = True
+    password_require_special: bool = True
+    password_check_breaches: bool = True
+    password_max_age_days: int = 90  # For future password rotation
+
     # i18n
     default_locale: str = "en"
     supported_locales_str: str = "en,sa,hi,te,ta,kn,ml"

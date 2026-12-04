@@ -46,6 +46,7 @@ class SettingCategory(str, enum.Enum):
     payment = "payment"
     i18n = "i18n"
     auth = "auth"
+    provider = "provider"
 
 
 class PlatformSetting(Base):

@@ -9,12 +9,14 @@ import {
   LayoutDashboard,
   Menu,
   X,
+  Database,
 } from 'lucide-react';
 import { useState } from 'react';
 
 const navItems = [
   { label: 'Dashboard', href: '/admin', icon: LayoutDashboard },
-  { label: 'Settings', href: '/admin/settings', icon: Settings },
+  { label: 'Providers', href: '/admin/settings/providers', icon: Settings },
+  { label: 'Settings', href: '/admin/settings', icon: Database },
   { label: 'Users', href: '/admin/users', icon: Users },
   { label: 'Tenants', href: '/admin/tenants', icon: Building2 },
 ];

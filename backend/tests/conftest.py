@@ -145,13 +145,43 @@ async def client() -> AsyncGenerator[AsyncClient, None]:
     data committed by one request is visible to the next.
     """
     from api.app import create_application
-    from core.rate_limiter import reset_rate_limiter_cache
+    from core.rate_limiter import reset_rate_limiter_cache, _limiter
+    from core.database import Base
     import tempfile
+
+    # Import ALL models so enum types and columns are registered before create_all
+    # noinspection PyUnresolvedReferences
+    from apps.auth.models import User  # noqa: F401
+    # noinspection PyUnresolvedReferences
+    from apps.settings.models import AuditLog, PlatformSetting  # noqa: F401
+    # noinspection PyUnresolvedReferences
+    from apps.tenant.models import Tenant  # noqa: F401
+    # noinspection PyUnresolvedReferences
+    from apps.rbac.models import Role, Permission, role_permissions  # noqa: F401
+    # noinspection PyUnresolvedReferences
+    from apps.chart.models import BirthChart  # noqa: F401
+    # noinspection PyUnresolvedReferences
+    from apps.dasha.models import DashaPeriod  # noqa: F401
+    # noinspection PyUnresolvedReferences
+    from apps.transit.models import TransitReading  # noqa: F401
+    # noinspection PyUnresolvedReferences
+    from apps.yoga.models import YogaReading  # noqa: F401
 
     reset_rate_limiter_cache()
     test_db_url = f"sqlite+aiosqlite:///{tempfile.gettempdir()}/luck_test.db"
     engine = create_async_engine(test_db_url, echo=False)
     _sm = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+    # Create all tables in the test database
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    # Clear settings service cache for fresh test
+    from apps.settings.service import settings_service
+    settings_service.invalidate_cache()
+
+    # Configure rate limiter to use test session maker
+    _limiter.set_session_maker(_sm)
 
     async def _test_get_db(request: Request) -> AsyncGenerator[AsyncSession, None]:
         # SQLite doesn't support RLS, so just use the session without SET LOCAL
@@ -200,7 +230,7 @@ async def auth_client(client: AsyncClient) -> AsyncGenerator[AsyncClient, None]:
     # Register user
     resp = await client.post("/api/v1/auth/register", json={
         "email": "auth_user@test.com",
-        "password": "Auth@123",
+        "password": "Auth@x9kLmPqRs",
         "name": "Auth User",
         "role": "user",
     })
@@ -209,7 +239,7 @@ async def auth_client(client: AsyncClient) -> AsyncGenerator[AsyncClient, None]:
     # Login
     resp = await client.post("/api/v1/auth/login", json={
         "email": "auth_user@test.com",
-        "password": "Auth@123",
+        "password": "Auth@x9kLmPqRs",
     })
     assert resp.status_code == 200, f"Login failed: {resp.text}"
     token = resp.json()["access_token"]
@@ -233,7 +263,7 @@ async def admin_client(client: AsyncClient) -> AsyncGenerator[AsyncClient, None]
     # Register admin
     resp = await client.post("/api/v1/auth/register", json={
         "email": "admin_user@test.com",
-        "password": "AdminClient@123",
+        "password": "AdminClient@x9kLm!",
         "name": "Admin User",
         "role": "admin",
     })
@@ -242,7 +272,7 @@ async def admin_client(client: AsyncClient) -> AsyncGenerator[AsyncClient, None]
     # Login
     resp = await client.post("/api/v1/auth/login", json={
         "email": "admin_user@test.com",
-        "password": "AdminClient@123",
+        "password": "AdminClient@x9kLm!",
     })
     assert resp.status_code == 200, f"Login failed: {resp.text}"
     token = resp.json()["access_token"]
