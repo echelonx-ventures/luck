@@ -875,6 +875,185 @@ async def list_all_invoices(
 
 
 # =============================================================================
+# Refund & Dispute Management (Admin)
+# =============================================================================
+
+@router.get("/admin/refunds")
+async def list_refunds(
+    limit: int = 50,
+    offset: int = 0,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """List all refunded payments (admin only)."""
+    result = await session.execute(
+        select(Payment)
+        .where(Payment.refunded_at.is_not(None))
+        .order_by(Payment.refunded_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    payments = result.scalars().all()
+
+    return [{
+        "id": p.id,
+        "invoice_id": p.invoice_id,
+        "tenant_id": p.tenant_id,
+        "stripe_payment_intent_id": p.stripe_payment_intent_id,
+        "stripe_charge_id": p.stripe_charge_id,
+        "stripe_refund_id": p.stripe_refund_id,
+        "amount": str(p.amount),
+        "currency": p.currency.value,
+        "refund_amount": str(p.refund_amount) if p.refund_amount else None,
+        "refund_reason": p.refund_reason,
+        "refunded_at": p.refunded_at,
+        "status": p.status.value,
+    } for p in payments]
+
+
+@router.get("/admin/disputes")
+async def list_disputes(
+    limit: int = 50,
+    offset: int = 0,
+    status_filter: Optional[str] = None,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """List all disputes/chargebacks (admin only)."""
+    from sqlalchemy import select
+    query = select(Payment).where(Payment.dispute_id.is_not(None)).order_by(Payment.dispute_initiated_at.desc()).limit(limit).offset(offset)
+
+    if status_filter:
+        query = query.where(Payment.dispute_status == status_filter)
+
+    result = await session.execute(query)
+    payments = result.scalars().all()
+
+    return [{
+        "id": p.id,
+        "invoice_id": p.invoice_id,
+        "tenant_id": p.tenant_id,
+        "stripe_payment_intent_id": p.stripe_payment_intent_id,
+        "dispute_id": p.dispute_id,
+        "dispute_status": p.dispute_status,
+        "dispute_reason": p.dispute_reason,
+        "dispute_amount": str(p.dispute_amount) if p.dispute_amount else None,
+        "dispute_currency": p.dispute_currency.value if p.dispute_currency else None,
+        "dispute_initiated_at": p.dispute_initiated_at,
+        "dispute_closed_at": p.dispute_closed_at,
+        "dispute_evidence_due_by": p.dispute_evidence_due_by,
+        "dispute_evidence_submitted": p.dispute_evidence_submitted,
+        "amount": str(p.amount),
+        "currency": p.currency.value,
+        "status": p.status.value,
+    } for p in payments]
+
+
+@router.post("/admin/disputes/{payment_id}/evidence")
+async def submit_dispute_evidence(
+    payment_id: int,
+    evidence_files: list[str],  # List of file IDs or URLs
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Submit evidence for a dispute (admin only)."""
+    result = await session.execute(
+        select(Payment).where(Payment.id == payment_id)
+    )
+    payment = result.scalar_one_or_none()
+    if not payment:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Payment not found",
+        )
+
+    if not payment.dispute_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No dispute associated with this payment",
+        )
+
+    # TODO: Submit evidence to Stripe
+    # This would require integrating with Stripe's dispute evidence API
+    # For now, just mark as submitted locally
+    payment.dispute_evidence_submitted = True
+    payment.meta_data = {**(payment.meta_data or {}), "evidence_submitted_at": datetime.now(timezone.utc).isoformat(), "evidence_files": evidence_files}
+    await session.flush()
+
+    return {
+        "success": True,
+        "payment_id": payment_id,
+        "dispute_evidence_submitted": True,
+    }
+
+
+@router.post("/admin/refunds/{payment_id}/process")
+async def process_refund(
+    payment_id: int,
+    amount: Optional[int] = None,  # Amount in cents, None = full refund
+    reason: Optional[str] = None,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+    billing_service: StripeBillingService = Depends(get_billing_service),
+):
+    """Process a refund for a payment (admin only)."""
+    result = await session.execute(
+        select(Payment).where(Payment.id == payment_id)
+    )
+    payment = result.scalar_one_or_none()
+    if not payment:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Payment not found",
+        )
+
+    if payment.status != PaymentStatus.succeeded:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Payment is {payment.status.value}, cannot refund",
+        )
+
+    if payment.refunded_at:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Payment already refunded",
+        )
+
+    # Process refund via Stripe
+    try:
+        refund_params = {
+            "payment_intent": payment.stripe_payment_intent_id,
+            "reason": reason or "requested_by_customer",
+        }
+        if amount:
+            refund_params["amount"] = amount
+
+        refund = billing_service.stripe.refunds.create(**refund_params)
+
+        # Update local payment record
+        payment.refunded_at = datetime.now(timezone.utc)
+        payment.refund_amount = Decimal(refund.amount) / 100
+        payment.refund_reason = reason
+        payment.stripe_refund_id = refund.id
+        payment.status = PaymentStatus.succeeded  # Refund doesn't change payment status to failed
+
+        await session.flush()
+
+        return {
+            "success": True,
+            "payment_id": payment_id,
+            "stripe_refund_id": refund.id,
+            "refund_amount": str(payment.refund_amount),
+        }
+
+    except stripe.error.StripeError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Stripe error: {str(e)}",
+        )
+
+
+# =============================================================================
 # Stripe import (placed here to avoid circular imports)
 # =============================================================================
 

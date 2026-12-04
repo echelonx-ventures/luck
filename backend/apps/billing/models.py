@@ -280,6 +280,18 @@ class Payment(Base):
     refunded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
     refund_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=True)
     refund_reason: Mapped[str] = mapped_column(String(100), nullable=True)
+    stripe_refund_id: Mapped[str] = mapped_column(String(100), nullable=True, index=True)
+
+    # Dispute / Chargeback
+    dispute_id: Mapped[str] = mapped_column(String(100), nullable=True, index=True)
+    dispute_status: Mapped[str] = mapped_column(String(50), nullable=True)  # warning_needs_response, warning_under_review, warning_closed, needs_response, under_review, charge_refunded, won, lost
+    dispute_reason: Mapped[str] = mapped_column(String(100), nullable=True)  # fraudulent, unrecognized, duplicate, subscription_canceled, product_unacceptable, product_not_received, credit_not_processed, general
+    dispute_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=True)
+    dispute_currency: Mapped[Currency] = mapped_column(SQLEnum(Currency, name="dispute_currency"), nullable=True)
+    dispute_initiated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
+    dispute_closed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
+    dispute_evidence_due_by: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
+    dispute_evidence_submitted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     # Timestamps
     processed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)

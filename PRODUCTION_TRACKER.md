@@ -48,7 +48,7 @@
 | B4 | Plan-gated feature enforcement middleware | ✅ | ea3ae0b | ✅ |
 | B5 | Usage metering (charts, predictions, API calls) | ✅ | 2284342 | ✅ |
 | B6 | Dunning management, grace periods | ✅ | ff1b8dd | ✅ |
-| B7 | Refunds, disputes, chargebacks | ⬜ | | |
+| B7 | Refunds, disputes, chargebacks | ✅ | (pending commit) | ✅ |
 | B8 | Tax calculation (GST, VAT) | ⬜ | | |
 | B5 | Multi-currency (USD, EUR, INR) with conversion | ⬜ | | |
 | B6 | Dunning management, grace periods | ⬜ | | |

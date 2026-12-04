@@ -590,6 +590,12 @@ class StripeBillingService:
                 await self._handle_payment_intent_failed(event_data)
             elif event_type == "charge.refunded":
                 await self._handle_charge_refunded(event_data)
+            elif event_type == "charge.dispute.created":
+                await self._handle_dispute_created(event_data)
+            elif event_type == "charge.dispute.updated":
+                await self._handle_dispute_updated(event_data)
+            elif event_type == "charge.dispute.closed":
+                await self._handle_dispute_closed(event_data)
             else:
                 logger.info(f"Unhandled webhook event type: {event_type}")
 
@@ -768,4 +774,67 @@ class StripeBillingService:
                 payment.refunded_at = datetime.now(timezone.utc)
                 payment.refund_amount = Decimal(charge_data.get("amount_refunded", 0)) / 100
                 payment.refund_reason = charge_data.get("refund_reason")
+                payment.stripe_refund_id = charge_data.get("refunds", {}).get("data", [{}])[0].get("id") if charge_data.get("refunds") else None
+                await self.session.flush()
+
+    async def _handle_dispute_created(self, event_data: dict) -> None:
+        """Handle dispute created webhook."""
+        dispute_data = event_data["data"]["object"]
+        charge_id = dispute_data.get("charge")
+        payment_intent_id = dispute_data.get("payment_intent")
+
+        if payment_intent_id:
+            result = await self.session.execute(
+                select(Payment).where(Payment.stripe_payment_intent_id == payment_intent_id)
+            )
+            payment = result.scalar_one_or_none()
+
+            if payment:
+                payment.dispute_id = dispute_data.get("id")
+                payment.dispute_status = dispute_data.get("status")
+                payment.dispute_reason = dispute_data.get("reason")
+                payment.dispute_amount = Decimal(dispute_data.get("amount", 0)) / 100
+                payment.dispute_currency = Currency(dispute_data.get("currency", "usd").upper())
+                payment.dispute_initiated_at = datetime.fromtimestamp(
+                    dispute_data.get("created", 0), tz=timezone.utc
+                )
+                payment.dispute_evidence_due_by = datetime.fromtimestamp(
+                    dispute_data.get("evidence_details", {}).get("due_by", 0), tz=timezone.utc
+                ) if dispute_data.get("evidence_details", {}).get("due_by") else None
+                payment.dispute_evidence_submitted = dispute_data.get("evidence_details", {}).get("has_evidence", False)
+                await self.session.flush()
+
+    async def _handle_dispute_updated(self, event_data: dict) -> None:
+        """Handle dispute updated webhook."""
+        dispute_data = event_data["data"]["object"]
+        payment_intent_id = dispute_data.get("payment_intent")
+
+        if payment_intent_id:
+            result = await self.session.execute(
+                select(Payment).where(Payment.stripe_payment_intent_id == payment_intent_id)
+            )
+            payment = result.scalar_one_or_none()
+
+            if payment:
+                payment.dispute_status = dispute_data.get("status")
+                payment.dispute_evidence_submitted = dispute_data.get("evidence_details", {}).get("has_evidence", False)
+                payment.dispute_evidence_due_by = datetime.fromtimestamp(
+                    dispute_data.get("evidence_details", {}).get("due_by", 0), tz=timezone.utc
+                ) if dispute_data.get("evidence_details", {}).get("due_by") else None
+                await self.session.flush()
+
+    async def _handle_dispute_closed(self, event_data: dict) -> None:
+        """Handle dispute closed webhook."""
+        dispute_data = event_data["data"]["object"]
+        payment_intent_id = dispute_data.get("payment_intent")
+
+        if payment_intent_id:
+            result = await self.session.execute(
+                select(Payment).where(Payment.stripe_payment_intent_id == payment_intent_id)
+            )
+            payment = result.scalar_one_or_none()
+
+            if payment:
+                payment.dispute_status = dispute_data.get("status")
+                payment.dispute_closed_at = datetime.now(timezone.utc)
                 await self.session.flush()

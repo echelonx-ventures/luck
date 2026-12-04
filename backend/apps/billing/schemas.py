@@ -254,9 +254,21 @@ class PaymentBase(BaseModel):
     receipt_number: Optional[str] = None
     failure_code: Optional[str] = None
     failure_message: Optional[str] = None
+    # Refund
     refunded_at: Optional[datetime] = None
     refund_amount: Optional[Decimal] = Field(default=None, ge=0, decimal_places=2)
     refund_reason: Optional[str] = None
+    stripe_refund_id: Optional[str] = None
+    # Dispute / Chargeback
+    dispute_id: Optional[str] = None
+    dispute_status: Optional[str] = None  # warning_needs_response, warning_under_review, warning_closed, needs_response, under_review, charge_refunded, won, lost
+    dispute_reason: Optional[str] = None  # fraudulent, unrecognized, duplicate, subscription_canceled, product_unacceptable, product_not_received, credit_not_processed, general
+    dispute_amount: Optional[Decimal] = Field(default=None, ge=0, decimal_places=2)
+    dispute_currency: Optional[Currency] = None
+    dispute_initiated_at: Optional[datetime] = None
+    dispute_closed_at: Optional[datetime] = None
+    dispute_evidence_due_by: Optional[datetime] = None
+    dispute_evidence_submitted: bool = False
     processed_at: Optional[datetime] = None
 
 
@@ -277,9 +289,21 @@ class PaymentUpdate(BaseModel):
     receipt_number: Optional[str] = None
     failure_code: Optional[str] = None
     failure_message: Optional[str] = None
+    # Refund
     refunded_at: Optional[datetime] = None
     refund_amount: Optional[Decimal] = Field(default=None, ge=0, decimal_places=2)
     refund_reason: Optional[str] = None
+    stripe_refund_id: Optional[str] = None
+    # Dispute / Chargeback
+    dispute_id: Optional[str] = None
+    dispute_status: Optional[str] = None
+    dispute_reason: Optional[str] = None
+    dispute_amount: Optional[Decimal] = Field(default=None, ge=0, decimal_places=2)
+    dispute_currency: Optional[Currency] = None
+    dispute_initiated_at: Optional[datetime] = None
+    dispute_closed_at: Optional[datetime] = None
+    dispute_evidence_due_by: Optional[datetime] = None
+    dispute_evidence_submitted: Optional[bool] = None
     processed_at: Optional[datetime] = None
 
 
