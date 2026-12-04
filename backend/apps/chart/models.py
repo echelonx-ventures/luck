@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 
 from apps.auth.models import Base
+from core.pii_encryption import EncryptedString, EncryptedText
 
 
 class BirthChart(Base):
@@ -19,9 +20,10 @@ class BirthChart(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=True, index=True)
 
-    name = Column(String(255), nullable=False)
+    # PII fields encrypted at rest
+    name = Column(EncryptedString(255), nullable=False)
 
-    # birth data
+    # birth data (PII - encrypted)
     birth_year = Column(Integer, nullable=False)
     birth_month = Column(Integer, nullable=False)
     birth_day = Column(Integer, nullable=False)
@@ -30,14 +32,14 @@ class BirthChart(Base):
     birth_second = Column(Float, nullable=False, default=0.0)
     birth_latitude = Column(Float, nullable=False)
     birth_longitude = Column(Float, nullable=False)
-    timezone = Column(String(64), nullable=False, default="Asia/Kolkata")
+    timezone = Column(EncryptedString(64), nullable=False, default="Asia/Kolkata")
 
     # calculation parameters
     ayanamsa = Column(String(50), nullable=False, default="lahiri")
     house_system = Column(String(50), nullable=False, default="placidus")
 
-    # results
-    calculated_data = Column(Text, nullable=True)  # JSON string
+    # results (encrypted as may contain PII)
+    calculated_data = Column(EncryptedText, nullable=True)  # JSON string
 
     is_active = Column(Boolean, nullable=False, default=True)
     created_at = Column(

@@ -293,4 +293,7 @@ DEFAULT_SETTINGS: list[tuple[str, str | None, SettingCategory, bool, str]] = [
     ("redis_rate_limit_per_user_per_minute", "30", SettingCategory.rate_limit, False, "Redis rate limit per user (requests/minute)"),
     ("redis_rate_limit_burst_multiplier", "2", SettingCategory.rate_limit, False, "Burst multiplier for short-term traffic spikes"),
     ("redis_rate_limit_window_seconds", "60", SettingCategory.rate_limit, False, "Rate limit window in seconds"),
+    # ── PII Encryption ──
+    ("pii_encryption_key", None, SettingCategory.encryption, True, "Fernet key for PII field encryption (secret)"),
+    ("pii_encryption_enabled", "True", SettingCategory.encryption, False, "Enable PII field-level encryption at rest"),
 ]

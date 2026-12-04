@@ -7,6 +7,7 @@ from sqlalchemy import Boolean, DateTime, Integer, String, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.database import Base
+from core.pii_encryption import EncryptedString, EncryptedText
 
 
 class Permission(str, Enum):
@@ -61,14 +62,15 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
-    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    # PII fields encrypted at rest
+    email: Mapped[str] = mapped_column(EncryptedString(255), unique=True, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(EncryptedString(255), nullable=False)
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(50), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_superuser: Mapped[bool] = mapped_column(Boolean, default=False)
     tenant_id: Mapped[int] = mapped_column(Integer, ForeignKey("tenants.id", ondelete="SET NULL"), nullable=True, index=True)
-    # Password reset fields
+    # Password reset fields (token is already a hash, not PII)
     reset_token: Mapped[str] = mapped_column(String(128), nullable=True, index=True)
     reset_token_expires_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=True
