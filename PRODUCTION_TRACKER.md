@@ -167,7 +167,7 @@
 13. [x] **S13** - XSS sanitization
 14. [x] **S14** - GDPR export/delete endpoints
 15. [x] **S15** - Data retention policies
-16. [ ] **S16** - Immutable audit log hash chain
+16. [x] **S16** - Immutable audit log hash chain
 17. [ ] **S17** - Consent management
 18. [ ] **S18** - PII encryption at rest
 
