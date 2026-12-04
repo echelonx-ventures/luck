@@ -1,5 +1,45 @@
 """Billing app initialization."""
 
 from apps.billing.router import router as billing_router
+from apps.billing.middleware import (
+    FeatureAccess,
+    require_feature,
+    require_feature_factory,
+    check_feature_access,
+    get_tenant_plan_features,
+    require_chart_creation,
+    require_report_generation,
+    require_pdf_reports,
+    require_matchmaking,
+    require_api_access,
+    require_ai_chat,
+    require_unlimited_charts,
+    require_unlimited_reports,
+    require_unlimited_api,
+    require_unlimited_ai_chat,
+    require_white_label,
+    require_yearly_predictions,
+    require_priority_matchmaking,
+)
 
-__all__ = ["billing_router"]
+__all__ = [
+    "billing_router",
+    "FeatureAccess",
+    "require_feature",
+    "require_feature_factory",
+    "check_feature_access",
+    "get_tenant_plan_features",
+    "require_chart_creation",
+    "require_report_generation",
+    "require_pdf_reports",
+    "require_matchmaking",
+    "require_api_access",
+    "require_ai_chat",
+    "require_unlimited_charts",
+    "require_unlimited_reports",
+    "require_unlimited_api",
+    "require_unlimited_ai_chat",
+    "require_white_label",
+    "require_yearly_predictions",
+    "require_priority_matchmaking",
+]

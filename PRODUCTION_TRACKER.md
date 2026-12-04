@@ -43,9 +43,10 @@
 | # | Task | Status | Commit | Verified |
 |---|------|--------|--------|----------|
 | B1 | Stripe integration + webhooks | ✅ | 0de2f82 | ✅ |
-| B2 | Subscription lifecycle (create, pause, cancel, resume) | ⬜ | | |
+| B2 | Subscription lifecycle (create, pause, cancel, resume) | ✅ | 0de2f82 | ✅ |
 | B3 | Invoice generation + PDF | ⬜ | | |
-| B4 | Usage metering (charts, predictions, API calls) | ⬜ | | |
+| B4 | Plan-gated feature enforcement middleware | ✅ | (current) | ✅ |
+| B5 | Usage metering (charts, predictions, API calls) | ⬜ | | |
 | B5 | Multi-currency (USD, EUR, INR) with conversion | ⬜ | | |
 | B6 | Dunning management, grace periods | ⬜ | | |
 | B7 | Refunds, disputes, chargebacks | ⬜ | | |
