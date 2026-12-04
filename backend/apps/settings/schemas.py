@@ -3,9 +3,10 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from apps.settings.models import SettingCategory
+from core.xss import sanitize_plain_text
 
 
 class SettingCreate(BaseModel):
@@ -15,11 +16,27 @@ class SettingCreate(BaseModel):
     is_secret: bool = False
     description: Optional[str] = Field(None, max_length=500)
 
+    @field_validator("description")
+    @classmethod
+    def sanitize_description(cls, v: Optional[str]) -> Optional[str]:
+        """Sanitize description to prevent XSS."""
+        if v is None:
+            return v
+        return sanitize_plain_text(v)
+
 
 class SettingUpdate(BaseModel):
     value: Optional[str] = None
     is_secret: Optional[bool] = None
     description: Optional[str] = Field(None, max_length=500)
+
+    @field_validator("description")
+    @classmethod
+    def sanitize_description(cls, v: Optional[str]) -> Optional[str]:
+        """Sanitize description to prevent XSS."""
+        if v is None:
+            return v
+        return sanitize_plain_text(v)
 
 
 class SettingResponse(BaseModel):

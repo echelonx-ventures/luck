@@ -7,6 +7,7 @@ from typing import Optional
 from pydantic import BaseModel, Field, field_validator
 
 from core.password_strength import validate_password
+from core.xss import sanitize_plain_text
 
 # Minimal email regex to avoid the email-validator dependency
 EMAIL_RE = re.compile(r"^[^@]+@[^@]+\.[^@]+$")
@@ -24,6 +25,12 @@ class UserCreate(BaseModel):
         if not EMAIL_RE.match(v):
             raise ValueError("Invalid email address")
         return v
+
+    @field_validator("name")
+    @classmethod
+    def sanitize_name(cls, v: str) -> str:
+        """Sanitize name to prevent XSS."""
+        return sanitize_plain_text(v)
 
     @field_validator("password")
     @classmethod

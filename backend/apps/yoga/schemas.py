@@ -3,7 +3,9 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from core.xss import sanitize_plain_text
 
 
 class YogaQuery(BaseModel):
@@ -36,3 +38,11 @@ class YogaResponse(BaseModel):
     chart_id: str
     yogas: list[YogaReadingResponse] = []
     summary: Optional[str] = None
+
+    @field_validator("summary")
+    @classmethod
+    def sanitize_summary(cls, v: Optional[str]) -> Optional[str]:
+        """Sanitize summary to prevent XSS."""
+        if v is None:
+            return v
+        return sanitize_plain_text(v)

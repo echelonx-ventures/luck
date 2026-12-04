@@ -5,6 +5,8 @@ from typing import Any, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
+from core.xss import sanitize_plain_text
+
 
 class BirthChartCreate(BaseModel):
     """Schema for creating a new birth chart."""
@@ -22,6 +24,12 @@ class BirthChartCreate(BaseModel):
     ayanamsa: str = "lahiri"
     house_system: str = "placidus"
 
+    @field_validator("name")
+    @classmethod
+    def sanitize_name(cls, v: str) -> str:
+        """Sanitize name to prevent XSS."""
+        return sanitize_plain_text(v)
+
 
 class BirthChartUpdate(BaseModel):
     """Schema for updating a birth chart. All fields optional."""
@@ -38,6 +46,14 @@ class BirthChartUpdate(BaseModel):
     timezone: Optional[str] = None
     ayanamsa: Optional[str] = None
     house_system: Optional[str] = None
+
+    @field_validator("name")
+    @classmethod
+    def sanitize_name(cls, v: Optional[str]) -> Optional[str]:
+        """Sanitize name to prevent XSS."""
+        if v is None:
+            return v
+        return sanitize_plain_text(v)
 
 
 class PlanetPosition(BaseModel):

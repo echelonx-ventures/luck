@@ -3,7 +3,9 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from core.xss import sanitize_plain_text
 
 
 class DashaQuery(BaseModel):
@@ -12,6 +14,12 @@ class DashaQuery(BaseModel):
     chart_id: str
     dasha_type: str = "vimsopaka"
     date: Optional[str] = None  # YYYY-MM-DD string
+
+    @field_validator("dasha_type")
+    @classmethod
+    def sanitize_dasha_type(cls, v: str) -> str:
+        """Sanitize dasha_type to prevent XSS."""
+        return sanitize_plain_text(v)
 
 
 class DashaPeriodResponse(BaseModel):
@@ -38,3 +46,19 @@ class DashaResponse(BaseModel):
     current_mahadasha: Optional[str] = None
     current_antardasha: Optional[str] = None
     periods: list[DashaPeriodResponse] = []
+
+    @field_validator("current_mahadasha")
+    @classmethod
+    def sanitize_current_mahadasha(cls, v: Optional[str]) -> Optional[str]:
+        """Sanitize current_mahadasha to prevent XSS."""
+        if v is None:
+            return v
+        return sanitize_plain_text(v)
+
+    @field_validator("current_antardasha")
+    @classmethod
+    def sanitize_current_antardasha(cls, v: Optional[str]) -> Optional[str]:
+        """Sanitize current_antardasha to prevent XSS."""
+        if v is None:
+            return v
+        return sanitize_plain_text(v)
