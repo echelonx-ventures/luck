@@ -1,0 +1,692 @@
+"""Billing API router."""
+
+from datetime import datetime, timezone
+from typing import Dict, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from core.config import settings
+from core.database import get_db
+from apps.auth.dependencies import get_current_user, require_admin
+from apps.auth.models import User
+from apps.tenant.models import Tenant
+from apps.billing.models import (
+    BillingPlan,
+    Subscription,
+    Invoice,
+    Payment,
+    UsageRecord,
+    WebhookEvent,
+    BillingInterval,
+    Currency,
+    InvoiceStatus,
+    PaymentStatus,
+    SubscriptionStatus,
+)
+from apps.billing.schemas import (
+    BillingPlanCreate,
+    BillingPlanUpdate,
+    BillingPlanResponse,
+    BillingPlanListResponse,
+    SubscriptionCreate,
+    SubscriptionUpdate,
+    SubscriptionResponse,
+    SubscriptionDetailResponse,
+    SubscriptionCancelRequest,
+    SubscriptionPauseRequest,
+    SubscriptionResumeRequest,
+    InvoiceCreate,
+    InvoiceUpdate,
+    InvoiceResponse,
+    InvoiceDetailResponse,
+    PaymentResponse,
+    UsageRecordCreate,
+    UsageRecordResponse,
+    UsageSummaryResponse,
+    CheckoutSessionCreate,
+    CheckoutSessionResponse,
+    BillingPortalCreate,
+    BillingPortalResponse,
+    WebhookEventResponse,
+)
+from apps.billing.service import StripeBillingService
+from apps.billing.dependencies import get_billing_service
+
+router = APIRouter(prefix="/billing", tags=["billing"])
+
+
+# =============================================================================
+# Dependency Helpers
+# =============================================================================
+
+async def get_tenant_from_user(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db),
+) -> Tenant:
+    """Get the tenant for the current user."""
+    from sqlalchemy import select
+    result = await session.execute(
+        select(Tenant).where(Tenant.id == user.tenant_id)
+    )
+    tenant = result.scalar_one_or_none()
+    if not tenant:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Tenant not found for user",
+        )
+    return tenant
+
+
+async def get_tenant_subscription(
+    tenant: Tenant = Depends(get_tenant_from_user),
+    session: AsyncSession = Depends(get_db),
+) -> Subscription:
+    """Get the current tenant's subscription."""
+    result = await session.execute(
+        select(Subscription)
+        .options(selectinload(Subscription.plan))
+        .where(Subscription.tenant_id == tenant.id)
+    )
+    subscription = result.scalar_one_or_none()
+    if not subscription:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No subscription found for this tenant",
+        )
+    return subscription
+
+
+async def get_tenant_active_subscription(
+    tenant: Tenant = Depends(get_tenant_from_user),
+    session: AsyncSession = Depends(get_db),
+) -> Subscription:
+    """Get the current tenant's active subscription."""
+    subscription = await get_tenant_subscription(tenant, session)
+    if subscription.status not in (SubscriptionStatus.active, SubscriptionStatus.trialing):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Subscription is {subscription.status.value}, not active",
+        )
+    return subscription
+
+
+# =============================================================================
+# Billing Plans (Admin)
+# =============================================================================
+
+@router.get("/plans", response_model=BillingPlanListResponse)
+async def list_plans(
+    active_only: bool = True,
+    public_only: bool = True,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """List all billing plans (admin only)."""
+    query = select(BillingPlan)
+    if active_only:
+        query = query.where(BillingPlan.is_active == True)
+    if public_only:
+        query = query.where(BillingPlan.is_public == True)
+    query = query.order_by(BillingPlan.sort_order, BillingPlan.id)
+
+    result = await session.execute(query)
+    plans = result.scalars().all()
+
+    return BillingPlanListResponse(
+        plans=[BillingPlanResponse.model_validate(p) for p in plans],
+        total=len(plans),
+    )
+
+
+@router.post("/plans", response_model=BillingPlanResponse, status_code=status.HTTP_201_CREATED)
+async def create_plan(
+    plan_data: BillingPlanCreate,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Create a new billing plan (admin only)."""
+    # Check for duplicate Stripe IDs
+    existing = await session.execute(
+        select(BillingPlan).where(
+            (BillingPlan.stripe_product_id == plan_data.stripe_product_id) |
+            (BillingPlan.stripe_price_id == plan_data.stripe_price_id)
+        )
+    )
+    if existing.scalar_one_or_none():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Plan with this Stripe product/price ID already exists",
+        )
+
+    plan = BillingPlan(**plan_data.model_dump())
+    session.add(plan)
+    await session.flush()
+
+    return BillingPlanResponse.model_validate(plan)
+
+
+@router.get("/plans/{plan_id}", response_model=BillingPlanResponse)
+async def get_plan(
+    plan_id: int,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Get a billing plan by ID (admin only)."""
+    result = await session.execute(
+        select(BillingPlan).where(BillingPlan.id == plan_id)
+    )
+    plan = result.scalar_one_or_none()
+    if not plan:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Plan not found",
+        )
+    return BillingPlanResponse.model_validate(plan)
+
+
+@router.patch("/plans/{plan_id}", response_model=BillingPlanResponse)
+async def update_plan(
+    plan_id: int,
+    plan_data: BillingPlanUpdate,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Update a billing plan (admin only)."""
+    result = await session.execute(
+        select(BillingPlan).where(BillingPlan.id == plan_id)
+    )
+    plan = result.scalar_one_or_none()
+    if not plan:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Plan not found",
+        )
+
+    update_data = plan_data.model_dump(exclude_unset=True)
+    for key, value in update_data.items():
+        setattr(plan, key, value)
+
+    await session.flush()
+    return BillingPlanResponse.model_validate(plan)
+
+
+@router.delete("/plans/{plan_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_plan(
+    plan_id: int,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Delete a billing plan (admin only)."""
+    result = await session.execute(
+        select(BillingPlan).where(BillingPlan.id == plan_id)
+    )
+    plan = result.scalar_one_or_none()
+    if not plan:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Plan not found",
+        )
+
+    # Check if plan is in use
+    subs_result = await session.execute(
+        select(Subscription).where(Subscription.plan_id == plan_id).limit(1)
+    )
+    if subs_result.scalar_one_or_none():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot delete plan with active subscriptions",
+        )
+
+    await session.delete(plan)
+    await session.flush()
+
+
+@router.post("/plans/sync", response_model=BillingPlanListResponse)
+async def sync_plans_from_stripe(
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+    billing_service: StripeBillingService = Depends(get_billing_service),
+):
+    """Sync billing plans from Stripe (admin only)."""
+    plans = await billing_service.sync_plans_from_stripe()
+    return BillingPlanListResponse(
+        plans=[BillingPlanResponse.model_validate(p) for p in plans],
+        total=len(plans),
+    )
+
+
+# =============================================================================
+# Subscription (Tenant)
+# =============================================================================
+
+@router.get("/subscription", response_model=SubscriptionDetailResponse)
+async def get_my_subscription(
+    subscription: Subscription = Depends(get_tenant_subscription),
+):
+    """Get current tenant's subscription details."""
+    return SubscriptionDetailResponse.model_validate(subscription)
+
+
+@router.post("/subscription/checkout", response_model=CheckoutSessionResponse)
+async def create_checkout_session(
+    checkout_data: CheckoutSessionCreate,
+    tenant: Tenant = Depends(get_tenant_from_user),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db),
+    billing_service: StripeBillingService = Depends(get_billing_service),
+):
+    """Create a Stripe checkout session for subscription."""
+    # Get the plan
+    result = await session.execute(
+        select(BillingPlan).where(BillingPlan.id == checkout_data.plan_id)
+    )
+    plan = result.scalar_one_or_none()
+    if not plan:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Plan not found",
+        )
+    if not plan.is_active or not plan.is_public:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Plan is not available for purchase",
+        )
+
+    # Create checkout session
+    stripe_session = await billing_service.create_checkout_session(
+        tenant=tenant,
+        user=user,
+        plan=plan,
+        success_url=checkout_data.success_url,
+        cancel_url=checkout_data.cancel_url,
+        metadata=checkout_data.metadata,
+    )
+
+    return CheckoutSessionResponse(
+        session_id=stripe_session.id,
+        url=stripe_session.url,
+        expires_at=datetime.fromtimestamp(stripe_session.expires_at, tz=timezone.utc),
+    )
+
+
+@router.post("/subscription/portal", response_model=BillingPortalResponse)
+async def create_billing_portal(
+    portal_data: BillingPortalCreate,
+    tenant: Tenant = Depends(get_tenant_from_user),
+    session: AsyncSession = Depends(get_db),
+    billing_service: StripeBillingService = Depends(get_billing_service),
+):
+    """Create a Stripe billing portal session."""
+    stripe_session = await billing_service.create_billing_portal_session(
+        tenant=tenant,
+        return_url=portal_data.return_url,
+    )
+
+    return BillingPortalResponse(url=stripe_session.url)
+
+
+@router.post("/subscription/cancel", response_model=SubscriptionResponse)
+async def cancel_subscription(
+    cancel_data: SubscriptionCancelRequest,
+    subscription: Subscription = Depends(get_tenant_active_subscription),
+    billing_service: StripeBillingService = Depends(get_billing_service),
+):
+    """Cancel current subscription."""
+    subscription = await billing_service.cancel_subscription(
+        subscription=subscription,
+        reason=cancel_data.reason,
+        cancel_at_period_end=cancel_data.cancel_at_period_end,
+    )
+    return SubscriptionResponse.model_validate(subscription)
+
+
+@router.post("/subscription/pause", response_model=SubscriptionResponse)
+async def pause_subscription(
+    pause_data: SubscriptionPauseRequest,
+    subscription: Subscription = Depends(get_tenant_active_subscription),
+    billing_service: StripeBillingService = Depends(get_billing_service),
+):
+    """Pause current subscription."""
+    subscription = await billing_service.pause_subscription(
+        subscription=subscription,
+        behavior=pause_data.pause_behavior,
+    )
+    return SubscriptionResponse.model_validate(subscription)
+
+
+@router.post("/subscription/resume", response_model=SubscriptionResponse)
+async def resume_subscription(
+    subscription: Subscription = Depends(get_tenant_subscription),
+    billing_service: StripeBillingService = Depends(get_billing_service),
+):
+    """Resume a paused subscription."""
+    if subscription.status != SubscriptionStatus.paused:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Subscription is not paused",
+        )
+    subscription = await billing_service.resume_subscription(subscription)
+    return SubscriptionResponse.model_validate(subscription)
+
+
+@router.post("/subscription/change-plan", response_model=SubscriptionResponse)
+async def change_subscription_plan(
+    plan_id: int,
+    subscription: Subscription = Depends(get_tenant_active_subscription),
+    session: AsyncSession = Depends(get_db),
+    billing_service: StripeBillingService = Depends(get_billing_service),
+):
+    """Change subscription to a different plan."""
+    result = await session.execute(
+        select(BillingPlan).where(BillingPlan.id == plan_id)
+    )
+    new_plan = result.scalar_one_or_none()
+    if not new_plan:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Plan not found",
+        )
+    if not new_plan.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Plan is not active",
+        )
+
+    subscription = await billing_service.update_subscription_plan(subscription, new_plan)
+    return SubscriptionResponse.model_validate(subscription)
+
+
+# =============================================================================
+# Invoices
+# =============================================================================
+
+@router.get("/invoices", response_model=list[InvoiceResponse])
+async def list_invoices(
+    limit: int = 50,
+    offset: int = 0,
+    status_filter: Optional[InvoiceStatus] = None,
+    subscription: Subscription = Depends(get_tenant_subscription),
+    session: AsyncSession = Depends(get_db),
+):
+    """List invoices for current tenant's subscription."""
+    query = select(Invoice).where(Invoice.subscription_id == subscription.id)
+    if status_filter:
+        query = query.where(Invoice.status == status_filter)
+    query = query.order_by(Invoice.invoice_date.desc()).limit(limit).offset(offset)
+
+    result = await session.execute(query)
+    invoices = result.scalars().all()
+
+    return [InvoiceResponse.model_validate(inv) for inv in invoices]
+
+
+@router.get("/invoices/{invoice_id}", response_model=InvoiceDetailResponse)
+async def get_invoice(
+    invoice_id: int,
+    subscription: Subscription = Depends(get_tenant_subscription),
+    session: AsyncSession = Depends(get_db),
+):
+    """Get invoice details with payments."""
+    result = await session.execute(
+        select(Invoice)
+        .options(selectinload(Invoice.payments))
+        .where(
+            Invoice.id == invoice_id,
+            Invoice.subscription_id == subscription.id,
+        )
+    )
+    invoice = result.scalar_one_or_none()
+    if not invoice:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Invoice not found",
+        )
+
+    return InvoiceDetailResponse.model_validate(invoice)
+
+
+# =============================================================================
+# Usage Metering
+# =============================================================================
+
+@router.post("/usage", response_model=UsageRecordResponse)
+async def record_usage(
+    usage_data: UsageRecordCreate,
+    subscription: Subscription = Depends(get_tenant_active_subscription),
+    session: AsyncSession = Depends(get_db),
+    billing_service: StripeBillingService = Depends(get_billing_service),
+):
+    """Record usage for metered billing."""
+    usage = await billing_service.record_usage(
+        subscription=subscription,
+        metric_name=usage_data.metric_name,
+        quantity=usage_data.quantity,
+        timestamp=usage_data.timestamp,
+        reference_id=usage_data.reference_id,
+        reference_type=usage_data.reference_type,
+    )
+    return UsageRecordResponse.model_validate(usage)
+
+
+from typing import Dict
+
+# ... (will fix in context)
+@router.get("/usage/summary", response_model=Dict[str, int])
+async def get_usage_summary(
+    period_start: Optional[datetime] = None,
+    period_end: Optional[datetime] = None,
+    subscription: Subscription = Depends(get_tenant_active_subscription),
+    billing_service: StripeBillingService = Depends(get_billing_service),
+):
+    """Get usage summary for current billing period."""
+    # Default to current period
+    if not period_start:
+        period_start = subscription.current_period_start or datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    if not period_end:
+        period_end = subscription.current_period_end or datetime.now(timezone.utc)
+
+    return await billing_service.get_usage_summary(subscription, period_start, period_end)
+
+
+# =============================================================================
+# Webhooks (Public - Stripe callbacks)
+# =============================================================================
+
+@router.post("/webhooks/stripe", status_code=status.HTTP_200_OK)
+async def stripe_webhook(
+    request: Request,
+    session: AsyncSession = Depends(get_db),
+    billing_service: StripeBillingService = Depends(get_billing_service),
+):
+    """Handle Stripe webhook events."""
+    # Get the webhook secret from provider settings
+    # For now, use the config value
+    webhook_secret = settings.stripe_webhook_secret
+
+    if not webhook_secret:
+        # In development, allow without signature verification
+        if settings.debug:
+            webhook_secret = None
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Stripe webhook secret not configured",
+            )
+
+    # Get request body and signature
+    payload = await request.body()
+    sig_header = request.headers.get("stripe-signature")
+    client_ip = request.client.host if request.client else None
+
+    try:
+        if webhook_secret:
+            event = stripe.Webhook.construct_event(
+                payload, sig_header, webhook_secret
+            )
+        else:
+            # No verification in dev
+            import json
+            event = stripe.Event.construct_from(json.loads(payload), stripe.Event)
+    except stripe.error.SignatureVerificationError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid webhook signature",
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Webhook error: {str(e)}",
+        )
+
+    # Log the event
+    webhook_event = await billing_service.log_webhook_event(
+        event=event,
+        request_ip=client_ip,
+        request_signature=sig_header,
+    )
+
+    # Process the event
+    await billing_service.process_webhook_event(webhook_event)
+
+    return {"received": True}
+
+
+# =============================================================================
+# Admin: Webhook Events
+# =============================================================================
+
+@router.get("/webhooks/events", response_model=list[WebhookEventResponse])
+async def list_webhook_events(
+    limit: int = 100,
+    offset: int = 0,
+    processed: Optional[bool] = None,
+    event_type: Optional[str] = None,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """List webhook events (admin only)."""
+    query = select(WebhookEvent).order_by(WebhookEvent.created_at.desc()).limit(limit).offset(offset)
+
+    if processed is not None:
+        query = query.where(WebhookEvent.processed == processed)
+    if event_type:
+        query = query.where(WebhookEvent.event_type.ilike(f"%{event_type}%"))
+
+    result = await session.execute(query)
+    events = result.scalars().all()
+
+    return [WebhookEventResponse.model_validate(e) for e in events]
+
+
+@router.post("/webhooks/events/{event_id}/retry")
+async def retry_webhook_event(
+    event_id: int,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+    billing_service: StripeBillingService = Depends(get_billing_service),
+):
+    """Retry processing a failed webhook event (admin only)."""
+    result = await session.execute(
+        select(WebhookEvent).where(WebhookEvent.id == event_id)
+    )
+    webhook_event = result.scalar_one_or_none()
+    if not webhook_event:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Webhook event not found",
+        )
+
+    webhook_event.processing_error = None
+    webhook_event.retry_count = 0
+    webhook_event.processed = False
+    await session.flush()
+
+    success = await billing_service.process_webhook_event(webhook_event)
+
+    return {"success": success, "event_id": event_id}
+
+
+# =============================================================================
+# Admin: All Subscriptions
+# =============================================================================
+
+@router.get("/admin/subscriptions", response_model=list[SubscriptionDetailResponse])
+async def list_all_subscriptions(
+    status_filter: Optional[SubscriptionStatus] = None,
+    tenant_id: Optional[int] = None,
+    limit: int = 50,
+    offset: int = 0,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """List all subscriptions across tenants (admin only)."""
+    query = select(Subscription).options(selectinload(Subscription.plan)).order_by(Subscription.created_at.desc()).limit(limit).offset(offset)
+
+    if status_filter:
+        query = query.where(Subscription.status == status_filter)
+    if tenant_id:
+        query = query.where(Subscription.tenant_id == tenant_id)
+
+    result = await session.execute(query)
+    subscriptions = result.scalars().all()
+
+    return [SubscriptionDetailResponse.model_validate(s) for s in subscriptions]
+
+
+@router.get("/admin/subscriptions/{subscription_id}", response_model=SubscriptionDetailResponse)
+async def get_admin_subscription(
+    subscription_id: int,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Get any subscription by ID (admin only)."""
+    result = await session.execute(
+        select(Subscription)
+        .options(selectinload(Subscription.plan), selectinload(Subscription.invoices))
+        .where(Subscription.id == subscription_id)
+    )
+    subscription = result.scalar_one_or_none()
+    if not subscription:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Subscription not found",
+        )
+
+    return SubscriptionDetailResponse.model_validate(subscription)
+
+
+# =============================================================================
+# Admin: All Invoices
+# =============================================================================
+
+@router.get("/admin/invoices", response_model=list[InvoiceResponse])
+async def list_all_invoices(
+    status_filter: Optional[InvoiceStatus] = None,
+    tenant_id: Optional[int] = None,
+    limit: int = 100,
+    offset: int = 0,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """List all invoices across tenants (admin only)."""
+    query = select(Invoice).order_by(Invoice.invoice_date.desc()).limit(limit).offset(offset)
+
+    if status_filter:
+        query = query.where(Invoice.status == status_filter)
+    if tenant_id:
+        query = query.where(Invoice.tenant_id == tenant_id)
+
+    result = await session.execute(query)
+    invoices = result.scalars().all()
+
+    return [InvoiceResponse.model_validate(inv) for inv in invoices]
+
+
+# =============================================================================
+# Stripe import (placed here to avoid circular imports)
+# =============================================================================
+
+import stripe

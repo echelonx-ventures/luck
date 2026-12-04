@@ -22,7 +22,7 @@ from core.database import get_db  # noqa: E402
 # Database cleanup — truncate all tables before each test
 # ---------------------------------------------------------------------------
 
-TABLES = ("audit_log", "users", "tenants", "platform_settings", "roles", "permissions", "role_permissions", "user_consents", "data_retention_policies", "purge_logs")
+TABLES = ("audit_log", "users", "tenants", "platform_settings", "roles", "permissions", "role_permissions", "user_consents", "data_retention_policies", "purge_logs", "billing_plans", "subscriptions", "invoices", "payments", "usage_records", "webhook_events")
 
 
 @pytest_asyncio.fixture
@@ -47,6 +47,8 @@ async def _engine() -> AsyncIterator[AsyncEngine]:
     from apps.transit.models import TransitReading  # noqa: F401
     # noinspection PyUnresolvedReferences
     from apps.yoga.models import YogaReading  # noqa: F401
+    # noinspection PyUnresolvedReferences
+    from apps.billing.models import BillingPlan, Subscription, Invoice, Payment, UsageRecord, WebhookEvent  # noqa: F401
 
     # Use a separate test database so tests don't wipe the running backend's data
     test_db_url = f"sqlite+aiosqlite:///{tempfile.gettempdir()}/luck_test.db"
@@ -166,6 +168,8 @@ async def client() -> AsyncGenerator[AsyncClient, None]:
     from apps.transit.models import TransitReading  # noqa: F401
     # noinspection PyUnresolvedReferences
     from apps.yoga.models import YogaReading  # noqa: F401
+    # noinspection PyUnresolvedReferences
+    from apps.billing.models import BillingPlan, Subscription, Invoice, Payment, UsageRecord, WebhookEvent  # noqa: F401
 
     reset_rate_limiter_cache()
     test_db_url = f"sqlite+aiosqlite:///{tempfile.gettempdir()}/luck_test.db"

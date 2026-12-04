@@ -1,0 +1,765 @@
+"""Stripe billing service for subscriptions, invoices, payments, and webhooks."""
+
+import json
+import logging
+from datetime import datetime, timezone
+from decimal import Decimal
+from typing import Optional
+
+import stripe
+from sqlalchemy import select, func, and_
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from core.config import settings
+from apps.settings.service import settings_service
+from apps.billing.models import (
+    BillingPlan,
+    Subscription,
+    Invoice,
+    Payment,
+    UsageRecord,
+    WebhookEvent,
+    BillingInterval,
+    Currency,
+    InvoiceStatus,
+    PaymentStatus,
+    SubscriptionStatus,
+)
+from apps.tenant.models import Tenant
+from apps.auth.models import User
+
+logger = logging.getLogger(__name__)
+
+
+class StripeBillingService:
+    """Service for Stripe billing operations."""
+
+    def __init__(self, session: AsyncSession):
+        self.session = session
+        self._stripe_client: Optional[stripe.StripeClient] = None
+
+    @property
+    def stripe(self) -> stripe.StripeClient:
+        """Get or create Stripe client."""
+        if self._stripe_client is None:
+            # Try to get API key from provider settings first
+            api_key = settings.stripe_secret_key
+            if not api_key:
+                raise ValueError("Stripe secret key not configured")
+            self._stripe_client = stripe.StripeClient(api_key)
+        return self._stripe_client
+
+    # =============================================================================
+    # Customer Management
+    # =============================================================================
+
+    async def get_or_create_stripe_customer(
+        self, tenant: Tenant, user: User
+    ) -> str:
+        """Get existing Stripe customer ID or create new one."""
+        # Check if tenant already has a subscription with customer ID
+        result = await self.session.execute(
+            select(Subscription).where(Subscription.tenant_id == tenant.id)
+        )
+        subscription = result.scalar_one_or_none()
+
+        if subscription and subscription.stripe_customer_id:
+            return subscription.stripe_customer_id
+
+        # Create new Stripe customer
+        customer = self.stripe.customers.create(
+            email=user.email,
+            name=user.name or tenant.name,
+            metadata={
+                "tenant_id": str(tenant.id),
+                "user_id": str(user.id),
+            },
+        )
+
+        return customer.id
+
+    # =============================================================================
+    # Billing Plan Management
+    # =============================================================================
+
+    async def sync_plans_from_stripe(self) -> list[BillingPlan]:
+        """Sync billing plans from Stripe Products/Prices."""
+        plans = []
+
+        # List all active prices
+        prices = self.stripe.prices.list(active=True, limit=100, expand=["data.product"])
+
+        for price in prices.data:
+            product = price.product
+            if not product or not product.active:
+                continue
+
+            # Check if plan already exists
+            result = await self.session.execute(
+                select(BillingPlan).where(BillingPlan.stripe_price_id == price.id)
+            )
+            plan = result.scalar_one_or_none()
+
+            if not plan:
+                plan = BillingPlan(
+                    stripe_product_id=product.id,
+                    stripe_price_id=price.id,
+                )
+                self.session.add(plan)
+
+            # Update plan details
+            plan.name = product.name or price.nickname or "Unnamed Plan"
+            plan.description = product.description
+            plan.amount = Decimal(price.unit_amount or 0) / 100
+            plan.currency = Currency(price.currency.upper())
+            plan.interval = BillingInterval(price.recurring.interval) if price.recurring else BillingInterval.month
+            plan.interval_count = price.recurring.interval_count if price.recurring else 1
+            plan.features = product.metadata.get("features", {}) if product.metadata else {}
+            plan.is_active = product.active
+            plan.is_public = product.metadata.get("is_public", "true").lower() == "true"
+            plan.sort_order = int(product.metadata.get("sort_order", "0")) if product.metadata else 0
+            plan.trial_period_days = product.metadata.get("trial_period_days") if product.metadata else None
+
+            plans.append(plan)
+
+        await self.session.flush()
+        return plans
+
+    async def create_plan_locally(self, plan_data: dict) -> BillingPlan:
+        """Create a billing plan locally (without Stripe sync)."""
+        plan = BillingPlan(**plan_data)
+        self.session.add(plan)
+        await self.session.flush()
+        return plan
+
+    # =============================================================================
+    # Subscription Management
+    # =============================================================================
+
+    async def create_subscription(
+        self,
+        tenant: Tenant,
+        user: User,
+        plan: BillingPlan,
+        trial_days: Optional[int] = None,
+        metadata: Optional[dict] = None,
+    ) -> Subscription:
+        """Create a new subscription via Stripe."""
+        stripe_customer_id = await self.get_or_create_stripe_customer(tenant, user)
+
+        # Create Stripe subscription
+        stripe_subscription = self.stripe.subscriptions.create(
+            customer=stripe_customer_id,
+            items=[{"price": plan.stripe_price_id}],
+            trial_period_days=trial_days or plan.trial_period_days,
+            metadata={
+                "tenant_id": str(tenant.id),
+                "plan_id": str(plan.id),
+                **(metadata or {}),
+            },
+            payment_behavior="default_incomplete",
+            payment_settings={"save_default_payment_method": "on_subscription"},
+            expand=["latest_invoice.payment_intent"],
+        )
+
+        # Create local subscription record
+        subscription = Subscription(
+            tenant_id=tenant.id,
+            plan_id=plan.id,
+            stripe_subscription_id=stripe_subscription.id,
+            stripe_customer_id=stripe_customer_id,
+            stripe_price_id=plan.stripe_price_id,
+            status=SubscriptionStatus(stripe_subscription.status),
+            current_period_start=datetime.fromtimestamp(
+                stripe_subscription.current_period_start, tz=timezone.utc
+            ),
+            current_period_end=datetime.fromtimestamp(
+                stripe_subscription.current_period_end, tz=timezone.utc
+            ),
+            trial_start=datetime.fromtimestamp(
+                stripe_subscription.trial_start, tz=timezone.utc
+            ) if stripe_subscription.trial_start else None,
+            trial_end=datetime.fromtimestamp(
+                stripe_subscription.trial_end, tz=timezone.utc
+            ) if stripe_subscription.trial_end else None,
+            cancel_at_period_end=stripe_subscription.cancel_at_period_end,
+            meta_data=dict(stripe_subscription.metadata) if stripe_subscription.metadata else {},
+        )
+
+        self.session.add(subscription)
+        await self.session.flush()
+
+        # If there's a latest invoice, create it locally
+        if stripe_subscription.latest_invoice:
+            await self._sync_invoice_from_stripe(stripe_subscription.latest_invoice, subscription)
+
+        return subscription
+
+    async def cancel_subscription(
+        self,
+        subscription: Subscription,
+        reason: Optional[str] = None,
+        cancel_at_period_end: bool = True,
+    ) -> Subscription:
+        """Cancel a subscription."""
+        if subscription.stripe_subscription_id:
+            if cancel_at_period_end:
+                # Schedule cancellation at period end
+                self.stripe.subscriptions.modify(
+                    subscription.stripe_subscription_id,
+                    cancel_at_period_end=True,
+                    cancellation_details={"reason": reason} if reason else None,
+                )
+                subscription.cancel_at_period_end = True
+                subscription.cancellation_reason = reason
+            else:
+                # Cancel immediately
+                self.stripe.subscriptions.cancel(
+                    subscription.stripe_subscription_id,
+                    cancellation_details={"reason": reason} if reason else None,
+                )
+                subscription.status = SubscriptionStatus.canceled
+                subscription.canceled_at = datetime.now(timezone.utc)
+                subscription.cancellation_reason = reason
+
+        await self.session.flush()
+        return subscription
+
+    async def pause_subscription(
+        self,
+        subscription: Subscription,
+        behavior: str = "void",
+    ) -> Subscription:
+        """Pause a subscription."""
+        if subscription.stripe_subscription_id:
+            self.stripe.subscriptions.modify(
+                subscription.stripe_subscription_id,
+                pause_collection={"behavior": behavior},
+            )
+            subscription.status = SubscriptionStatus.paused
+            subscription.paused_at = datetime.now(timezone.utc)
+            subscription.pause_collection_behavior = behavior
+
+        await self.session.flush()
+        return subscription
+
+    async def resume_subscription(self, subscription: Subscription) -> Subscription:
+        """Resume a paused subscription."""
+        if subscription.stripe_subscription_id:
+            self.stripe.subscriptions.modify(
+                subscription.stripe_subscription_id,
+                pause_collection="",
+            )
+            subscription.status = SubscriptionStatus.active
+            subscription.paused_at = None
+            subscription.pause_collection_behavior = None
+
+        await self.session.flush()
+        return subscription
+
+    async def update_subscription_plan(
+        self,
+        subscription: Subscription,
+        new_plan: BillingPlan,
+        proration_behavior: str = "create_prorations",
+    ) -> Subscription:
+        """Update subscription to a new plan."""
+        if subscription.stripe_subscription_id:
+            self.stripe.subscriptions.modify(
+                subscription.stripe_subscription_id,
+                items=[{
+                    "id": subscription.stripe_subscription_id,
+                    "price": new_plan.stripe_price_id,
+                }],
+                proration_behavior=proration_behavior,
+            )
+            subscription.plan_id = new_plan.id
+            subscription.stripe_price_id = new_plan.stripe_price_id
+
+        await self.session.flush()
+        return subscription
+
+    # =============================================================================
+    # Invoice Management
+    # =============================================================================
+
+    async def _sync_invoice_from_stripe(
+        self, stripe_invoice: stripe.Invoice, subscription: Subscription
+    ) -> Invoice:
+        """Create or update invoice from Stripe invoice object."""
+        result = await self.session.execute(
+            select(Invoice).where(Invoice.stripe_invoice_id == stripe_invoice.id)
+        )
+        invoice = result.scalar_one_or_none()
+
+        if not invoice:
+            invoice = Invoice(
+                subscription_id=subscription.id,
+                tenant_id=subscription.tenant_id,
+                stripe_invoice_id=stripe_invoice.id,
+            )
+            self.session.add(invoice)
+
+        # Update invoice fields
+        invoice.stripe_payment_intent_id = stripe_invoice.payment_intent
+        invoice.number = stripe_invoice.number or f"INV-{stripe_invoice.id}"
+        invoice.status = InvoiceStatus(stripe_invoice.status) if stripe_invoice.status else InvoiceStatus.draft
+        invoice.subtotal = Decimal(stripe_invoice.subtotal or 0) / 100
+        invoice.tax = Decimal(stripe_invoice.tax or 0) / 100
+        invoice.total = Decimal(stripe_invoice.total or 0) / 100
+        invoice.currency = Currency(stripe_invoice.currency.upper())
+        invoice.period_start = datetime.fromtimestamp(
+            stripe_invoice.period_start, tz=timezone.utc
+        )
+        invoice.period_end = datetime.fromtimestamp(
+            stripe_invoice.period_end, tz=timezone.utc
+        )
+        invoice.invoice_date = datetime.fromtimestamp(
+            stripe_invoice.created, tz=timezone.utc
+        )
+        invoice.due_date = datetime.fromtimestamp(
+            stripe_invoice.due_date, tz=timezone.utc
+        ) if stripe_invoice.due_date else None
+        invoice.paid_at = datetime.fromtimestamp(
+            stripe_invoice.status_transitions.paid_at, tz=timezone.utc
+        ) if stripe_invoice.status_transitions and stripe_invoice.status_transitions.paid_at else None
+        invoice.voided_at = datetime.fromtimestamp(
+            stripe_invoice.status_transitions.voided_at, tz=timezone.utc
+        ) if stripe_invoice.status_transitions and stripe_invoice.status_transitions.voided_at else None
+        invoice.hosted_invoice_url = stripe_invoice.hosted_invoice_url
+        invoice.invoice_pdf = stripe_invoice.invoice_pdf
+        invoice.attempt_count = stripe_invoice.attempt_count or 0
+        invoice.next_payment_attempt = datetime.fromtimestamp(
+            stripe_invoice.next_payment_attempt, tz=timezone.utc
+        ) if stripe_invoice.next_payment_attempt else None
+        invoice.meta_data = dict(stripe_invoice.metadata) if stripe_invoice.metadata else {}
+
+        await self.session.flush()
+        return invoice
+
+    async def create_invoice_manually(
+        self,
+        subscription: Subscription,
+        period_start: datetime,
+        period_end: datetime,
+        description: Optional[str] = None,
+    ) -> Invoice:
+        """Create an invoice manually (for metered billing)."""
+        invoice = Invoice(
+            subscription_id=subscription.id,
+            tenant_id=subscription.tenant_id,
+            number=f"INV-{subscription.id}-{period_start.strftime('%Y%m%d')}",
+            status=InvoiceStatus.draft,
+            period_start=period_start,
+            period_end=period_end,
+            invoice_date=datetime.now(timezone.utc),
+            currency=Currency.usd,
+        )
+        self.session.add(invoice)
+        await self.session.flush()
+        return invoice
+
+    # =============================================================================
+    # Payment Management
+    # =============================================================================
+
+    async def _sync_payment_from_stripe(
+        self, stripe_payment_intent: stripe.PaymentIntent, invoice: Invoice
+    ) -> Payment:
+        """Create or update payment from Stripe payment intent."""
+        result = await self.session.execute(
+            select(Payment).where(Payment.stripe_payment_intent_id == stripe_payment_intent.id)
+        )
+        payment = result.scalar_one_or_none()
+
+        if not payment:
+            payment = Payment(
+                invoice_id=invoice.id,
+                tenant_id=invoice.tenant_id,
+                stripe_payment_intent_id=stripe_payment_intent.id,
+            )
+            self.session.add(payment)
+
+        payment.stripe_charge_id = stripe_payment_intent.latest_charge
+        payment.amount = Decimal(stripe_payment_intent.amount or 0) / 100
+        payment.currency = Currency(stripe_payment_intent.currency.upper())
+        payment.status = PaymentStatus(stripe_payment_intent.status)
+        payment.payment_method_type = stripe_payment_intent.payment_method_types[0] if stripe_payment_intent.payment_method_types else None
+        payment.payment_method_details = stripe_payment_intent.payment_method_details or {}
+        payment.receipt_url = stripe_payment_intent.charges.data[0].receipt_url if stripe_payment_intent.charges.data else None
+        payment.processed_at = datetime.fromtimestamp(
+            stripe_payment_intent.created, tz=timezone.utc
+        )
+        payment.failure_code = stripe_payment_intent.last_payment_error.code if stripe_payment_intent.last_payment_error else None
+        payment.failure_message = stripe_payment_intent.last_payment_error.message if stripe_payment_intent.last_payment_error else None
+
+        await self.session.flush()
+        return payment
+
+    # =============================================================================
+    # Usage Metering
+    # =============================================================================
+
+    async def record_usage(
+        self,
+        subscription: Subscription,
+        metric_name: str,
+        quantity: int,
+        timestamp: Optional[datetime] = None,
+        reference_id: Optional[str] = None,
+        reference_type: Optional[str] = None,
+    ) -> UsageRecord:
+        """Record usage for metered billing."""
+        timestamp = timestamp or datetime.now(timezone.utc)
+
+        # Determine billing period
+        period_start = subscription.current_period_start or timestamp.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        # Calculate period end based on interval
+        if subscription.plan and subscription.plan.interval == BillingInterval.month:
+            if period_start.month == 12:
+                period_end = period_start.replace(year=period_start.year + 1, month=1)
+            else:
+                period_end = period_start.replace(month=period_start.month + 1)
+        else:
+            period_end = period_start.replace(year=period_start.year + 1)
+
+        usage = UsageRecord(
+            subscription_id=subscription.id,
+            tenant_id=subscription.tenant_id,
+            metric_name=metric_name,
+            quantity=quantity,
+            timestamp=timestamp,
+            period_start=period_start,
+            period_end=period_end,
+            reference_id=reference_id,
+            reference_type=reference_type,
+        )
+
+        self.session.add(usage)
+        await self.session.flush()
+
+        # Report to Stripe if subscription has stripe item
+        if subscription.stripe_subscription_id and subscription.plan:
+            # Find the subscription item for this metric
+            stripe_sub = self.stripe.subscriptions.retrieve(subscription.stripe_subscription_id)
+            for item in stripe_sub.items.data:
+                if item.price.metadata.get("metric_name") == metric_name:
+                    self.stripe.subscription_items.create_usage_record(
+                        item.id,
+                        quantity=quantity,
+                        timestamp=int(timestamp.timestamp()),
+                        action="increment",
+                    )
+                    break
+
+        return usage
+
+    async def get_usage_summary(
+        self,
+        subscription: Subscription,
+        period_start: datetime,
+        period_end: datetime,
+    ) -> dict[str, int]:
+        """Get usage summary for a subscription period."""
+        result = await self.session.execute(
+            select(
+                UsageRecord.metric_name,
+                func.sum(UsageRecord.quantity).label("total")
+            ).where(
+                and_(
+                    UsageRecord.subscription_id == subscription.id,
+                    UsageRecord.timestamp >= period_start,
+                    UsageRecord.timestamp <= period_end,
+                )
+            ).group_by(UsageRecord.metric_name)
+        )
+        return {row.metric_name: row.total for row in result.all()}
+
+    # =============================================================================
+    # Checkout & Portal
+    # =============================================================================
+
+    async def create_checkout_session(
+        self,
+        tenant: Tenant,
+        user: User,
+        plan: BillingPlan,
+        success_url: str,
+        cancel_url: str,
+        metadata: Optional[dict] = None,
+    ) -> stripe.checkout.Session:
+        """Create a Stripe checkout session for subscription."""
+        stripe_customer_id = await self.get_or_create_stripe_customer(tenant, user)
+
+        session = self.stripe.checkout.sessions.create(
+            customer=stripe_customer_id,
+            mode="subscription",
+            line_items=[{
+                "price": plan.stripe_price_id,
+                "quantity": 1,
+            }],
+            success_url=success_url,
+            cancel_url=cancel_url,
+            metadata={
+                "tenant_id": str(tenant.id),
+                "plan_id": str(plan.id),
+                **(metadata or {}),
+            },
+            subscription_data={
+                "metadata": {
+                    "tenant_id": str(tenant.id),
+                    "plan_id": str(plan.id),
+                }
+            },
+            allow_promotion_codes=True,
+            billing_address_collection="required",
+        )
+
+        return session
+
+    async def create_billing_portal_session(
+        self,
+        tenant: Tenant,
+        return_url: str,
+    ) -> stripe.billing_portal.Session:
+        """Create a Stripe billing portal session."""
+        result = await self.session.execute(
+            select(Subscription).where(Subscription.tenant_id == tenant.id)
+        )
+        subscription = result.scalar_one_or_none()
+
+        if not subscription or not subscription.stripe_customer_id:
+            raise ValueError("No Stripe customer found for tenant")
+
+        session = self.stripe.billing_portal.sessions.create(
+            customer=subscription.stripe_customer_id,
+            return_url=return_url,
+        )
+
+        return session
+
+    # =============================================================================
+    # Webhook Handling
+    # =============================================================================
+
+    async def log_webhook_event(
+        self,
+        event: stripe.Event,
+        request_ip: Optional[str] = None,
+        request_signature: Optional[str] = None,
+    ) -> WebhookEvent:
+        """Log a webhook event for audit and replay."""
+        webhook_event = WebhookEvent(
+            stripe_event_id=event.id,
+            event_type=event.type,
+            api_version=event.api_version,
+            payload=json.dumps(event.to_dict()),
+            request_ip=request_ip,
+            request_signature=request_signature,
+        )
+        self.session.add(webhook_event)
+        await self.session.flush()
+        return webhook_event
+
+    async def process_webhook_event(self, webhook_event: WebhookEvent) -> bool:
+        """Process a webhook event based on its type."""
+        try:
+            event_data = json.loads(webhook_event.payload)
+            event_type = webhook_event.event_type
+
+            # Dispatch to appropriate handler
+            if event_type == "customer.subscription.created":
+                await self._handle_subscription_created(event_data)
+            elif event_type == "customer.subscription.updated":
+                await self._handle_subscription_updated(event_data)
+            elif event_type == "customer.subscription.deleted":
+                await self._handle_subscription_deleted(event_data)
+            elif event_type == "invoice.created":
+                await self._handle_invoice_created(event_data)
+            elif event_type == "invoice.finalized":
+                await self._handle_invoice_finalized(event_data)
+            elif event_type == "invoice.paid":
+                await self._handle_invoice_paid(event_data)
+            elif event_type == "invoice.payment_failed":
+                await self._handle_invoice_payment_failed(event_data)
+            elif event_type == "payment_intent.succeeded":
+                await self._handle_payment_intent_succeeded(event_data)
+            elif event_type == "payment_intent.payment_failed":
+                await self._handle_payment_intent_failed(event_data)
+            elif event_type == "charge.refunded":
+                await self._handle_charge_refunded(event_data)
+            else:
+                logger.info(f"Unhandled webhook event type: {event_type}")
+
+            webhook_event.processed = True
+            webhook_event.processed_at = datetime.now(timezone.utc)
+            await self.session.flush()
+            return True
+
+        except Exception as e:
+            logger.error(f"Failed to process webhook {webhook_event.stripe_event_id}: {e}")
+            webhook_event.processing_error = str(e)
+            webhook_event.retry_count += 1
+            await self.session.flush()
+            return False
+
+    async def _handle_subscription_created(self, event_data: dict) -> None:
+        """Handle subscription created webhook."""
+        sub_data = event_data["data"]["object"]
+        await self._sync_subscription_from_stripe(sub_data)
+
+    async def _handle_subscription_updated(self, event_data: dict) -> None:
+        """Handle subscription updated webhook."""
+        sub_data = event_data["data"]["object"]
+        await self._sync_subscription_from_stripe(sub_data)
+
+    async def _handle_subscription_deleted(self, event_data: dict) -> None:
+        """Handle subscription deleted webhook."""
+        sub_data = event_data["data"]["object"]
+        stripe_sub_id = sub_data["id"]
+
+        result = await self.session.execute(
+            select(Subscription).where(Subscription.stripe_subscription_id == stripe_sub_id)
+        )
+        subscription = result.scalar_one_or_none()
+
+        if subscription:
+            subscription.status = SubscriptionStatus.canceled
+            subscription.canceled_at = datetime.now(timezone.utc)
+            await self.session.flush()
+
+    async def _sync_subscription_from_stripe(self, stripe_sub: dict) -> None:
+        """Sync subscription from Stripe data."""
+        stripe_sub_id = stripe_sub["id"]
+        metadata = stripe_sub.get("metadata", {})
+        tenant_id = metadata.get("tenant_id")
+
+        if not tenant_id:
+            logger.warning(f"Subscription {stripe_sub_id} missing tenant_id in metadata")
+            return
+
+        result = await self.session.execute(
+            select(Subscription).where(Subscription.stripe_subscription_id == stripe_sub_id)
+        )
+        subscription = result.scalar_one_or_none()
+
+        if not subscription:
+            # Try to find by tenant
+            result = await self.session.execute(
+                select(Subscription).where(Subscription.tenant_id == int(tenant_id))
+            )
+            subscription = result.scalar_one_or_none()
+
+        if subscription:
+            subscription.stripe_subscription_id = stripe_sub_id
+            subscription.status = SubscriptionStatus(stripe_sub["status"])
+            subscription.current_period_start = datetime.fromtimestamp(
+                stripe_sub["current_period_start"], tz=timezone.utc
+            )
+            subscription.current_period_end = datetime.fromtimestamp(
+                stripe_sub["current_period_end"], tz=timezone.utc
+            )
+            subscription.cancel_at_period_end = stripe_sub.get("cancel_at_period_end", False)
+            subscription.canceled_at = datetime.fromtimestamp(
+                stripe_sub["canceled_at"], tz=timezone.utc
+            ) if stripe_sub.get("canceled_at") else None
+            subscription.meta_data = dict(stripe_sub.get("metadata", {}))
+            await self.session.flush()
+
+    async def _handle_invoice_created(self, event_data: dict) -> None:
+        """Handle invoice created webhook."""
+        inv_data = event_data["data"]["object"]
+        await self._sync_invoice_from_stripe_data(inv_data)
+
+    async def _handle_invoice_finalized(self, event_data: dict) -> None:
+        """Handle invoice finalized webhook."""
+        inv_data = event_data["data"]["object"]
+        await self._sync_invoice_from_stripe_data(inv_data)
+
+    async def _handle_invoice_paid(self, event_data: dict) -> None:
+        """Handle invoice paid webhook."""
+        inv_data = event_data["data"]["object"]
+        invoice = await self._sync_invoice_from_stripe_data(inv_data)
+        if invoice and invoice.stripe_payment_intent_id:
+            # Payment will be synced via payment_intent.succeeded
+            pass
+
+    async def _handle_invoice_payment_failed(self, event_data: dict) -> None:
+        """Handle invoice payment failed webhook."""
+        inv_data = event_data["data"]["object"]
+        await self._sync_invoice_from_stripe_data(inv_data)
+
+    async def _sync_invoice_from_stripe_data(self, stripe_inv: dict) -> Optional[Invoice]:
+        """Sync invoice from Stripe data."""
+        stripe_inv_id = stripe_inv["id"]
+        subscription_id = stripe_inv.get("subscription")
+
+        if not subscription_id:
+            return None
+
+        # Find local subscription
+        result = await self.session.execute(
+            select(Subscription).where(Subscription.stripe_subscription_id == subscription_id)
+        )
+        subscription = result.scalar_one_or_none()
+
+        if not subscription:
+            logger.warning(f"No local subscription found for Stripe subscription {subscription_id}")
+            return None
+
+        return await self._sync_invoice_from_stripe(
+            stripe.Invoice.construct_from(stripe_inv, stripe.Subscription),
+            subscription
+        )
+
+    async def _handle_payment_intent_succeeded(self, event_data: dict) -> None:
+        """Handle payment intent succeeded webhook."""
+        pi_data = event_data["data"]["object"]
+        invoice_id = pi_data.get("invoice")
+
+        if invoice_id:
+            result = await self.session.execute(
+                select(Invoice).where(Invoice.stripe_invoice_id == invoice_id)
+            )
+            invoice = result.scalar_one_or_none()
+
+            if invoice:
+                await self._sync_payment_from_stripe(
+                    stripe.PaymentIntent.construct_from(pi_data, stripe.PaymentIntent),
+                    invoice
+                )
+
+    async def _handle_payment_intent_failed(self, event_data: dict) -> None:
+        """Handle payment intent failed webhook."""
+        pi_data = event_data["data"]["object"]
+        invoice_id = pi_data.get("invoice")
+
+        if invoice_id:
+            result = await self.session.execute(
+                select(Invoice).where(Invoice.stripe_invoice_id == invoice_id)
+            )
+            invoice = result.scalar_one_or_none()
+
+            if invoice:
+                await self._sync_payment_from_stripe(
+                    stripe.PaymentIntent.construct_from(pi_data, stripe.PaymentIntent),
+                    invoice
+                )
+
+    async def _handle_charge_refunded(self, event_data: dict) -> None:
+        """Handle charge refunded webhook."""
+        charge_data = event_data["data"]["object"]
+        payment_intent_id = charge_data.get("payment_intent")
+
+        if payment_intent_id:
+            result = await self.session.execute(
+                select(Payment).where(Payment.stripe_payment_intent_id == payment_intent_id)
+            )
+            payment = result.scalar_one_or_none()
+
+            if payment:
+                payment.refunded_at = datetime.now(timezone.utc)
+                payment.refund_amount = Decimal(charge_data.get("amount_refunded", 0)) / 100
+                payment.refund_reason = charge_data.get("refund_reason")
+                await self.session.flush()

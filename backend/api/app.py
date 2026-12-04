@@ -202,6 +202,8 @@ def create_application() -> FastAPI:
     app.include_router(admin_users_router)  # has own prefix /api/admin/users
     app.include_router(notifications_router, prefix=settings.api_prefix)
     app.include_router(email_router, prefix=settings.api_prefix)
+    from apps.billing.router import router as billing_router
+    app.include_router(billing_router, prefix=settings.api_prefix)
     app.include_router(matchmaking_router, prefix=settings.api_prefix)
     app.include_router(reports_router, prefix=settings.api_prefix)
     app.include_router(share_router, prefix=settings.api_prefix)

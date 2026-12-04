@@ -77,6 +77,8 @@ class Settings(BaseSettings):
     supported_locales_str: str = "en,sa,hi,te,ta,kn,ml"
 
     # Payment
+    stripe_secret_key: str = ""
+    stripe_publishable_key: str = ""
     stripe_webhook_secret: str = ""
 
     @property
