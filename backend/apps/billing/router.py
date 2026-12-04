@@ -55,6 +55,13 @@ from apps.billing.schemas import (
 from apps.billing.service import StripeBillingService
 from apps.billing.dependencies import get_billing_service
 from apps.billing.pdf import pdf_generator
+from apps.billing.dunning import DunningService, DunningStage
+
+
+async def get_dunning_service(
+    session: AsyncSession = Depends(get_db),
+) -> DunningService:
+    return DunningService(session)
 
 router = APIRouter(prefix="/billing", tags=["billing"])
 
@@ -503,6 +510,131 @@ async def get_invoice_pdf(
             status_code=status.HTTP_501_NOT_IMPLEMENTED,
             detail=str(e),
         )
+
+
+# =============================================================================
+# Dunning Management (Admin)
+# =============================================================================
+
+@router.get("/admin/dunning/invoices")
+async def list_dunning_invoices(
+    limit: int = 50,
+    offset: int = 0,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """List all invoices currently in dunning (admin only)."""
+    from sqlalchemy import select, and_
+    from apps.billing.models import Invoice, InvoiceStatus
+
+    result = await session.execute(
+        select(Invoice)
+        .where(
+            and_(
+                Invoice.dunning_stage > 0,
+                Invoice.status == InvoiceStatus.open,
+            )
+        )
+        .order_by(Invoice.dunning_stage.desc(), Invoice.next_payment_attempt)
+        .limit(limit)
+        .offset(offset)
+    )
+    invoices = result.scalars().all()
+
+    return [{
+        "id": inv.id,
+        "number": inv.number,
+        "tenant_id": inv.tenant_id,
+        "subscription_id": inv.subscription_id,
+        "total": str(inv.total),
+        "currency": inv.currency.value,
+        "dunning_stage": inv.dunning_stage,
+        "dunning_started_at": inv.dunning_started_at,
+        "grace_period_ends_at": inv.grace_period_ends_at,
+        "next_payment_attempt": inv.next_payment_attempt,
+        "attempt_count": inv.attempt_count,
+        "status": inv.status.value,
+        "due_date": inv.due_date,
+    } for inv in invoices]
+
+
+@router.post("/admin/dunning/process", response_model=None)
+async def process_dunning_cycle(
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+    dunning_service: DunningService = Depends(get_dunning_service),
+) -> dict:
+    """Manually trigger a dunning cycle (admin only)."""
+    results = await dunning_service.process_dunning_cycle()
+    return results
+
+
+@router.post("/admin/dunning/invoices/{invoice_id}/retry")
+async def retry_invoice_payment(
+    invoice_id: int,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Manually retry payment for an invoice in dunning (admin only)."""
+    from sqlalchemy import select
+    from apps.billing.models import Invoice, InvoiceStatus
+
+    result = await session.execute(
+        select(Invoice).where(Invoice.id == invoice_id)
+    )
+    invoice = result.scalar_one_or_none()
+    if not invoice:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Invoice not found",
+        )
+
+    if invoice.status != InvoiceStatus.open:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invoice is {invoice.status.value}, cannot retry",
+        )
+
+    # Reset next attempt to now
+    invoice.next_payment_attempt = datetime.now(timezone.utc)
+    await session.flush()
+
+    return {
+        "success": True,
+        "invoice_id": invoice_id,
+        "next_payment_attempt": invoice.next_payment_attempt,
+    }
+
+
+@router.post("/admin/dunning/invoices/{invoice_id}/resolve")
+async def resolve_dunning_manually(
+    invoice_id: int,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+    dunning_service: DunningService = Depends(get_dunning_service),
+):
+    """Manually resolve dunning for an invoice (mark as paid) (admin only)."""
+    from sqlalchemy import select
+    from apps.billing.models import Invoice
+
+    result = await session.execute(
+        select(Invoice).where(Invoice.id == invoice_id)
+    )
+    invoice = result.scalar_one_or_none()
+    if not invoice:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Invoice not found",
+        )
+
+    await dunning_service.resolve_dunning(invoice)
+    await session.flush()
+
+    return {
+        "success": True,
+        "invoice_id": invoice_id,
+        "status": invoice.status.value,
+    }
 
 
 # =============================================================================

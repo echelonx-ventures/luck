@@ -211,6 +211,12 @@ class Invoice(Base):
     attempt_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     next_payment_attempt: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
 
+    # Dunning
+    dunning_stage: Mapped[int] = mapped_column(Integer, default=0, nullable=False)  # 0 = not in dunning, 1-3 = stages
+    dunning_started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
+    grace_period_ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
+    finalized_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
+
     # Metadata
     meta_data: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
 

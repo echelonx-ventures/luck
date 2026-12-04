@@ -28,6 +28,7 @@ from apps.billing.models import (
 )
 from apps.tenant.models import Tenant
 from apps.auth.models import User
+from apps.billing.dunning import DunningService
 
 logger = logging.getLogger(__name__)
 
@@ -681,14 +682,19 @@ class StripeBillingService:
         """Handle invoice paid webhook."""
         inv_data = event_data["data"]["object"]
         invoice = await self._sync_invoice_from_stripe_data(inv_data)
-        if invoice and invoice.stripe_payment_intent_id:
-            # Payment will be synced via payment_intent.succeeded
-            pass
+        if invoice:
+            # Resolve any active dunning process
+            dunning_service = DunningService(self.session)
+            await dunning_service.resolve_dunning(invoice)
 
     async def _handle_invoice_payment_failed(self, event_data: dict) -> None:
         """Handle invoice payment failed webhook."""
         inv_data = event_data["data"]["object"]
-        await self._sync_invoice_from_stripe_data(inv_data)
+        invoice = await self._sync_invoice_from_stripe_data(inv_data)
+        if invoice and invoice.status == InvoiceStatus.open:
+            # Start dunning process for failed payment
+            dunning_service = DunningService(self.session)
+            await dunning_service.start_dunning(invoice)
 
     async def _sync_invoice_from_stripe_data(self, stripe_inv: dict) -> Optional[Invoice]:
         """Sync invoice from Stripe data."""
