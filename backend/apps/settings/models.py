@@ -226,4 +226,10 @@ DEFAULT_SETTINGS: list[tuple[str, str | None, SettingCategory, bool, str]] = [
     ("debug", "False", SettingCategory.system, False, "Enable debug mode"),
     # ── Rate limit default ──
     ("rate_limit_enabled", "True", SettingCategory.rate_limit, False, "Enable global rate limiter"),
+    # ── Redis rate limiter (tenant-scoped) ──
+    ("redis_rate_limit_enabled", "True", SettingCategory.rate_limit, False, "Enable Redis-backed tenant-scoped rate limiter"),
+    ("redis_rate_limit_per_minute", "100", SettingCategory.rate_limit, False, "Default Redis rate limit (requests/minute per tenant)"),
+    ("redis_rate_limit_per_user_per_minute", "30", SettingCategory.rate_limit, False, "Redis rate limit per user (requests/minute)"),
+    ("redis_rate_limit_burst_multiplier", "2", SettingCategory.rate_limit, False, "Burst multiplier for short-term traffic spikes"),
+    ("redis_rate_limit_window_seconds", "60", SettingCategory.rate_limit, False, "Rate limit window in seconds"),
 ]

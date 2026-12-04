@@ -46,6 +46,12 @@ async def _lifespan(app: FastAPI):
         pass
 
     yield
+    # Close Redis rate limiter connections
+    try:
+        from core.redis_rate_limiter import close_redis_rate_limiter
+        await close_redis_rate_limiter()
+    except Exception:
+        pass
     await app.state.engine.dispose()
 
 
@@ -177,6 +183,8 @@ def create_application() -> FastAPI:
     from apps.notifications.router import router as notifications_router
     from apps.email.router import router as email_router
     from core.rate_limiter import RateLimitMiddleware
+    from core.tenant_rate_limit_middleware import TenantRateLimitMiddleware
+    from core.redis_rate_limiter import RateLimitConfig
 
     # Register exception handlers so custom AppErrors become HTTP responses
     from core.errors import register_exception_handlers
@@ -198,9 +206,24 @@ def create_application() -> FastAPI:
     app.include_router(reports_router, prefix=settings.api_prefix)
     app.include_router(share_router, prefix=settings.api_prefix)
 
-    # Rate limiting on auth endpoints
+    # Rate limiting on auth endpoints (legacy in-memory)
     auth_path = f"{settings.api_prefix}/auth"
     app.add_middleware(RateLimitMiddleware, paths=[f"{auth_path}/login", f"{auth_path}/register"])
+
+    # Redis-backed tenant-scoped rate limiting (S11)
+    app.add_middleware(
+        TenantRateLimitMiddleware,
+        paths=[
+            f"{auth_path}/login",
+            f"{auth_path}/register",
+            f"{auth_path}/refresh",
+        ],
+        default_config=RateLimitConfig(
+            max_requests=100,
+            window_seconds=60,
+            scope="tenant",
+        ),
+    )
 
     return app
 
