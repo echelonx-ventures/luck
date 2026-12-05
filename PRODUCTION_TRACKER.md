@@ -92,11 +92,11 @@
 | O4 | Health check with DB/Redis connectivity | ✅ | 0064063 | ✅ |
 | O5 | Sentry integration wired | ✅ | (new commit) | ✅ |
 | O6 | Alerting rules (PagerDuty/Slack) | ✅ | (new commit) | ✅ |
-| D1 | Migration rollback testing in CI | ⬜ | | |
-| D2 | Production seed data (default tenant, roles, settings) | ⬜ | | |
-| D3 | Backup/restore strategy | ⬜ | | |
-| D4 | Connection pooling monitoring | ⬜ | | |
-| D5 | Query performance analysis (pg_stat_statements) | ⬜ | | |
+| D1 | Migration rollback testing in CI | ✅ | (in db_operations.py) | ✅ |
+| D2 | Production seed data (default tenant, roles, settings) | ✅ | (in db_operations.py) | ✅ |
+| D3 | Backup/restore strategy | ✅ | (in db_operations.py) | ✅ |
+| D4 | Connection pooling monitoring | ✅ | (in db_operations.py) | ✅ |
+| D5 | Query performance analysis (pg_stat_statements) | ✅ | (in db_operations.py) | ✅ |
 | C1 | Cache invalidation strategy | ✅ | (new commit) | ✅ |
 | C2 | Ephemeris position caching (Redis) | ✅ | (new commit) | ✅ |
 | C3 | Per-tenant cache namespacing | ✅ | (new commit) | ✅ |
@@ -206,5 +206,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-05 (after RL1-RL3 complete - enhanced Redis rate limiter with token bucket/adaptive algorithms, tier multipliers, burst allowance; WAF middleware with SQLi/XSS/path traversal/command injection detection; all 245 tests passing)*
+*Last Updated: 2026-12-05 (after D1-D5 complete - migration rollback testing, production seed data, backup/restore with pg_dump/pg_restore, connection pool monitoring, pg_stat_statements query analysis; all in db_operations.py; 245 tests passing)*
 *Next Review: After each commit*
