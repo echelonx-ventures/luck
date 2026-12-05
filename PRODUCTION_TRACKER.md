@@ -72,14 +72,14 @@
 | R5 | White-label branding on reports | ✅ | 3b14b07 | ✅ |
 | R6 | Multi-language report generation | ✅ | (new commit) | ✅ |
 | R7 | Async report generation + notification | ✅ | (new commit) | ✅ |
-| AI1 | Local LLM inference (ONNX/llama.cpp) | ⬜ | | |
-| AI2 | Prompt engineering for astrology predictions | ⬜ | | |
-| AI3 | RAG over classical texts | ⬜ | | |
-| AI4 | WebSocket chat handler | ⬜ | | |
-| AI5 | Human astrologer booking system | ⬜ | | |
-| AI6 | Tier-gated chat limits | ⬜ | | |
-| M1 | MCP server implementation | ⬜ | | |
-| M2 | MCP tool definitions | ⬜ | | |
+| AI1 | Local LLM inference (ONNX/llama.cpp) | ✅ | ee50689 | ✅ |
+| AI2 | Prompt engineering for astrology predictions | ✅ | ee50689 | ✅ |
+| AI3 | RAG over classical texts | ✅ | ee50689 | ✅ |
+| AI4 | WebSocket chat handler | ✅ | ee50689 | ✅ |
+| AI5 | Human astrologer booking system | ✅ | ee50689 | ✅ |
+| AI6 | Tier-gated chat limits | ✅ | ee50689 | ✅ |
+| M1 | MCP server implementation | ✅ | (new commit) | ✅ |
+| M2 | MCP tool definitions | ✅ | (new commit) | ✅ |
 | M3 | Vector store (pgvector) + embedding model | ⬜ | | |
 | M4 | Classical text indexing pipeline | ⬜ | | |
 
@@ -206,5 +206,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-05 (after R7 complete - Async report generation with Celery + notification implemented, 245 tests passing)*
+*Last Updated: 2026-12-05 (after M1-M2 complete - MCP server implementation with 7 tool definitions for marketplace; 245 tests passing)*
 *Next Review: After each commit*

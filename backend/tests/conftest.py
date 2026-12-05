@@ -22,7 +22,7 @@ from core.database import get_db  # noqa: E402
 # Database cleanup — truncate all tables before each test
 # ---------------------------------------------------------------------------
 
-TABLES = ("report_jobs", "chat_sessions", "chat_messages", "astrologer_bookings", "audit_log", "users", "tenants", "platform_settings", "roles", "permissions", "role_permissions", "user_consents", "data_retention_policies", "purge_logs", "billing_plans", "subscriptions", "invoices", "payments", "usage_records", "webhook_events")
+TABLES = ("report_jobs", "chat_sessions", "chat_messages", "astrologer_bookings", "astrologers", "astrologer_schedules", "astrologer_reviews", "audit_log", "users", "tenants", "platform_settings", "roles", "permissions", "role_permissions", "user_consents", "data_retention_policies", "purge_logs", "billing_plans", "subscriptions", "invoices", "payments", "usage_records", "webhook_events")
 
 
 @pytest_asyncio.fixture
@@ -53,6 +53,8 @@ async def _engine() -> AsyncIterator[AsyncEngine]:
     from apps.reports.models import ReportJob  # noqa: F401
     # noinspection PyUnresolvedReferences
     from apps.ai_chat.models import ChatSession, ChatMessage, AstrologerBooking  # noqa: F401
+    # noinspection PyUnresolvedReferences
+    from apps.astrologer_marketplace.models import Astrologer, AstrologerSchedule, AstrologerReview  # noqa: F401
 
     # Use a separate test database so tests don't wipe the running backend's data
     test_db_url = f"sqlite+aiosqlite:///{tempfile.gettempdir()}/luck_test.db"
@@ -178,6 +180,8 @@ async def client() -> AsyncGenerator[AsyncClient, None]:
     from apps.reports.models import ReportJob  # noqa: F401
     # noinspection PyUnresolvedReferences
     from apps.ai_chat.models import ChatSession, ChatMessage, AstrologerBooking  # noqa: F401
+    # noinspection PyUnresolvedReferences
+    from apps.astrologer_marketplace.models import Astrologer, AstrologerSchedule, AstrologerReview  # noqa: F401
 
     reset_rate_limiter_cache()
     test_db_url = f"sqlite+aiosqlite:///{tempfile.gettempdir()}/luck_test.db"
