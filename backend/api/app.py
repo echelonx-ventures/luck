@@ -23,6 +23,7 @@ from core.metrics import init_metrics, generate_metrics, get_content_type
 from core.sentry import configure_sentry_from_settings
 from core.alerting import init_alerting, start_alert_evaluation
 from core.cache_operations import create_cache_clients, close_cache_clients
+from core.waf import create_waf_middleware
 import logging
 
 
@@ -153,6 +154,17 @@ def create_application() -> FastAPI:
     # Security Headers (CSP, HSTS, etc.)
     # ------------------------------------------------------------------
     add_security_headers_middleware(app)
+
+    # ------------------------------------------------------------------
+    # WAF (Web Application Firewall) - RL3
+    # ------------------------------------------------------------------
+    app.add_middleware(
+        create_waf_middleware(
+            enabled=not settings.debug,  # Disable in debug mode
+            block_on_detection=True,
+            excluded_paths=["/health", "/health/ready", "/health/live", "/metrics", "/docs", "/openapi.json", "/redoc"],
+        )
+    )
 
     # ------------------------------------------------------------------
     # Exception handlers
