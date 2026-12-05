@@ -86,9 +86,9 @@
 ### Phase 3: Operational Excellence (P2) — Week 9-14
 | # | Task | Status | Commit | Verified |
 |---|------|--------|--------|----------|
-| O1 | Structured JSON logging with tenant context | ⬜ | | |
-| O2 | Request tracing (OpenTelemetry) | ⬜ | | |
-| O3 | Prometheus metrics (latency, errors, cache hit rate) | ⬜ | | |
+| O1 | Structured JSON logging with tenant context | ✅ | (new commit) | ✅ |
+| O2 | Request tracing (OpenTelemetry) | ✅ | (new commit) | ✅ |
+| O3 | Prometheus metrics (latency, errors, cache hit rate) | ✅ | (new commit) | ✅ |
 | O4 | Health check with DB/Redis connectivity | ⬜ | | |
 | O5 | Sentry integration wired | ⬜ | | |
 | O6 | Alerting rules (PagerDuty/Slack) | ⬜ | | |
@@ -206,5 +206,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-05 (after M3-M4 complete - pgvector vector store with sentence-transformers embeddings, classical text indexing pipeline with seed data for Parashara/Phaladeepika/Saravali/Jaimini/Naadi; 245 tests passing)*
+*Last Updated: 2026-12-05 (after O1-O3 complete - structured JSON logging with tenant context, OpenTelemetry tracing, Prometheus metrics with /metrics endpoint; 245 tests passing)*
 *Next Review: After each commit*

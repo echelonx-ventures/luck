@@ -16,12 +16,20 @@ from core.config import settings
 from core.database import _engine, init_db
 from core.middleware import TenantMiddleware
 from core.security_headers import add_security_headers_middleware
+from core.logging import LoggingMiddleware, setup_logging
+from core.metrics import init_metrics, generate_metrics, get_content_type
 import logging
 
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     """Startup / shutdown: initialise database, then clean up on exit."""
+    # Setup structured logging
+    setup_logging()
+
+    # Initialize metrics
+    init_metrics()
+
     await init_db()
     app.state.engine = _engine
     # Seed default platform settings, roles, tenant and admin user
@@ -93,6 +101,11 @@ def create_application() -> FastAPI:
     app.add_middleware(RequestIdMiddleware)
 
     # ------------------------------------------------------------------
+    # Logging middleware (after RequestIdMiddleware so it can access request_id)
+    # ------------------------------------------------------------------
+    app.add_middleware(LoggingMiddleware)
+
+    # ------------------------------------------------------------------
     # Security Headers (CSP, HSTS, etc.)
     # ------------------------------------------------------------------
     add_security_headers_middleware(app)
@@ -160,6 +173,17 @@ def create_application() -> FastAPI:
                 "version": settings.app_version,
                 "environment": "development" if settings.debug else "production",
             }
+        )
+
+    # ------------------------------------------------------------------
+    # Prometheus metrics endpoint
+    # ------------------------------------------------------------------
+
+    @app.get("/metrics", include_in_schema=False)
+    async def metrics() -> Response:
+        return Response(
+            content=generate_metrics(),
+            media_type=get_content_type(),
         )
 
     # ------------------------------------------------------------------
