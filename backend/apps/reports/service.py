@@ -2,7 +2,7 @@
 
 Uses reportlab to produce a professional, multi-page PDF report from
 birth chart data, dasha periods, yogas, aspects, and transits.
-Supports white-label branding configuration.
+Supports white-label branding configuration and multi-language reports.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from reportlab.platypus import (
 )
 
 from apps.reports.schemas import MatchReportConfig, ReportConfig, ReportResult, WhiteLabelConfig, YearlyPredictionConfig
+from apps.reports.i18n import get_loader, set_language
 
 # ── Default Colour palette ──────────────────────────────────────────────────
 DEFAULT_NAVY = HexColor("#1a1a2e")
@@ -51,7 +52,8 @@ PAGE_HEIGHT = PAGE_HEIGHT - TOP_MARGIN - BOTTOM_MARGIN  # usable height
 class _BrandColors:
     """Container for brand-specific colors derived from WhiteLabelConfig."""
 
-    def __init__(self, wl: WhiteLabelConfig | None = None):
+    def __init__(self, wl: WhiteLabelConfig | None = None, language: str = "en"):
+        self.language = language
         if wl:
             self.primary = HexColor(wl.primary_color)
             self.secondary = HexColor(wl.secondary_color)
@@ -89,9 +91,12 @@ class _BrandColors:
         self.score_accent = self.accent
         self.score_red = HexColor("#993333")
 
-    def _darken(self, hex_color: str, factor: float) -> str:
+    def _darken(self, hex_color: str | int, factor: float) -> str:
         """Darken a hex color by factor."""
-        hex_color = hex_color.lstrip('#')
+        # Handle both hex string (#RRGGBB or 0xRRGGBB) and integer (0xRRGGBB) from HexColor.hexval()
+        if isinstance(hex_color, int):
+            hex_color = f"#{hex_color:06x}"
+        hex_color = hex_color.lstrip('#').lstrip('0x')
         r = int(hex_color[0:2], 16)
         g = int(hex_color[2:4], 16)
         b = int(hex_color[4:6], 16)
@@ -111,6 +116,14 @@ class _BrandColors:
     @property
     def font_italic(self) -> str:
         return f"{self.font_family}-Oblique"
+
+    def t(self, key: str, default: str = "") -> str:
+        """Get translation for current language."""
+        return get_loader().get(self.language, key, default)
+
+    def t_list(self, key: str, default: list | None = None) -> list:
+        """Get translation list for current language."""
+        return get_loader().get_list(self.language, key, default)
 
 
 def _build_styles(brand: _BrandColors) -> dict[str, ParagraphStyle]:
@@ -251,28 +264,31 @@ class ReportService:
     """Generate professional PDF astrology reports from chart data.
 
     Supports white-label branding via WhiteLabelConfig in report configs.
+    Supports multi-language reports via language field in configs.
     """
 
     def __init__(self) -> None:
         self._default_brand = _BrandColors()
         self._styles: dict[str, ParagraphStyle] = _build_styles(self._default_brand)
 
-    def _get_brand(self, wl: WhiteLabelConfig | None) -> _BrandColors:
+    def _get_brand(self, wl: WhiteLabelConfig | None, language: str = "en") -> _BrandColors:
         """Get brand colors from white-label config or default."""
-        return _BrandColors(wl) if wl else self._default_brand
+        return _BrandColors(wl, language) if wl else _BrandColors(None, language)
 
-    def _get_styles(self, wl: WhiteLabelConfig | None) -> dict[str, ParagraphStyle]:
+    def _get_styles(self, wl: WhiteLabelConfig | None, language: str = "en") -> dict[str, ParagraphStyle]:
         """Get paragraph styles for a brand."""
-        brand = self._get_brand(wl)
-        if brand is self._default_brand:
+        brand = self._get_brand(wl, language)
+        # Check if we have cached styles for this language/brand combo
+        if brand is self._default_brand and language == "en":
             return self._styles
         return _build_styles(brand)
 
     # ── public API ──────────────────────────────────────────────────
     def generate(self, config: ReportConfig) -> bytes:
         """Build the full PDF report and return raw bytes."""
-        brand = self._get_brand(config.white_label)
-        styles = self._get_styles(config.white_label)
+        language = set_language(config.language)
+        brand = self._get_brand(config.white_label, language)
+        styles = self._get_styles(config.white_label, language)
 
         buf = io.BytesIO()
         doc = SimpleDocTemplate(
@@ -315,8 +331,9 @@ class ReportService:
 
     def generate_match(self, config: MatchReportConfig) -> bytes:
         """Build a Kundali matching PDF report and return raw bytes."""
-        brand = self._get_brand(config.white_label)
-        styles = self._get_styles(config.white_label)
+        language = set_language(config.language)
+        brand = self._get_brand(config.white_label, language)
+        styles = self._get_styles(config.white_label, language)
 
         buf = io.BytesIO()
         doc = SimpleDocTemplate(
@@ -352,8 +369,9 @@ class ReportService:
 
     def generate_yearly(self, config: YearlyPredictionConfig) -> bytes:
         """Build a Yearly Prediction PDF report and return raw bytes."""
-        brand = self._get_brand(config.white_label)
-        styles = self._get_styles(config.white_label)
+        language = set_language(config.language)
+        brand = self._get_brand(config.white_label, language)
+        styles = self._get_styles(config.white_label, language)
 
         buf = io.BytesIO()
         doc = SimpleDocTemplate(
@@ -395,7 +413,7 @@ class ReportService:
 
     # ── cover page ──────────────────────────────────────────────────
     def _cover_page(self, cd: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
-        name = cd.get("name", "Birth Chart")
+        name = cd.get("name", brand.t("cover.name", "Birth Chart"))
         birth_date = f"{cd.get('birth_day', '?')}/{cd.get('birth_month', '?')}/{cd.get('birth_year', '???')}"
         birth_time = f"{cd.get('birth_hour', 0):.0f}:{cd.get('birth_minute', 0):.0f}"
         tz = cd.get("timezone", "")
@@ -408,7 +426,7 @@ class ReportService:
         # Branding
         elements.append(Paragraph(brand.company_name, styles["title"]))
         elements.append(Spacer(1, 12))
-        elements.append(Paragraph("Vedic Birth Chart Report", styles["subtitle"]))
+        elements.append(Paragraph(brand.t("cover.title", "Vedic Birth Chart Report"), styles["subtitle"]))
 
         # Accent line
         elements.append(Table(
@@ -425,12 +443,12 @@ class ReportService:
 
         # Birth details in a box
         details = [
-            ("Name", name),
-            ("Date of Birth", birth_date),
-            ("Time", birth_time),
-            ("Timezone", tz),
-            ("Ayanamsa", cd.get("ayanamsa", "lahiri")),
-            ("House System", cd.get("house_system", "placidus")),
+            (brand.t("cover.name", "Name"), name),
+            (brand.t("cover.date_of_birth", "Date of Birth"), birth_date),
+            (brand.t("cover.time", "Time"), birth_time),
+            (brand.t("cover.timezone", "Timezone"), tz),
+            (brand.t("cover.ayanamsa", "Ayanamsa"), cd.get("ayanamsa", "lahiri")),
+            (brand.t("cover.house_system", "House System"), cd.get("house_system", "placidus")),
         ]
         detail_data = [[Paragraph(f"<b>{lbl}</b>", styles["cell"]),
                         Paragraph(str(val), styles["cell"])] for lbl, val in details]
@@ -445,76 +463,74 @@ class ReportService:
         elements.append(tbl)
 
         elements.append(Spacer(1, 12))
-        elements.append(Paragraph(
-            f"<i>Generated on {date.today().strftime('%d %B %Y')}</i>",
-            styles["small"],
-        ))
+        generated_text = brand.t("cover.generated_on", "Generated on {date}").format(
+            date=date.today().strftime('%d %B %Y')
+        )
+        elements.append(Paragraph(f"<i>{generated_text}</i>", styles["small"]))
         return elements
 
     # ── planet positions ────────────────────────────────────────────
-    def _planet_positions(self, calculated: dict) -> list[Any]:
-        st = self._styles
+    def _planet_positions(self, calculated: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
         elements: list[Any] = [
-            Paragraph("Planetary Positions", st["section"]),
+            Paragraph(brand.t("planets.section_title", "Planetary Positions"), styles["section"]),
             Spacer(1, 8),
         ]
 
         planets = calculated.get("planets", [])
         if not planets:
-            elements.append(Paragraph("No planetary data available.", st["body"]))
+            elements.append(Paragraph(brand.t("planets.no_data", "No planetary data available."), styles["body"]))
             return elements
 
-        rows: list[list[str]] = [
-            ["Planet", "Sign", "Longitude", "House", "Retrograde"],
-        ]
+        headers = brand.t_list("planets.table_headers", ["Planet", "Sign", "Longitude", "House", "Retrograde"])
+        rows: list[list[str]] = [headers]
         for p in planets:
             name = p.get("name", "").title()
             sign = p.get("sign", _sign_name(p.get("longitude", 0)))
             lon = _deg_str(p.get("longitude", 0))
             house = str(p.get("house", "–"))
-            retro = "R" if p.get("retrograde") else ""
+            retro = brand.t("common.retrograde", "R") if p.get("retrograde") else ""
             rows.append([name, sign, lon, house, retro])
 
-        elements.append(_data_table(rows, self._styles))
+        elements.append(_data_table(rows, styles, brand))
         return elements
 
     # ── house cusps ─────────────────────────────────────────────────
-    def _house_cusps(self, calculated: dict) -> list[Any]:
-        st = self._styles
+    def _house_cusps(self, calculated: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
         elements: list[Any] = [
-            Paragraph("House Cusps", st["section"]),
+            Paragraph(brand.t("houses.section_title", "House Cusps"), styles["section"]),
             Spacer(1, 8),
         ]
 
         houses = calculated.get("houses", [])
         if not houses:
-            elements.append(Paragraph("No house data available.", st["body"]))
+            elements.append(Paragraph(brand.t("houses.no_data", "No house data available."), styles["body"]))
             return elements
 
-        rows: list[list[str]] = [["House", "Cusp Degree", "Sign"]]
+        headers = brand.t_list("houses.table_headers", ["House", "Cusp Degree", "Sign"])
+        rows: list[list[str]] = [headers]
         for h in houses:
             num = str(h.get("house", "–"))
             deg = _deg_str(h.get("cusp_degree", 0))
             sign = h.get("sign", _sign_name(h.get("cusp_degree", 0)))
             rows.append([num, deg, sign])
 
-        elements.append(_data_table(rows, self._styles))
+        elements.append(_data_table(rows, styles, brand))
         return elements
 
     # ── aspects ─────────────────────────────────────────────────────
-    def _aspects(self, calculated: dict) -> list[Any]:
-        st = self._styles
+    def _aspects(self, calculated: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
         elements: list[Any] = [
-            Paragraph("Planetary Aspects", st["section"]),
+            Paragraph(brand.t("aspects.section_title", "Planetary Aspects"), styles["section"]),
             Spacer(1, 8),
         ]
 
         aspects = calculated.get("aspects", [])
         if not aspects:
-            elements.append(Paragraph("No aspects recorded.", st["body"]))
+            elements.append(Paragraph(brand.t("aspects.no_data", "No aspects recorded."), styles["body"]))
             return elements
 
-        rows: list[list[str]] = [["Planet 1", "Planet 2", "Angle", "Type"]]
+        headers = brand.t_list("aspects.table_headers", ["Planet 1", "Planet 2", "Angle", "Type"])
+        rows: list[list[str]] = [headers]
         for a in aspects:
             p1 = a.get("planet1", "").title()
             p2 = a.get("planet2", "").title()
@@ -522,14 +538,13 @@ class ReportService:
             typ = a.get("type", "").capitalize()
             rows.append([p1, p2, angle, typ])
 
-        elements.append(_data_table(rows, self._styles))
+        elements.append(_data_table(rows, styles, brand))
         return elements
 
     # ── dasha ───────────────────────────────────────────────────────
-    def _dasha_section(self, cd: dict) -> list[Any]:
-        st = self._styles
+    def _dasha_section(self, cd: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
         elements: list[Any] = [
-            Paragraph("Vimshottari Dasha Chart", st["section"]),
+            Paragraph(brand.t("dasha.section_title", "Vimshottari Dasha Chart"), styles["section"]),
             Spacer(1, 8),
         ]
 
@@ -539,12 +554,11 @@ class ReportService:
             calculated = cd.get("calculated_data", {})
             dashas = calculated.get("dashas", [])
         if not dashas:
-            elements.append(Paragraph("No dasha data available.", st["body"]))
+            elements.append(Paragraph(brand.t("dasha.no_data", "No dasha data available."), styles["body"]))
             return elements
 
-        rows: list[list[str]] = [
-            ["Major Lord", "Start Date", "End Date", "Duration (yrs)"],
-        ]
+        headers = brand.t_list("dasha.table_headers", ["Major Lord", "Start Date", "End Date", "Duration (yrs)"])
+        rows: list[list[str]] = [headers]
         for d in dashas:
             lord = d.get("lord", "").title()
             start = _date_str(d.get("start"))
@@ -552,7 +566,7 @@ class ReportService:
             dur = f"{d.get('total_years', 0):.1f}"
             rows.append([lord, start, end, dur])
 
-        elements.append(_data_table(rows, self._styles))
+        elements.append(_data_table(rows, styles, brand))
 
         # Show sub-periods for the current dasha if available
         sub_periods = cd.get("sub_periods", [])
@@ -561,24 +575,24 @@ class ReportService:
             sub_periods = calculated.get("sub_periods", [])
         if sub_periods:
             elements.append(Spacer(1, 16))
-            elements.append(Paragraph("Current Sub-periods (Antardasha)", st["section"]))
+            elements.append(Paragraph(brand.t("dasha.sub_periods_title", "Current Sub-periods (Antardasha)"), styles["section"]))
             elements.append(Spacer(1, 4))
-            sub_rows: list[list[str]] = [["Sub Lord", "Start", "End", "Duration"]]
+            sub_headers = brand.t_list("dasha.sub_table_headers", ["Sub Lord", "Start", "End", "Duration"])
+            sub_rows: list[list[str]] = [sub_headers]
             for s in sub_periods:
                 lord = s.get("lord", "").title()
                 start = _date_str(s.get("start"))
                 end = _date_str(s.get("end"))
                 dur = f"{s.get('total_years', 0):.2f}"
                 sub_rows.append([lord, start, end, dur])
-            elements.append(_data_table(sub_rows))
+            elements.append(_data_table(sub_rows, styles, brand))
 
         return elements
 
     # ── yogas ───────────────────────────────────────────────────────
-    def _yoga_section(self, cd: dict) -> list[Any]:
-        st = self._styles
+    def _yoga_section(self, cd: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
         elements: list[Any] = [
-            Paragraph("Active Yogas", st["section"]),
+            Paragraph(brand.t("yogas.section_title", "Yogas"), styles["section"]),
             Spacer(1, 8),
         ]
 
@@ -587,7 +601,7 @@ class ReportService:
             calculated = cd.get("calculated_data", {})
             yogas = calculated.get("yogas", [])
         if not yogas:
-            elements.append(Paragraph("No yogas detected.", st["body"]))
+            elements.append(Paragraph(brand.t("yogas.no_data", "No yogas detected."), styles["body"]))
             return elements
 
         for y in yogas:
@@ -595,47 +609,43 @@ class ReportService:
             category = y.get("category", "").capitalize()
             planets = ", ".join(p.title() for p in y.get("planets_involved", []))
             description = y.get("description", "")
-            elements.append(Paragraph(f"<b>{name}</b> ({category})", st["body"]))
-            elements.append(Paragraph(f"Planets: {planets}", st["small"]))
-            elements.append(Paragraph(description, st["body"]))
+            elements.append(Paragraph(f"<b>{name}</b> ({category})", styles["body"]))
+            elements.append(Paragraph(f"{brand.t('yogas.planets', 'Planets')}: {planets}", styles["small"]))
+            elements.append(Paragraph(description, styles["body"]))
             elements.append(Spacer(1, 4))
 
         return elements
 
     # ── transits ────────────────────────────────────────────────────
-    def _transit_section(self) -> list[Any]:
-        st = self._styles
+    def _transit_section(self, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
         elements: list[Any] = [
-            Paragraph("Current Transits", st["section"]),
+            Paragraph(brand.t("transits.section_title", "Current Transits"), styles["section"]),
             Spacer(1, 8),
         ]
         elements.append(Paragraph(
-            "Transit data will be populated by the transit service at the time "
-            "of report generation. This section shows how major planets are currently "
-            "positioned relative to your natal chart.",
-            st["body"],
+            brand.t("transits.placeholder", "Transit data will be populated by the transit service at the time of report generation. This section shows how major planets are currently positioned relative to your natal chart."),
+            styles["body"],
         ))
         # Placeholder table
+        headers = brand.t_list("transits.table_headers", ["Planet", "Current Sign", "Transit House", "Effect"])
         rows: list[list[str]] = [
-            ["Planet", "Current Sign", "Transit House", "Effect"],
-            ["—", "—", "—", "Run the transit calculator to fill this table."],
+            headers,
+            ["—", "—", "—", brand.t("transits.placeholder", "Run the transit calculator to fill this table.")],
         ]
-        elements.append(_data_table(rows, self._styles))
+        elements.append(_data_table(rows, styles, brand))
         return elements
 
     # ── summary ─────────────────────────────────────────────────────
-    def _summary_section(self, cd: dict) -> list[Any]:
-        st = self._styles
+    def _summary_section(self, cd: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
         elements: list[Any] = [
-            Paragraph("Summary & Recommendations", st["section"]),
+            Paragraph(brand.t("summary.section_title", "Summary & Recommendations"), styles["section"]),
             Spacer(1, 8),
         ]
 
         name = cd.get("name", "Dear reader")
         elements.append(Paragraph(
-            f"<b>{name}</b>, this report summarises the key findings "
-            "from your Vedic birth chart analysis.",
-            st["body"],
+            brand.t("summary.intro", "{name}, this report summarises the key findings from your Vedic birth chart analysis.").format(name=name),
+            styles["body"],
         ))
         elements.append(Spacer(1, 8))
 
@@ -646,24 +656,24 @@ class ReportService:
             yogas = calculated.get("yogas", [])
 
         if yogas:
-            elements.append(Paragraph("<b>Key Yogas Found:</b>", st["body"]))
+            elements.append(Paragraph(f"<b>{brand.t('summary.key_yogas', 'Key Yogas Found:')}</b>", styles["body"]))
             for y in yogas[:5]:
                 elements.append(Paragraph(
                     f"• <b>{y.get('name', 'Unknown')}</b>: {y.get('description', '')}",
-                    st["body"],
+                    styles["body"],
                 ))
             elements.append(Spacer(1, 8))
 
         elements.append(Paragraph(
-            "Remember: Vedic astrology provides guidance, not determinism. "
-            "Your free will and actions shape your destiny.",
-            st["small"],
+            brand.t("summary.disclaimer", "Remember: Vedic astrology provides guidance, not determinism. Your free will and actions shape your destiny."),
+            styles["small"],
         ))
         elements.append(Spacer(1, 16))
-        elements.append(Paragraph(
-            f"<i>— Generated by <b>Luck</b> • {date.today().strftime('%d %B %Y')}</i>",
-            st["footer"],
-        ))
+        footer_text = brand.t("summary.footer", "— Generated by {brand} • {date}").format(
+            brand=brand.company_name,
+            date=date.today().strftime('%d %B %Y')
+        )
+        elements.append(Paragraph(f"<i>{footer_text}</i>", styles["footer"]))
         return elements
 
     # ════════════════════════════════════════════════════════════════════════
@@ -847,9 +857,8 @@ class ReportService:
 
         return unique_events
 
-    def _yearly_cover_page(self, cd: dict, year: int, yearly_data: dict) -> list[Any]:
-        st = self._styles
-        name = cd.get("name", "Native")
+    def _yearly_cover_page(self, cd: dict, year: int, yearly_data: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
+        name = cd.get("name", brand.t("yearly.cover.name", "Native"))
         birth_date = f"{cd.get('birth_day', '?')}/{cd.get('birth_month', '?')}/{cd.get('birth_year', '???')}"
         birth_time = f"{cd.get('birth_hour', 0):.0f}:{cd.get('birth_minute', 0):.0f}"
 
@@ -859,16 +868,16 @@ class ReportService:
         elements.append(Spacer(1, 2.5 * inch))
 
         # Branding
-        elements.append(Paragraph("LUCK", st["title"]))
+        elements.append(Paragraph(brand.company_name, styles["title"]))
         elements.append(Spacer(1, 12))
-        elements.append(Paragraph(f"Yearly Prediction {year}", st["subtitle"]))
+        elements.append(Paragraph(brand.t("yearly.cover.title", "Yearly Prediction {year}").format(year=year), styles["subtitle"]))
 
         # Accent line
         elements.append(Table(
             [[""]],
             colWidths=[CONTENT_WIDTH],
             style=TableStyle([
-                ("BACKGROUND", (0, 0), (0, 0), ACCENT),
+                ("BACKGROUND", (0, 0), (0, 0), brand.accent),
                 ("VALIGN", (0, 0), (0, 0), "TOP"),
                 ("TOPPADDING", (0, 0), (0, 0), 1),
             ]),
@@ -877,59 +886,58 @@ class ReportService:
         elements.append(Spacer(1, 30))
 
         # Name and year
-        elements.append(Paragraph(f"<b>{name}</b>", st["title"]))
+        elements.append(Paragraph(f"<b>{name}</b>", styles["title"]))
         elements.append(Spacer(1, 16))
 
         # Current mahadasha display
         md = yearly_data.get("current_mahadasha")
         if md:
-            md_text = f"<b>Mahadasha:</b> {md['planet']} ({_date_str(md['start_date'])} – {_date_str(md['end_date'])})"
-            elements.append(Paragraph(md_text, ParagraphStyle("md_info", parent=st["body"], fontSize=14, alignment=1, textColor=GOLD)))
+            md_text = f"<b>{brand.t('yearly.cover.mahadasha', 'Mahadasha')}:</b> {md['planet']} ({_date_str(md['start_date'])} – {_date_str(md['end_date'])})"
+            elements.append(Paragraph(md_text, ParagraphStyle("md_info", parent=styles["body"], fontSize=14, alignment=1, textColor=brand.score_gold)))
             elements.append(Spacer(1, 8))
 
         elements.append(Spacer(1, 24))
 
         # Birth details
         details = [
-            ("Date of Birth", birth_date),
-            ("Time", birth_time),
-            ("Timezone", cd.get("timezone", "")),
-            ("Year of Prediction", str(year)),
+            (brand.t("cover.date_of_birth", "Date of Birth"), birth_date),
+            (brand.t("cover.time", "Time"), birth_time),
+            (brand.t("cover.timezone", "Timezone"), cd.get("timezone", "")),
+            (brand.t("yearly.cover.year", "Year of Prediction"), str(year)),
         ]
-        detail_data = [[Paragraph(f"<b>{lbl}</b>", st["cell"]), Paragraph(str(val), st["cell"])] for lbl, val in details]
+        detail_data = [[Paragraph(f"<b>{lbl}</b>", styles["cell"]), Paragraph(str(val), styles["cell"])] for lbl, val in details]
         tbl = Table(detail_data, colWidths=[150, CONTENT_WIDTH - 150])
         tbl.setStyle(TableStyle([
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("TOPPADDING", (0, 0), (-1, -1), 6),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-            ("LINEBELOW", (0, 0), (-1, -1), 0.5, LIGHT_GRAY),
-            ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+            ("LINEBELOW", (0, 0), (-1, -1), 0.5, brand.light_gray),
+            ("FONTNAME", (0, 0), (0, -1), brand.font_bold),
         ]))
         elements.append(tbl)
 
         elements.append(Spacer(1, 24))
-        elements.append(Paragraph(
-            f"<i>Generated on {date.today().strftime('%d %B %Y')}</i>",
-            st["small"],
-        ))
+        generated_text = brand.t("cover.generated_on", "Generated on {date}").format(
+            date=date.today().strftime('%d %B %Y')
+        )
+        elements.append(Paragraph(f"<i>{generated_text}</i>", styles["small"]))
         return elements
 
-    def _yearly_dasha_section(self, yearly_data: dict) -> list[Any]:
-        st = self._styles
+    def _yearly_dasha_section(self, yearly_data: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
         elements: list[Any] = [
-            Paragraph("Vimshottari Dasha — Year Overview", st["section"]),
+            Paragraph(brand.t("yearly.dasha.section_title", "Vimshottari Dasha — Year Overview").format(year=yearly_data.get('year', '')), styles["section"]),
             Spacer(1, 8),
         ]
 
         md = yearly_data.get("current_mahadasha")
         if not md:
-            elements.append(Paragraph("Dasha data not available for this year.", st["body"]))
+            elements.append(Paragraph(brand.t("yearly.dasha.no_data", "Dasha data not available for this year."), styles["body"]))
             return elements
 
         elements.append(Paragraph(
-            f"<b>Current Mahadasha: {md['planet']}</b> "
+            f"<b>{brand.t('yearly.dasha.mahadasha', 'Current Mahadasha')}: {md['planet']}</b> "
             f"({_date_str(md['start_date'])} – {_date_str(md['end_date'])})",
-            st["body"],
+            styles["body"],
         ))
         elements.append(Spacer(1, 8))
 
@@ -947,18 +955,17 @@ class ReportService:
         }
         meaning = planet_meanings.get(md["planet"], "")
         if meaning:
-            elements.append(Paragraph(f"<i>Theme:</i> {meaning}", st["small"]))
+            elements.append(Paragraph(f"<i>{brand.t('yearly.dasha.theme', 'Theme')}:</i> {meaning}", styles["small"]))
             elements.append(Spacer(1, 12))
 
         # Antardasha table
         antardashas = yearly_data.get("antardashas", [])
         if antardashas:
-            elements.append(Paragraph("Antardasha (Sub-periods) During This Year:", st["body"]))
+            elements.append(Paragraph(brand.t("yearly.dasha.antardasha_during_year", "Antardasha (Sub-periods) During This Year:"), styles["body"]))
             elements.append(Spacer(1, 4))
 
-            rows: list[list[str]] = [
-                ["Sub Lord", "Start Date", "End Date", "Duration (months)"],
-            ]
+            headers = brand.t_list("yearly.dasha.table_headers", ["Sub Lord", "Start Date", "End Date", "Duration (months)"])
+            rows: list[list[str]] = [headers]
             for ad in antardashas:
                 duration_months = round(ad["duration_years"] * 12, 1)
                 rows.append([
@@ -968,31 +975,28 @@ class ReportService:
                     str(duration_months),
                 ])
 
-            elements.append(_data_table(rows, self._styles))
+            elements.append(_data_table(rows, styles, brand))
             elements.append(Spacer(1, 12))
 
             # Brief interpretation
             elements.append(Paragraph(
-                "<b>Key Focus Areas by Antardasha:</b> Each sub-period brings the combined "
-                "influence of the mahadasha lord and antardasha lord. The houses they rule "
-                "and occupy in your birth chart indicate the life areas most activated.",
-                st["small"],
+                brand.t("yearly.dasha.antardasha_interpretation", "<b>Key Focus Areas by Antardasha:</b> Each sub-period brings the combined influence of the mahadasha lord and antardasha lord. The houses they rule and occupy in your birth chart indicate the life areas most activated."),
+                styles["small"],
             ))
         else:
-            elements.append(Paragraph("No antardasha changes during this year.", st["body"]))
+            elements.append(Paragraph(brand.t("yearly.dasha.no_antardasha_changes", "No antardasha changes during this year."), styles["body"]))
 
         return elements
 
-    def _yearly_transits_section(self, yearly_data: dict) -> list[Any]:
-        st = self._styles
+    def _yearly_transits_section(self, yearly_data: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
         elements: list[Any] = [
-            Paragraph("Major Planetary Transits", st["section"]),
+            Paragraph(brand.t("yearly.transits.section_title", "Major Planetary Transits in {year}").format(year=yearly_data.get('year', '')), styles["section"]),
             Spacer(1, 8),
         ]
 
         events = yearly_data.get("transit_events", [])
         if not events:
-            elements.append(Paragraph("No major transit events detected for this year.", st["body"]))
+            elements.append(Paragraph(brand.t("yearly.transits.no_data", "No major transit events for this year."), styles["body"]))
             return elements
 
         # Group by type
@@ -1000,35 +1004,33 @@ class ReportService:
         aspects = [e for e in events if e["type"] == "aspect"]
 
         if sign_changes:
-            elements.append(Paragraph("<b>Slow Planet Sign Changes:</b>", st["body"]))
+            elements.append(Paragraph(f"<b>{brand.t('yearly.transits.sign_changes_title', 'Slow Planet Sign Changes:')}</b>", styles["body"]))
             elements.append(Spacer(1, 4))
 
-            rows: list[list[str]] = [
-                ["Date", "Planet", "From", "To", "Significance"],
-            ]
+            headers = ["Date", "Planet", "From", "To", "Significance"]
+            rows: list[list[str]] = [headers]
             for e in sign_changes:
                 rows.append([
                     _date_str(e["date"]),
                     e["planet"],
                     e["from_sign"],
                     e["to_sign"],
-                    f"{e['planet']} shifts focus to {e['to_sign']} themes",
+                    f"{e['planet']} {brand.t('yearly.transits.shifts_focus', 'shifts focus to')} {e['to_sign']} {brand.t('yearly.transits.themes', 'themes')}",
                 ])
-            elements.append(_data_table(rows, self._styles))
+            elements.append(_data_table(rows, styles, brand))
             elements.append(Spacer(1, 12))
 
         # Key aspects (limit to most significant)
         if aspects:
-            elements.append(Paragraph("<b>Significant Aspects:</b>", st["body"]))
+            elements.append(Paragraph(f"<b>{brand.t('yearly.transits.significant_aspects', 'Significant Aspects:')}</b>", styles["body"]))
             elements.append(Spacer(1, 4))
 
             # Prioritize: conjunction, opposition, square, trine, sextile
             aspect_priority = {"conjunction": 5, "opposition": 4, "square": 3, "trine": 2, "sextile": 1}
             aspects.sort(key=lambda x: aspect_priority.get(x["aspect"], 0), reverse=True)
 
-            rows: list[list[str]] = [
-                ["Date", "Transiting", "Aspect", "Natal Planet", "House", "Interpretation"],
-            ]
+            headers = ["Date", "Transiting", "Aspect", "Natal Planet", "House", "Interpretation"]
+            rows: list[list[str]] = [headers]
             for e in aspects[:15]:  # Limit to top 15
                 rows.append([
                     _date_str(e["date"]),
@@ -1038,23 +1040,19 @@ class ReportService:
                     str(e.get("affected_house", "–")),
                     e["description"][:80] + "..." if len(e["description"]) > 80 else e["description"],
                 ])
-            elements.append(_data_table(rows, self._styles))
+            elements.append(_data_table(rows, styles, brand))
             elements.append(Spacer(1, 12))
 
         # Explanation
         elements.append(Paragraph(
-            "<b>How to Read Transits:</b> Slow planets (Saturn, Jupiter, Rahu, Ketu) define the "
-            "major themes of the year. Their sign changes mark shifts in long-term focus areas. "
-            "Aspects to natal planets trigger events related to the houses and planets involved. "
-            "Conjunctions intensify, squares challenge, trines support, oppositions require balance.",
-            st["small"],
+            brand.t("yearly.transits.interpretation", "<b>How to Read Transits:</b> Slow planets (Saturn, Jupiter, Rahu, Ketu) define the major themes of the year. Their sign changes mark shifts in long-term focus areas. Aspects to natal planets trigger events related to the houses and planets involved. Conjunctions intensify, squares challenge, trines support, oppositions require balance."),
+            styles["small"],
         ))
         return elements
 
-    def _yearly_monthly_section(self, yearly_data: dict) -> list[Any]:
-        st = self._styles
+    def _yearly_monthly_section(self, yearly_data: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
         elements: list[Any] = [
-            Paragraph("Monthly Highlights", st["section"]),
+            Paragraph(brand.t("yearly.monthly.section_title", "Monthly Highlights for {year}").format(year=yearly_data.get('year', '')), styles["section"]),
             Spacer(1, 8),
         ]
 
@@ -1070,38 +1068,37 @@ class ReportService:
             month_name = month_names[i]
             month_events = [e for e in events if e["date"].month == mt["date"].month]
 
-            elements.append(Paragraph(f"<b>{month_name}</b>", st["body"]))
+            elements.append(Paragraph(f"<b>{month_name}</b>", styles["body"]))
             elements.append(Spacer(1, 2))
 
             # Key planetary positions
             t_pos = mt["transit_positions"]
             slow_planets = yearly_data.get("slow_planets", ["Saturn", "Jupiter", "Rahu", "Ketu"])
             pos_text = ", ".join([f"{p}: {t_pos.get(p, {}).get('sign', '?')}" for p in slow_planets if p in t_pos])
-            elements.append(Paragraph(f"<i>Slow planets: {pos_text}</i>", st["small"]))
+            elements.append(Paragraph(f"<i>{brand.t('yearly.monthly.slow_planets', 'Slow planets')}: {pos_text}</i>", styles["small"]))
 
             if month_events:
                 for e in month_events[:3]:  # Limit to 3 events per month
                     if e["type"] == "sign_change":
                         elements.append(Paragraph(
-                            f"• {e['planet']} enters {e['to_sign']} — new {e['to_sign'].lower()} themes emerge",
-                            st["body"],
+                            f"• {e['planet']} {brand.t('yearly.transits.sign_change', 'enters')} {e['to_sign']} — {brand.t('yearly.monthly.new_themes', 'new themes emerge')}",
+                            styles["body"],
                         ))
                     else:
                         elements.append(Paragraph(
-                            f"• {e['planet']} {e['aspect']} natal {e['affected_planet']} (House {e.get('affected_house', '?')})",
-                            st["body"],
+                            f"• {e['planet']} {e['aspect']} {brand.t('yearly.transits.natal', 'natal')} {e['affected_planet']} ({brand.t('common.house', 'House')} {e.get('affected_house', '?')})",
+                            styles["body"],
                         ))
             else:
-                elements.append(Paragraph("• Steady period — continue ongoing efforts", st["body"]))
+                elements.append(Paragraph(f"• {brand.t('yearly.monthly.steady', 'Steady period — continue ongoing efforts')}", styles["body"]))
 
             elements.append(Spacer(1, 6))
 
         return elements
 
-    def _yearly_remedies_section(self, yearly_data: dict) -> list[Any]:
-        st = self._styles
+    def _yearly_remedies_section(self, yearly_data: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
         elements: list[Any] = [
-            Paragraph("Remedies & Recommendations", st["section"]),
+            Paragraph(brand.t("yearly.remedies.section_title", "Suggested Remedies for {year}").format(year=yearly_data.get('year', '')), styles["section"]),
             Spacer(1, 8),
         ]
 
@@ -1172,10 +1169,10 @@ class ReportService:
             "Consult a qualified astrologer for personalized remedies",
         ])
 
-        elements.append(Paragraph(f"<b>Mahadasha ({md['planet'] if md else 'Unknown'}) Remedies:</b>", st["body"]))
+        elements.append(Paragraph(f"<b>{brand.t('yearly.remedies.mahadasha_remedies', 'Mahadasha Remedies ({planet})').format(planet=md['planet'] if md else 'Unknown')}</b>", styles["body"]))
         elements.append(Spacer(1, 4))
         for r in remedies:
-            elements.append(Paragraph(f"• {r}", st["body"]))
+            elements.append(Paragraph(f"• {r}", styles["body"]))
         elements.append(Spacer(1, 12))
 
         # Transit-specific advice
@@ -1184,60 +1181,53 @@ class ReportService:
         rahu_ketu_events = [e for e in events if e["planet"] in ("Rahu", "Ketu")]
 
         if saturn_events:
-            elements.append(Paragraph("<b>Saturn Transit Guidance:</b>", st["body"]))
+            elements.append(Paragraph(f"<b>{brand.t('yearly.remedies.saturn_guidance', 'Saturn Transit Guidance:')}</b>", styles["body"]))
             elements.append(Paragraph(
-                "Saturn aspects bring lessons, delays, and the need for disciplined effort. "
-                "Focus on long-term planning, fulfill responsibilities, and avoid shortcuts. "
-                "This is a time for building solid foundations.",
-                st["small"],
+                brand.t("yearly.remedies.saturn_text", "Saturn aspects bring lessons, delays, and the need for disciplined effort. Focus on long-term planning, fulfill responsibilities, and avoid shortcuts. This is a time for building solid foundations."),
+                styles["small"],
             ))
             elements.append(Spacer(1, 8))
 
         if jupiter_events:
-            elements.append(Paragraph("<b>Jupiter Transit Guidance:</b>", st["body"]))
+            elements.append(Paragraph(f"<b>{brand.t('yearly.remedies.jupiter_guidance', 'Jupiter Transit Guidance:')}</b>", styles["body"]))
             elements.append(Paragraph(
-                "Jupiter aspects bring opportunities, expansion, and wisdom. "
-                "Be open to learning, teaching, and new experiences. "
-                "Financial growth possible through ethical means.",
-                st["small"],
+                brand.t("yearly.remedies.jupiter_text", "Jupiter aspects bring opportunities, expansion, and wisdom. Be open to learning, teaching, and new experiences. Financial growth possible through ethical means."),
+                styles["small"],
             ))
             elements.append(Spacer(1, 8))
 
         if rahu_ketu_events:
-            elements.append(Paragraph("<b>Rahu/Ketu Transit Guidance:</b>", st["body"]))
+            elements.append(Paragraph(f"<b>{brand.t('yearly.remedies.rahu_ketu_guidance', 'Rahu/Ketu Transit Guidance:')}</b>", styles["body"]))
             elements.append(Paragraph(
-                "Rahu brings sudden changes, ambitions, and foreign connections. "
-                "Ketu brings spiritual insights, detachment, and past karma resolution. "
-                "Stay grounded, avoid impulsive decisions, and embrace inner growth.",
-                st["small"],
+                brand.t("yearly.remedies.rahu_ketu_text", "Rahu brings sudden changes, ambitions, and foreign connections. Ketu brings spiritual insights, detachment, and past karma resolution. Stay grounded, avoid impulsive decisions, and embrace inner growth."),
+                styles["small"],
             ))
             elements.append(Spacer(1, 8))
 
         elements.append(Paragraph(
-            "<i>Disclaimer: These are general Vedic astrology guidelines. "
-            "Individual results vary based on full birth chart analysis. "
-            "Consult a qualified astrologer before starting any remedy (gemstones, mantras, etc.).</i>",
-            st["small"],
+            brand.t("yearly.remedies.disclaimer", "<i>Disclaimer: These are general Vedic astrology guidelines. Individual results vary based on full birth chart analysis. Consult a qualified astrologer before starting any remedy (gemstones, mantras, etc.).</i>"),
+            styles["small"],
         ))
         return elements
 
-    def _yearly_summary_section(self, yearly_data: dict) -> list[Any]:
-        st = self._styles
+    def _yearly_summary_section(self, yearly_data: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
         elements: list[Any] = [
-            Paragraph("Year Summary & Outlook", st["section"]),
+            Paragraph(brand.t("yearly.summary.section_title", "Year Summary & Outlook"), styles["section"]),
             Spacer(1, 8),
         ]
 
-        name = yearly_data.get("name", "Native")
+        name = yearly_data.get("name", brand.t("yearly.cover.name", "Native"))
         year = yearly_data.get("year", 2024)
         md = yearly_data.get("current_mahadasha")
         events = yearly_data.get("transit_events", [])
 
         elements.append(Paragraph(
-            f"<b>{name}</b>, the year <b>{year}</b> is shaped primarily by the "
-            f"<b>{md['planet'] if md else 'Unknown'} Mahadasha</b> "
-            f"and the transits of slow-moving planets.",
-            st["body"],
+            brand.t("yearly.summary.opening", "{name}, the year {year} is shaped primarily by the {mahadasha_planet} Mahadasha and the transits of slow-moving planets.").format(
+                name=name,
+                year=year,
+                mahadasha_planet=f"<b>{md['planet'] if md else brand.t('common.not_available', 'Unknown')}</b>"
+            ),
+            styles["body"],
         ))
         elements.append(Spacer(1, 12))
 
@@ -1245,55 +1235,60 @@ class ReportService:
         themes = []
         if md:
             theme_map = {
-                "Sun": "Leadership, recognition, health, authority",
-                "Moon": "Emotions, home, mother, public connection",
-                "Mars": "Action, courage, property, siblings",
-                "Rahu": "Ambition, innovation, foreign links, desires",
-                "Jupiter": "Growth, wisdom, wealth, children, spirituality",
-                "Saturn": "Discipline, career, karma, longevity, structure",
-                "Mercury": "Communication, intellect, business, education",
-                "Venus": "Relationships, creativity, luxury, marriage",
-                "Ketu": "Spirituality, detachment, research, liberation",
+                "Sun": brand.t("yearly.summary.themes.sun", "Leadership, recognition, health, authority"),
+                "Moon": brand.t("yearly.summary.themes.moon", "Emotions, home, mother, public connection"),
+                "Mars": brand.t("yearly.summary.themes.mars", "Action, courage, property, siblings"),
+                "Rahu": brand.t("yearly.summary.themes.rahu", "Ambition, innovation, foreign links, desires"),
+                "Jupiter": brand.t("yearly.summary.themes.jupiter", "Growth, wisdom, wealth, children, spirituality"),
+                "Saturn": brand.t("yearly.summary.themes.saturn", "Discipline, career, karma, longevity, structure"),
+                "Mercury": brand.t("yearly.summary.themes.mercury", "Communication, intellect, business, education"),
+                "Venus": brand.t("yearly.summary.themes.venus", "Relationships, creativity, luxury, marriage"),
+                "Ketu": brand.t("yearly.summary.themes.ketu", "Spirituality, detachment, research, liberation"),
             }
-            themes.append(theme_map.get(md["planet"], "General transformation"))
+            themes.append(theme_map.get(md["planet"], brand.t("yearly.summary.themes.general", "General transformation")))
 
         # Transit themes
         transit_planets = set(e["planet"] for e in events if e["type"] == "sign_change")
         if "Saturn" in transit_planets:
-            themes.append("Saturn sign change — structural shifts in life")
+            themes.append(brand.t("yearly.summary.transit_saturn", "Saturn sign change — structural shifts in life"))
         if "Jupiter" in transit_planets:
-            themes.append("Jupiter sign change — new growth opportunities")
+            themes.append(brand.t("yearly.summary.transit_jupiter", "Jupiter sign change — new growth opportunities"))
         if "Rahu" in transit_planets or "Ketu" in transit_planets:
-            themes.append("Rahu/Ketu axis shift — karmic redirection")
+            themes.append(brand.t("yearly.summary.transit_rahu_ketu", "Rahu/Ketu axis shift — karmic redirection"))
 
         if themes:
-            elements.append(Paragraph("<b>Key Themes for the Year:</b>", st["body"]))
+            elements.append(Paragraph(f"<b>{brand.t('yearly.summary.key_themes', 'Key Themes:')}</b>", styles["body"]))
             for t in themes:
-                elements.append(Paragraph(f"• {t}", st["body"]))
+                elements.append(Paragraph(f"• {t}", styles["body"]))
             elements.append(Spacer(1, 12))
 
-        # Final guidance
+        # Advice
+        elements.append(Paragraph(f"<b>{brand.t('yearly.summary.advice_title', 'Advice for the Year:')}</b>", styles["body"]))
         elements.append(Paragraph(
-            "The stars incline, they do not compel. Your free will, choices, and actions "
-            "determine how these cosmic influences manifest. Use this forecast as a map — "
-            "not a mandate. Stay conscious, act with integrity, and trust the journey.",
-            st["small"],
+            brand.t("yearly.summary.advice_text", "Align your actions with the planetary themes. When Saturn demands discipline, build foundations. When Jupiter expands, learn and grow. When Rahu disrupts, innovate consciously. When Ketu detaches, seek inner truth. Use remedies as support, not substitutes for right action."),
+            styles["body"],
+        ))
+        elements.append(Spacer(1, 12))
+
+        elements.append(Paragraph(
+            brand.t("yearly.summary.closing", "May this year bring you growth, prosperity, and spiritual fulfillment."),
+            styles["body"],
         ))
         elements.append(Spacer(1, 16))
-        elements.append(Paragraph(
-            f"<i>— Generated by <b>Luck</b> • {date.today().strftime('%d %B %Y')}</i>",
-            st["footer"],
-        ))
+        footer_text = brand.t("summary.footer", "— Generated by {brand} • {date}").format(
+            brand=brand.company_name,
+            date=date.today().strftime('%d %B %Y')
+        )
+        elements.append(Paragraph(f"<i>{footer_text}</i>", styles["footer"]))
         return elements
 
     # ════════════════════════════════════════════════════════════════════════
     # KUNDALI MATCHING REPORT METHODS
     # ════════════════════════════════════════════════════════════════════════
 
-    def _match_cover_page(self, cd1: dict, cd2: dict, match: dict) -> list[Any]:
-        st = self._styles
-        name1 = cd1.get("name", "Person 1")
-        name2 = cd2.get("name", "Person 2")
+    def _match_cover_page(self, cd1: dict, cd2: dict, match: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
+        name1 = cd1.get("name", brand.t("match.cover.partner_1", "Person 1"))
+        name2 = cd2.get("name", brand.t("match.cover.partner_2", "Person 2"))
         total_score = match.get("total_score", 0)
         assessment = match.get("assessment", "Unknown")
 
@@ -1303,16 +1298,16 @@ class ReportService:
         elements.append(Spacer(1, 2.5 * inch))
 
         # Branding
-        elements.append(Paragraph("LUCK", st["title"]))
+        elements.append(Paragraph(brand.company_name, styles["title"]))
         elements.append(Spacer(1, 12))
-        elements.append(Paragraph("Kundali Matching Report", st["subtitle"]))
+        elements.append(Paragraph(brand.t("match.cover.title", "Kundali Matching Report"), styles["subtitle"]))
 
         # Accent line
         elements.append(Table(
             [[""]],
             colWidths=[CONTENT_WIDTH],
             style=TableStyle([
-                ("BACKGROUND", (0, 0), (0, 0), ACCENT),
+                ("BACKGROUND", (0, 0), (0, 0), brand.accent),
                 ("VALIGN", (0, 0), (0, 0), "TOP"),
                 ("TOPPADDING", (0, 0), (0, 0), 1),
             ]),
@@ -1321,19 +1316,19 @@ class ReportService:
         elements.append(Spacer(1, 30))
 
         # Names and score
-        elements.append(Paragraph(f"<b>{name1}</b>  ❤  <b>{name2}</b>", st["title"]))
+        elements.append(Paragraph(f"<b>{name1}</b>  ❤  <b>{name2}</b>", styles["title"]))
         elements.append(Spacer(1, 16))
 
         # Score display
-        score_color = GOLD if total_score >= 24 else (ACCENT if total_score >= 18 else HexColor("#993333"))
+        score_color = brand.score_gold if total_score >= 24 else (brand.score_accent if total_score >= 18 else brand.score_red)
         score_style = ParagraphStyle(
-            "score_large", parent=st["title"], fontSize=36, textColor=score_color, alignment=1
+            "score_large", parent=styles["title"], fontSize=36, textColor=score_color, alignment=1
         )
         elements.append(Paragraph(f"<b>{total_score:.1f} / 36</b>", score_style))
         elements.append(Spacer(1, 8))
 
         assessment_style = ParagraphStyle(
-            "assessment", parent=st["body"], fontSize=16, textColor=score_color, alignment=1, fontName="Helvetica-Bold"
+            "assessment", parent=styles["body"], fontSize=16, textColor=score_color, alignment=1, fontName=brand.font_bold
         )
         elements.append(Paragraph(f"<b>{assessment}</b>", assessment_style))
 
@@ -1341,80 +1336,78 @@ class ReportService:
 
         # Compatibility percentage
         pct = match.get("percentage", 0)
-        elements.append(Paragraph(f"<b>Compatibility: {pct:.1f}%</b>", ParagraphStyle(
-            "pct", parent=st["body"], fontSize=14, alignment=1, textColor=HexColor("#666666")
+        elements.append(Paragraph(f"<b>{brand.t('match.cover.compatibility', 'Compatibility')}: {pct:.1f}%</b>", ParagraphStyle(
+            "pct", parent=styles["body"], fontSize=14, alignment=1, textColor=brand.subtitle_gray
         )))
 
         elements.append(Spacer(1, 36))
 
         # Birth details summary
         details1 = [
-            ("Name", name1),
-            ("Date", f"{cd1.get('birth_day', '?')}/{cd1.get('birth_month', '?')}/{cd1.get('birth_year', '???')}"),
-            ("Time", f"{cd1.get('birth_hour', 0):.0f}:{cd1.get('birth_minute', 0):.0f}"),
-            ("Timezone", cd1.get("timezone", "")),
-            ("Moon Sign", match.get("person1", {}).get("moon_sign", "").capitalize()),
-            ("Nakshatra", match.get("person1", {}).get("nakshatra", "").replace("_", " ").title()),
+            (brand.t("match.cover.name", "Name"), name1),
+            (brand.t("match.cover.date_of_birth", "Date"), f"{cd1.get('birth_day', '?')}/{cd1.get('birth_month', '?')}/{cd1.get('birth_year', '???')}"),
+            (brand.t("match.cover.time", "Time"), f"{cd1.get('birth_hour', 0):.0f}:{cd1.get('birth_minute', 0):.0f}"),
+            (brand.t("match.cover.timezone", "Timezone"), cd1.get("timezone", "")),
+            (brand.t("match.cover.moon_sign", "Moon Sign"), match.get("person1", {}).get("moon_sign", "").capitalize()),
+            (brand.t("match.cover.moon_nakshatra", "Nakshatra"), match.get("person1", {}).get("nakshatra", "").replace("_", " ").title()),
         ]
         details2 = [
-            ("Name", name2),
-            ("Date", f"{cd2.get('birth_day', '?')}/{cd2.get('birth_month', '?')}/{cd2.get('birth_year', '???')}"),
-            ("Time", f"{cd2.get('birth_hour', 0):.0f}:{cd2.get('birth_minute', 0):.0f}"),
-            ("Timezone", cd2.get("timezone", "")),
-            ("Moon Sign", match.get("person2", {}).get("moon_sign", "").capitalize()),
-            ("Nakshatra", match.get("person2", {}).get("nakshatra", "").replace("_", " ").title()),
+            (brand.t("match.cover.name", "Name"), name2),
+            (brand.t("match.cover.date_of_birth", "Date"), f"{cd2.get('birth_day', '?')}/{cd2.get('birth_month', '?')}/{cd2.get('birth_year', '???')}"),
+            (brand.t("match.cover.time", "Time"), f"{cd2.get('birth_hour', 0):.0f}:{cd2.get('birth_minute', 0):.0f}"),
+            (brand.t("match.cover.timezone", "Timezone"), cd2.get("timezone", "")),
+            (brand.t("match.cover.moon_sign", "Moon Sign"), match.get("person2", {}).get("moon_sign", "").capitalize()),
+            (brand.t("match.cover.moon_nakshatra", "Nakshatra"), match.get("person2", {}).get("nakshatra", "").replace("_", " ").title()),
         ]
 
         # Create two-column table for birth details
-        detail_data = [["Partner 1", "", "Partner 2", ""]]
+        detail_data = [[brand.t("match.cover.partner_1", "Partner 1"), "", brand.t("match.cover.partner_2", "Partner 2"), ""]]
         for (l1, v1), (l2, v2) in zip(details1, details2):
-            detail_data.append([Paragraph(f"<b>{l1}</b>", st["cell"]), Paragraph(str(v1), st["cell"]),
-                                Paragraph(f"<b>{l2}</b>", st["cell"]), Paragraph(str(v2), st["cell"])])
+            detail_data.append([Paragraph(f"<b>{l1}</b>", styles["cell"]), Paragraph(str(v1), styles["cell"]),
+                                Paragraph(f"<b>{l2}</b>", styles["cell"]), Paragraph(str(v2), styles["cell"])])
 
         tbl = Table(detail_data, colWidths=[120, CONTENT_WIDTH/2 - 120, 120, CONTENT_WIDTH/2 - 120])
         tbl.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), NAVY),
-            ("TEXTCOLOR", (0, 0), (-1, 0), WHITE),
-            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("BACKGROUND", (0, 0), (-1, 0), brand.navy),
+            ("TEXTCOLOR", (0, 0), (-1, 0), brand.white),
+            ("FONTNAME", (0, 0), (-1, 0), brand.font_bold),
             ("FONTSIZE", (0, 0), (-1, 0), 10),
             ("ALIGN", (0, 0), (-1, 0), "CENTER"),
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("TOPPADDING", (0, 0), (-1, -1), 6),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-            ("GRID", (0, 0), (-1, -1), 0.5, LIGHT_GRAY),
-            ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
-            ("FONTNAME", (2, 0), (2, -1), "Helvetica-Bold"),
+            ("GRID", (0, 0), (-1, -1), 0.5, brand.light_gray),
+            ("FONTNAME", (0, 0), (0, -1), brand.font_bold),
+            ("FONTNAME", (2, 0), (2, -1), brand.font_bold),
         ]))
         elements.append(tbl)
 
         elements.append(Spacer(1, 24))
         elements.append(Paragraph(
             f"<i>Generated on {date.today().strftime('%d %B %Y')}</i>",
-            st["small"],
+            styles["small"],
         ))
         return elements
 
-    def _ashtakoot_table(self, match: dict) -> list[Any]:
-        st = self._styles
+    def _ashtakoot_table(self, match: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
         elements: list[Any] = [
-            Paragraph("Ashtakoot Gunam Milan — 8-Fold Compatibility", st["section"]),
+            Paragraph(brand.t("match.ashtakoot.section_title", "Ashtakoot Gunam Milan — 8-Fold Compatibility"), styles["section"]),
             Spacer(1, 8),
         ]
 
         ashtakoot = match.get("ashtakoot", {})
         criteria_order = [
-            ("moola_nakshatra", "Moola Nakshatra (Birth Star Group)"),
-            ("gana", "Gana (Temperament)"),
-            ("bhakoot", "Bhakoot (Family Welfare)"),
-            ("nadi", "Nadi (Health & Genetics)"),
-            ("graha", "Graha (Planetary Strength)"),
-            ("yogi_dina", "Yogi/Dina (Prosperity)"),
-            ("rashi", "Rashi (Zodiac Compatibility)"),
+            ("moola_nakshatra", brand.t("match.ashtakoot.koota_names.varna", "Varna (Spiritual Compatibility)")),
+            ("gana", brand.t("match.ashtakoot.koota_names.vashya", "Vashya (Mutual Attraction)")),
+            ("bhakoot", brand.t("match.ashtakoot.koota_names.tara", "Tara (Birth Star Compatibility)")),
+            ("nadi", brand.t("match.ashtakoot.koota_names.yoni", "Yoni (Sexual Compatibility)")),
+            ("graha", brand.t("match.ashtakoot.koota_names.graha_maitri", "Graha Maitri (Planetary Friendship)")),
+            ("yogi_dina", brand.t("match.ashtakoot.koota_names.gana", "Gana (Temperament Compatibility)")),
+            ("rashi", brand.t("match.ashtakoot.koota_names.bhakoot", "Bhakoot (Health & Longevity)")),
         ]
 
-        rows: list[list[str]] = [
-            ["Criterion", "Description", "Score", "Max"],
-        ]
+        headers = brand.t_list("match.ashtakoot.table_headers", ["Criterion", "Description", "Score", "Max"])
+        rows: list[list[str]] = [headers]
         for key, label in criteria_order:
             crit = ashtakoot.get(key, {})
             score = crit.get("score", 0)
@@ -1428,20 +1421,20 @@ class ReportService:
         rows.append(["<b>TOTAL</b>", "", f"<b>{total:.1f}</b>", f"<b>{max_total}</b>"])
 
         # Build table with custom styling for total row
-        styled = [[Paragraph(str(c), st["header_cell"]) for c in rows[0]]] + [
-            [Paragraph(str(c), st["cell"]) for c in row] for row in rows[1:-1]
+        styled = [[Paragraph(str(c), styles["header_cell"]) for c in rows[0]]] + [
+            [Paragraph(str(c), styles["cell"]) for c in row] for row in rows[1:-1]
         ]
         # Add total row with bold styling
-        total_row = [Paragraph(str(c), ParagraphStyle("total_cell", parent=st["cell"], fontName="Helvetica-Bold")) for c in rows[-1]]
+        total_row = [Paragraph(str(c), ParagraphStyle("total_cell", parent=styles["cell"], fontName=brand.font_bold)) for c in rows[-1]]
         styled.append(total_row)
 
         tbl = Table(styled, colWidths=[160, CONTENT_WIDTH - 260, 50, 50])
         # Get base style commands and add total row highlighting
-        base_style = _make_table_style_header()
+        base_style = _make_table_style_header(brand)
         style_cmds = list(base_style._cmds) if hasattr(base_style, '_cmds') else []
         style_cmds += [
-            ("BACKGROUND", (0, -1), (-1, -1), GOLD),
-            ("TEXTCOLOR", (0, -1), (-1, -1), NAVY),
+            ("BACKGROUND", (0, -1), (-1, -1), brand.score_gold),
+            ("TEXTCOLOR", (0, -1), (-1, -1), brand.navy),
         ]
         tbl.setStyle(TableStyle(style_cmds))
         elements.append(tbl)
@@ -1450,61 +1443,53 @@ class ReportService:
 
         # Brief explanation
         elements.append(Paragraph(
-            "<b>Interpretation:</b> Each of the 8 criteria (koots) evaluates a different dimension of compatibility. "
-            "The maximum possible score is 36 points. Scores above 24 indicate good compatibility; "
-            "scores above 30 indicate excellent compatibility.",
-            st["small"],
+            brand.t("match.ashtakoot.interpretation", "<b>Interpretation:</b> Each of the 8 criteria (koots) evaluates a different dimension of compatibility. The maximum possible score is 36 points. Scores above 24 indicate good compatibility; scores above 30 indicate excellent compatibility."),
+            styles["small"],
         ))
         return elements
 
-    def _nakshatra_details(self, match: dict) -> list[Any]:
-        st = self._styles
+    def _nakshatra_details(self, match: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
         elements: list[Any] = [
-            Paragraph("Nakshatra & Planetary Details", st["section"]),
+            Paragraph(brand.t("match.nakshatra.section_title", "Nakshatra & Planetary Details"), styles["section"]),
             Spacer(1, 8),
         ]
 
         p1 = match.get("person1", {})
         p2 = match.get("person2", {})
 
-        rows: list[list[str]] = [
-            ["Attribute", "Partner 1", "Partner 2"],
-            ["Moon Longitude", f"{p1.get('moon_longitude', 0):.2f}°", f"{p2.get('moon_longitude', 0):.2f}°"],
-            ["Moon Sign (Rashi)", p1.get("moon_sign", "").capitalize(), p2.get("moon_sign", "").capitalize()],
-            ["Nakshatra", p1.get("nakshatra", "").replace("_", " ").title(), p2.get("nakshatra", "").replace("_", " ").title()],
-            ["Nakshatra Index", str(p1.get("nakshatra_index", "")), str(p2.get("nakshatra_index", ""))],
-            ["Gana", p1.get("gana", ""), p2.get("gana", "")],
-            ["Nadi", p1.get("nadi", ""), p2.get("nadi", "")],
-            ["Paaka", p1.get("paaka", ""), p2.get("paaka", "")],
-        ]
+        headers = brand.t_list("match.nakshatra.table_headers", ["Attribute", "Partner 1", "Partner 2"])
+        rows: list[list[str]] = [headers]
+        rows.append([brand.t("match.nakshatra.moon_longitude", "Moon Longitude"), f"{p1.get('moon_longitude', 0):.2f}°", f"{p2.get('moon_longitude', 0):.2f}°"])
+        rows.append([brand.t("match.nakshatra.moon_sign", "Moon Sign (Rashi)"), p1.get("moon_sign", "").capitalize(), p2.get("moon_sign", "").capitalize()])
+        rows.append([brand.t("match.nakshatra.nakshatra", "Nakshatra"), p1.get("nakshatra", "").replace("_", " ").title(), p2.get("nakshatra", "").replace("_", " ").title()])
+        rows.append([brand.t("match.nakshatra.nakshatra_index", "Nakshatra Index"), str(p1.get("nakshatra_index", "")), str(p2.get("nakshatra_index", ""))])
+        rows.append([brand.t("match.nakshatra.gana", "Gana"), p1.get("gana", ""), p2.get("gana", "")])
+        rows.append([brand.t("match.nakshatra.nadi", "Nadi"), p1.get("nadi", ""), p2.get("nadi", "")])
+        rows.append([brand.t("match.nakshatra.paaka", "Paaka"), p1.get("paaka", ""), p2.get("paaka", "")])
 
-        elements.append(_data_table(rows, self._styles))
+        elements.append(_data_table(rows, styles, brand))
         elements.append(Spacer(1, 12))
 
         # Gana explanation
         elements.append(Paragraph(
-            "<b>Gana:</b> Represents temperament — Brahma (creative/spiritual), Kshatra (warrior/active), Vishna (preserver/practical), "
-            "Auspicious (universally compatible). Same gana = best compatibility.",
-            st["small"],
+            brand.t("match.nakshatra.gana_explanation", "<b>Gana:</b> Represents temperament — Brahma (creative/spiritual), Kshatra (warrior/active), Vishna (preserver/practical), Auspicious (universally compatible). Same gana = best compatibility."),
+            styles["small"],
         ))
         elements.append(Spacer(1, 8))
         elements.append(Paragraph(
-            "<b>Nadi:</b> Represents constitutional type — Adhima (Vata/air), Jyeshtha (Pitta/fire), Madhyama (Kapha/water). "
-            "Same nadi = 0 points (health concerns for offspring). Different nadi = 8 points.",
-            st["small"],
+            brand.t("match.nakshatra.nadi_explanation", "<b>Nadi:</b> Represents constitutional type — Adhima (Vata/air), Jyeshtha (Pitta/fire), Madhyama (Kapha/water). Same nadi = 0 points (health concerns for offspring). Different nadi = 8 points."),
+            styles["small"],
         ))
         elements.append(Spacer(1, 8))
         elements.append(Paragraph(
-            "<b>Bhakoot:</b> Based on nakshatra distance. Distances 1, 6, 8 are inauspicious (0 points); others are favorable (7 points). "
-            "Affects family welfare and prosperity.",
-            st["small"],
+            brand.t("match.nakshatra.bhakoot_explanation", "<b>Bhakoot:</b> Based on nakshatra distance. Distances 1, 6, 8 are inauspicious (0 points); others are favorable (7 points). Affects family welfare and prosperity."),
+            styles["small"],
         ))
         return elements
 
-    def _manglik_section(self, match: dict) -> list[Any]:
-        st = self._styles
+    def _manglik_section(self, match: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
         elements: list[Any] = [
-            Paragraph("Manglik Dosha Analysis", st["section"]),
+            Paragraph(brand.t("match.manglik.section_title", "Manglik Dosha Analysis"), styles["section"]),
             Spacer(1, 8),
         ]
 
@@ -1514,16 +1499,15 @@ class ReportService:
         def manglik_text(manglik: dict) -> str:
             if manglik.get("has_manglik_dosha"):
                 houses = manglik.get("houses", [])
-                return f"<b>Yes</b> — Mars in house(s): {', '.join(str(h) for h in houses)}"
-            return "<b>No</b> — Mars not in manglik houses (1, 2, 4, 7, 8, 12)"
+                return f"<b>{brand.t('common.yes', 'Yes')}</b> — {brand.t('match.manglik.mars_in_houses', 'Mars in house(s)')}: {', '.join(str(h) for h in houses)}"
+            return f"<b>{brand.t('common.no', 'No')}</b> — {brand.t('match.manglik.not_in_houses', 'Mars not in manglik houses (1, 2, 4, 7, 8, 12)')}"
 
-        rows: list[list[str]] = [
-            ["Attribute", "Partner 1", "Partner 2"],
-            ["Manglik Dosha", manglik_text(manglik1), manglik_text(manglik2)],
-            ["Affected Houses", str(manglik1.get("houses", [])), str(manglik2.get("houses", []))],
-        ]
+        headers = brand.t_list("match.manglik.table_headers", ["Attribute", "Partner 1", "Partner 2"])
+        rows: list[list[str]] = [headers]
+        rows.append([brand.t("match.manglik.has_dosha", "Manglik Dosha"), manglik_text(manglik1), manglik_text(manglik2)])
+        rows.append([brand.t("match.manglik.affected_houses", "Affected Houses"), str(manglik1.get("houses", [])), str(manglik2.get("houses", []))])
 
-        elements.append(_data_table(rows, self._styles))
+        elements.append(_data_table(rows, styles, brand))
         elements.append(Spacer(1, 12))
 
         # Interpretation
@@ -1531,46 +1515,45 @@ class ReportService:
         m2 = manglik2.get("has_manglik_dosha", False)
 
         if m1 and m2:
-            interp = ("<b>Both partners have Manglik Dosha.</b> This is considered favorable as the dosha cancels out. "
-                     "The couple can proceed without Manglik-related concerns.")
+            interp = brand.t("match.manglik.both", "<b>Both partners have Manglik Dosha.</b> This is considered favorable as the dosha cancels out. The couple can proceed without Manglik-related concerns.")
         elif m1 or m2:
-            interp = ("<b>One partner has Manglik Dosha.</b> Traditional astrology suggests remedies or matching with another Manglik. "
-                     "Consult an astrologer for personalized guidance on remedies (e.g., Kumbh Vivah, specific pujas).")
+            interp = brand.t("match.manglik.one", "<b>One partner has Manglik Dosha.</b> Traditional astrology suggests remedies or matching with another Manglik. Consult an astrologer for personalized guidance on remedies (e.g., Kumbh Vivah, specific pujas).")
         else:
-            interp = ("<b>Neither partner has Manglik Dosha.</b> No Manglik-related concerns for this match.")
+            interp = brand.t("match.manglik.none", "<b>Neither partner has Manglik Dosha.</b> No Manglik-related concerns for this match.")
 
-        elements.append(Paragraph(interp, st["body"]))
+        elements.append(Paragraph(interp, styles["body"]))
         elements.append(Spacer(1, 8))
         elements.append(Paragraph(
-            "<i>Note: Manglik Dosha is determined by Mars placement in houses 1, 2, 4, 7, 8, 12 from the Ascendant. "
-            "Its effects vary by chart; a full analysis by a qualified astrologer is recommended.</i>",
-            st["small"],
+            brand.t("match.manglik.note", "<i>Note: Manglik Dosha is determined by Mars placement in houses 1, 2, 4, 7, 8, 12 from the Ascendant. Its effects vary by chart; a full analysis by a qualified astrologer is recommended.</i>"),
+            styles["small"],
         ))
         return elements
 
-    def _match_summary(self, match: dict) -> list[Any]:
-        st = self._styles
+    def _match_summary(self, match: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
         elements: list[Any] = [
-            Paragraph("Summary & Recommendations", st["section"]),
+            Paragraph(brand.t("match.summary.section_title", "Summary & Recommendations"), styles["section"]),
             Spacer(1, 8),
         ]
 
         total = match.get("total_score", 0)
-        assessment = match.get("assessment", "")
+        level = match.get("level", match.get("compatibility_level", ""))
         recommendations = match.get("recommendations", [])
 
         elements.append(Paragraph(
-            f"Based on the Ashtakoot Gunam Milan analysis, this match scores <b>{total:.1f}/36</b> "
-            f"({match.get('percentage', 0):.1f}%) — <b>{assessment}</b> compatibility.",
-            st["body"],
+            brand.t("match.summary.overall", "Based on the Ashtakoot Gunam Milan analysis, this match scores <b>{total:.1f}/36</b> ({percentage:.1f}%) — <b>{level}</b> compatibility.").format(
+                total=total,
+                percentage=match.get('percentage', 0),
+                level=level
+            ),
+            styles["body"],
         ))
         elements.append(Spacer(1, 12))
 
         if recommendations:
-            elements.append(Paragraph("<b>Key Recommendations:</b>", st["body"]))
+            elements.append(Paragraph(f"<b>{brand.t('match.summary.recommendations', 'Key Recommendations:')}</b>", styles["body"]))
             elements.append(Spacer(1, 4))
             for i, rec in enumerate(recommendations, 1):
-                elements.append(Paragraph(f"{i}. {rec}", st["body"]))
+                elements.append(Paragraph(f"{i}. {rec}", styles["body"]))
             elements.append(Spacer(1, 12))
 
         # Add strengths and challenges
@@ -1589,28 +1572,27 @@ class ReportService:
                 challenges.append(name)
 
         if strengths:
-            elements.append(Paragraph("<b>Strengths:</b>", st["body"]))
+            elements.append(Paragraph(f"<b>{brand.t('match.summary.strengths', 'Strengths:')}</b>", styles["body"]))
             for s in strengths:
-                elements.append(Paragraph(f"• {s} — Strong alignment", st["body"]))
+                elements.append(Paragraph(f"• {s} — {brand.t('match.summary.strong_alignment', 'Strong alignment')}", styles["body"]))
             elements.append(Spacer(1, 8))
 
         if challenges:
-            elements.append(Paragraph("<b>Areas Needing Attention:</b>", st["body"]))
+            elements.append(Paragraph(f"<b>{brand.t('match.summary.challenges', 'Areas Needing Attention:')}</b>", styles["body"]))
             for c in challenges:
-                elements.append(Paragraph(f"• {c} — Requires conscious effort", st["body"]))
+                elements.append(Paragraph(f"• {c} — {brand.t('match.summary.requires_effort', 'Requires conscious effort')}", styles["body"]))
             elements.append(Spacer(1, 8))
 
         elements.append(Paragraph(
-            "Remember: Vedic astrology provides guidance, not determinism. "
-            "A successful relationship is built on mutual respect, communication, and shared values. "
-            "This report is a tool for understanding potential dynamics — your free will shapes the outcome.",
-            st["small"],
+            brand.t("summary.disclaimer", "Remember: Vedic astrology provides guidance, not determinism. Your free will and actions shape your destiny."),
+            styles["small"],
         ))
         elements.append(Spacer(1, 16))
-        elements.append(Paragraph(
-            f"<i>— Generated by <b>Luck</b> • {date.today().strftime('%d %B %Y')}</i>",
-            st["footer"],
-        ))
+        footer_text = brand.t("summary.footer", "— Generated by {brand} • {date}").format(
+            brand=brand.company_name,
+            date=date.today().strftime('%d %B %Y')
+        )
+        elements.append(Paragraph(f"<i>{footer_text}</i>", styles["footer"]))
         return elements
 
     # ════════════════════════════════════════════════════════════════════════
@@ -1794,9 +1776,8 @@ class ReportService:
 
         return unique_events
 
-    def _yearly_cover_page(self, cd: dict, year: int, yearly_data: dict) -> list[Any]:
-        st = self._styles
-        name = cd.get("name", "Native")
+    def _yearly_cover_page(self, cd: dict, year: int, yearly_data: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
+        name = cd.get("name", brand.t("yearly.cover.name", "Native"))
         birth_date = f"{cd.get('birth_day', '?')}/{cd.get('birth_month', '?')}/{cd.get('birth_year', '???')}"
         birth_time = f"{cd.get('birth_hour', 0):.0f}:{cd.get('birth_minute', 0):.0f}"
 
@@ -1806,16 +1787,16 @@ class ReportService:
         elements.append(Spacer(1, 2.5 * inch))
 
         # Branding
-        elements.append(Paragraph("LUCK", st["title"]))
+        elements.append(Paragraph(brand.company_name, styles["title"]))
         elements.append(Spacer(1, 12))
-        elements.append(Paragraph(f"Yearly Prediction {year}", st["subtitle"]))
+        elements.append(Paragraph(brand.t("yearly.cover.title", "Yearly Prediction {year}").format(year=year), styles["subtitle"]))
 
         # Accent line
         elements.append(Table(
             [[""]],
             colWidths=[CONTENT_WIDTH],
             style=TableStyle([
-                ("BACKGROUND", (0, 0), (0, 0), ACCENT),
+                ("BACKGROUND", (0, 0), (0, 0), brand.accent),
                 ("VALIGN", (0, 0), (0, 0), "TOP"),
                 ("TOPPADDING", (0, 0), (0, 0), 1),
             ]),
@@ -1824,59 +1805,58 @@ class ReportService:
         elements.append(Spacer(1, 30))
 
         # Name and year
-        elements.append(Paragraph(f"<b>{name}</b>", st["title"]))
+        elements.append(Paragraph(f"<b>{name}</b>", styles["title"]))
         elements.append(Spacer(1, 16))
 
         # Current mahadasha display
         md = yearly_data.get("current_mahadasha")
         if md:
-            md_text = f"<b>Mahadasha:</b> {md['planet']} ({_date_str(md['start_date'])} – {_date_str(md['end_date'])})"
-            elements.append(Paragraph(md_text, ParagraphStyle("md_info", parent=st["body"], fontSize=14, alignment=1, textColor=GOLD)))
+            md_text = f"<b>{brand.t('yearly.cover.mahadasha', 'Mahadasha')}:</b> {md['planet']} ({_date_str(md['start_date'])} – {_date_str(md['end_date'])})"
+            elements.append(Paragraph(md_text, ParagraphStyle("md_info", parent=styles["body"], fontSize=14, alignment=1, textColor=brand.score_gold)))
             elements.append(Spacer(1, 8))
 
         elements.append(Spacer(1, 24))
 
         # Birth details
         details = [
-            ("Date of Birth", birth_date),
-            ("Time", birth_time),
-            ("Timezone", cd.get("timezone", "")),
-            ("Year of Prediction", str(year)),
+            (brand.t("cover.date_of_birth", "Date of Birth"), birth_date),
+            (brand.t("cover.time", "Time"), birth_time),
+            (brand.t("cover.timezone", "Timezone"), cd.get("timezone", "")),
+            (brand.t("yearly.cover.year", "Year of Prediction"), str(year)),
         ]
-        detail_data = [[Paragraph(f"<b>{lbl}</b>", st["cell"]), Paragraph(str(val), st["cell"])] for lbl, val in details]
+        detail_data = [[Paragraph(f"<b>{lbl}</b>", styles["cell"]), Paragraph(str(val), styles["cell"])] for lbl, val in details]
         tbl = Table(detail_data, colWidths=[150, CONTENT_WIDTH - 150])
         tbl.setStyle(TableStyle([
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("TOPPADDING", (0, 0), (-1, -1), 6),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-            ("LINEBELOW", (0, 0), (-1, -1), 0.5, LIGHT_GRAY),
-            ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+            ("LINEBELOW", (0, 0), (-1, -1), 0.5, brand.light_gray),
+            ("FONTNAME", (0, 0), (0, -1), brand.font_bold),
         ]))
         elements.append(tbl)
 
         elements.append(Spacer(1, 24))
-        elements.append(Paragraph(
-            f"<i>Generated on {date.today().strftime('%d %B %Y')}</i>",
-            st["small"],
-        ))
+        generated_text = brand.t("cover.generated_on", "Generated on {date}").format(
+            date=date.today().strftime('%d %B %Y')
+        )
+        elements.append(Paragraph(f"<i>{generated_text}</i>", styles["small"]))
         return elements
 
-    def _yearly_dasha_section(self, yearly_data: dict) -> list[Any]:
-        st = self._styles
+    def _yearly_dasha_section(self, yearly_data: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
         elements: list[Any] = [
-            Paragraph("Vimshottari Dasha — Year Overview", st["section"]),
+            Paragraph(brand.t("yearly.dasha.section_title", "Vimshottari Dasha — Year Overview").format(year=yearly_data.get('year', '')), styles["section"]),
             Spacer(1, 8),
         ]
 
         md = yearly_data.get("current_mahadasha")
         if not md:
-            elements.append(Paragraph("Dasha data not available for this year.", st["body"]))
+            elements.append(Paragraph(brand.t("yearly.dasha.no_data", "Dasha data not available for this year."), styles["body"]))
             return elements
 
         elements.append(Paragraph(
-            f"<b>Current Mahadasha: {md['planet']}</b> "
+            f"<b>{brand.t('yearly.dasha.mahadasha', 'Current Mahadasha')}: {md['planet']}</b> "
             f"({_date_str(md['start_date'])} – {_date_str(md['end_date'])})",
-            st["body"],
+            styles["body"],
         ))
         elements.append(Spacer(1, 8))
 
@@ -1894,18 +1874,17 @@ class ReportService:
         }
         meaning = planet_meanings.get(md["planet"], "")
         if meaning:
-            elements.append(Paragraph(f"<i>Theme:</i> {meaning}", st["small"]))
+            elements.append(Paragraph(f"<i>{brand.t('yearly.dasha.theme', 'Theme')}:</i> {meaning}", styles["small"]))
             elements.append(Spacer(1, 12))
 
         # Antardasha table
         antardashas = yearly_data.get("antardashas", [])
         if antardashas:
-            elements.append(Paragraph("Antardasha (Sub-periods) During This Year:", st["body"]))
+            elements.append(Paragraph(brand.t("yearly.dasha.antardasha_during_year", "Antardasha (Sub-periods) During This Year:"), styles["body"]))
             elements.append(Spacer(1, 4))
 
-            rows: list[list[str]] = [
-                ["Sub Lord", "Start Date", "End Date", "Duration (months)"],
-            ]
+            headers = brand.t_list("yearly.dasha.table_headers", ["Sub Lord", "Start Date", "End Date", "Duration (months)"])
+            rows: list[list[str]] = [headers]
             for ad in antardashas:
                 duration_months = round(ad["duration_years"] * 12, 1)
                 rows.append([
@@ -1915,31 +1894,28 @@ class ReportService:
                     str(duration_months),
                 ])
 
-            elements.append(_data_table(rows, self._styles))
+            elements.append(_data_table(rows, styles, brand))
             elements.append(Spacer(1, 12))
 
             # Brief interpretation
             elements.append(Paragraph(
-                "<b>Key Focus Areas by Antardasha:</b> Each sub-period brings the combined "
-                "influence of the mahadasha lord and antardasha lord. The houses they rule "
-                "and occupy in your birth chart indicate the life areas most activated.",
-                st["small"],
+                brand.t("yearly.dasha.antardasha_interpretation", "<b>Key Focus Areas by Antardasha:</b> Each sub-period brings the combined influence of the mahadasha lord and antardasha lord. The houses they rule and occupy in your birth chart indicate the life areas most activated."),
+                styles["small"],
             ))
         else:
-            elements.append(Paragraph("No antardasha changes during this year.", st["body"]))
+            elements.append(Paragraph(brand.t("yearly.dasha.no_antardasha_changes", "No antardasha changes during this year."), styles["body"]))
 
         return elements
 
-    def _yearly_transits_section(self, yearly_data: dict) -> list[Any]:
-        st = self._styles
+    def _yearly_transits_section(self, yearly_data: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
         elements: list[Any] = [
-            Paragraph("Major Planetary Transits", st["section"]),
+            Paragraph(brand.t("yearly.transits.section_title", "Major Planetary Transits in {year}").format(year=yearly_data.get('year', '')), styles["section"]),
             Spacer(1, 8),
         ]
 
         events = yearly_data.get("transit_events", [])
         if not events:
-            elements.append(Paragraph("No major transit events detected for this year.", st["body"]))
+            elements.append(Paragraph(brand.t("yearly.transits.no_data", "No major transit events for this year."), styles["body"]))
             return elements
 
         # Group by type
@@ -1947,35 +1923,33 @@ class ReportService:
         aspects = [e for e in events if e["type"] == "aspect"]
 
         if sign_changes:
-            elements.append(Paragraph("<b>Slow Planet Sign Changes:</b>", st["body"]))
+            elements.append(Paragraph(f"<b>{brand.t('yearly.transits.sign_changes_title', 'Slow Planet Sign Changes:')}</b>", styles["body"]))
             elements.append(Spacer(1, 4))
 
-            rows: list[list[str]] = [
-                ["Date", "Planet", "From", "To", "Significance"],
-            ]
+            headers = ["Date", "Planet", "From", "To", "Significance"]
+            rows: list[list[str]] = [headers]
             for e in sign_changes:
                 rows.append([
                     _date_str(e["date"]),
                     e["planet"],
                     e["from_sign"],
                     e["to_sign"],
-                    f"{e['planet']} shifts focus to {e['to_sign']} themes",
+                    f"{e['planet']} {brand.t('yearly.transits.shifts_focus', 'shifts focus to')} {e['to_sign']} {brand.t('yearly.transits.themes', 'themes')}",
                 ])
-            elements.append(_data_table(rows, self._styles))
+            elements.append(_data_table(rows, styles, brand))
             elements.append(Spacer(1, 12))
 
         # Key aspects (limit to most significant)
         if aspects:
-            elements.append(Paragraph("<b>Significant Aspects:</b>", st["body"]))
+            elements.append(Paragraph(f"<b>{brand.t('yearly.transits.significant_aspects', 'Significant Aspects:')}</b>", styles["body"]))
             elements.append(Spacer(1, 4))
 
             # Prioritize: conjunction, opposition, square, trine, sextile
             aspect_priority = {"conjunction": 5, "opposition": 4, "square": 3, "trine": 2, "sextile": 1}
             aspects.sort(key=lambda x: aspect_priority.get(x["aspect"], 0), reverse=True)
 
-            rows: list[list[str]] = [
-                ["Date", "Transiting", "Aspect", "Natal Planet", "House", "Interpretation"],
-            ]
+            headers = ["Date", "Transiting", "Aspect", "Natal Planet", "House", "Interpretation"]
+            rows: list[list[str]] = [headers]
             for e in aspects[:15]:  # Limit to top 15
                 rows.append([
                     _date_str(e["date"]),
@@ -1985,23 +1959,19 @@ class ReportService:
                     str(e.get("affected_house", "–")),
                     e["description"][:80] + "..." if len(e["description"]) > 80 else e["description"],
                 ])
-            elements.append(_data_table(rows, self._styles))
+            elements.append(_data_table(rows, styles, brand))
             elements.append(Spacer(1, 12))
 
         # Explanation
         elements.append(Paragraph(
-            "<b>How to Read Transits:</b> Slow planets (Saturn, Jupiter, Rahu, Ketu) define the "
-            "major themes of the year. Their sign changes mark shifts in long-term focus areas. "
-            "Aspects to natal planets trigger events related to the houses and planets involved. "
-            "Conjunctions intensify, squares challenge, trines support, oppositions require balance.",
-            st["small"],
+            brand.t("yearly.transits.interpretation", "<b>How to Read Transits:</b> Slow planets (Saturn, Jupiter, Rahu, Ketu) define the major themes of the year. Their sign changes mark shifts in long-term focus areas. Aspects to natal planets trigger events related to the houses and planets involved. Conjunctions intensify, squares challenge, trines support, oppositions require balance."),
+            styles["small"],
         ))
         return elements
 
-    def _yearly_monthly_section(self, yearly_data: dict) -> list[Any]:
-        st = self._styles
+    def _yearly_monthly_section(self, yearly_data: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
         elements: list[Any] = [
-            Paragraph("Monthly Highlights", st["section"]),
+            Paragraph(brand.t("yearly.monthly.section_title", "Monthly Highlights for {year}").format(year=yearly_data.get('year', '')), styles["section"]),
             Spacer(1, 8),
         ]
 
@@ -2017,38 +1987,37 @@ class ReportService:
             month_name = month_names[i]
             month_events = [e for e in events if e["date"].month == mt["date"].month]
 
-            elements.append(Paragraph(f"<b>{month_name}</b>", st["body"]))
+            elements.append(Paragraph(f"<b>{month_name}</b>", styles["body"]))
             elements.append(Spacer(1, 2))
 
             # Key planetary positions
             t_pos = mt["transit_positions"]
             slow_planets = yearly_data.get("slow_planets", ["Saturn", "Jupiter", "Rahu", "Ketu"])
             pos_text = ", ".join([f"{p}: {t_pos.get(p, {}).get('sign', '?')}" for p in slow_planets if p in t_pos])
-            elements.append(Paragraph(f"<i>Slow planets: {pos_text}</i>", st["small"]))
+            elements.append(Paragraph(f"<i>{brand.t('yearly.monthly.slow_planets', 'Slow planets')}: {pos_text}</i>", styles["small"]))
 
             if month_events:
                 for e in month_events[:3]:  # Limit to 3 events per month
                     if e["type"] == "sign_change":
                         elements.append(Paragraph(
-                            f"• {e['planet']} enters {e['to_sign']} — new {e['to_sign'].lower()} themes emerge",
-                            st["body"],
+                            f"• {e['planet']} {brand.t('yearly.transits.sign_change', 'enters')} {e['to_sign']} — {brand.t('yearly.monthly.new_themes', 'new themes emerge')}",
+                            styles["body"],
                         ))
                     else:
                         elements.append(Paragraph(
-                            f"• {e['planet']} {e['aspect']} natal {e['affected_planet']} (House {e.get('affected_house', '?')})",
-                            st["body"],
+                            f"• {e['planet']} {e['aspect']} {brand.t('yearly.transits.natal', 'natal')} {e['affected_planet']} ({brand.t('common.house', 'House')} {e.get('affected_house', '?')})",
+                            styles["body"],
                         ))
             else:
-                elements.append(Paragraph("• Steady period — continue ongoing efforts", st["body"]))
+                elements.append(Paragraph(f"• {brand.t('yearly.monthly.steady', 'Steady period — continue ongoing efforts')}", styles["body"]))
 
             elements.append(Spacer(1, 6))
 
         return elements
 
-    def _yearly_remedies_section(self, yearly_data: dict) -> list[Any]:
-        st = self._styles
+    def _yearly_remedies_section(self, yearly_data: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
         elements: list[Any] = [
-            Paragraph("Remedies & Recommendations", st["section"]),
+            Paragraph(brand.t("yearly.remedies.section_title", "Suggested Remedies for {year}").format(year=yearly_data.get('year', '')), styles["section"]),
             Spacer(1, 8),
         ]
 
@@ -2119,10 +2088,10 @@ class ReportService:
             "Consult a qualified astrologer for personalized remedies",
         ])
 
-        elements.append(Paragraph(f"<b>Mahadasha ({md['planet'] if md else 'Unknown'}) Remedies:</b>", st["body"]))
+        elements.append(Paragraph(f"<b>{brand.t('yearly.remedies.mahadasha_remedies', 'Mahadasha Remedies ({planet})').format(planet=md['planet'] if md else 'Unknown')}</b>", styles["body"]))
         elements.append(Spacer(1, 4))
         for r in remedies:
-            elements.append(Paragraph(f"• {r}", st["body"]))
+            elements.append(Paragraph(f"• {r}", styles["body"]))
         elements.append(Spacer(1, 12))
 
         # Transit-specific advice
@@ -2131,60 +2100,53 @@ class ReportService:
         rahu_ketu_events = [e for e in events if e["planet"] in ("Rahu", "Ketu")]
 
         if saturn_events:
-            elements.append(Paragraph("<b>Saturn Transit Guidance:</b>", st["body"]))
+            elements.append(Paragraph(f"<b>{brand.t('yearly.remedies.saturn_guidance', 'Saturn Transit Guidance:')}</b>", styles["body"]))
             elements.append(Paragraph(
-                "Saturn aspects bring lessons, delays, and the need for disciplined effort. "
-                "Focus on long-term planning, fulfill responsibilities, and avoid shortcuts. "
-                "This is a time for building solid foundations.",
-                st["small"],
+                brand.t("yearly.remedies.saturn_text", "Saturn aspects bring lessons, delays, and the need for disciplined effort. Focus on long-term planning, fulfill responsibilities, and avoid shortcuts. This is a time for building solid foundations."),
+                styles["small"],
             ))
             elements.append(Spacer(1, 8))
 
         if jupiter_events:
-            elements.append(Paragraph("<b>Jupiter Transit Guidance:</b>", st["body"]))
+            elements.append(Paragraph(f"<b>{brand.t('yearly.remedies.jupiter_guidance', 'Jupiter Transit Guidance:')}</b>", styles["body"]))
             elements.append(Paragraph(
-                "Jupiter aspects bring opportunities, expansion, and wisdom. "
-                "Be open to learning, teaching, and new experiences. "
-                "Financial growth possible through ethical means.",
-                st["small"],
+                brand.t("yearly.remedies.jupiter_text", "Jupiter aspects bring opportunities, expansion, and wisdom. Be open to learning, teaching, and new experiences. Financial growth possible through ethical means."),
+                styles["small"],
             ))
             elements.append(Spacer(1, 8))
 
         if rahu_ketu_events:
-            elements.append(Paragraph("<b>Rahu/Ketu Transit Guidance:</b>", st["body"]))
+            elements.append(Paragraph(f"<b>{brand.t('yearly.remedies.rahu_ketu_guidance', 'Rahu/Ketu Transit Guidance:')}</b>", styles["body"]))
             elements.append(Paragraph(
-                "Rahu brings sudden changes, ambitions, and foreign connections. "
-                "Ketu brings spiritual insights, detachment, and past karma resolution. "
-                "Stay grounded, avoid impulsive decisions, and embrace inner growth.",
-                st["small"],
+                brand.t("yearly.remedies.rahu_ketu_text", "Rahu brings sudden changes, ambitions, and foreign connections. Ketu brings spiritual insights, detachment, and past karma resolution. Stay grounded, avoid impulsive decisions, and embrace inner growth."),
+                styles["small"],
             ))
             elements.append(Spacer(1, 8))
 
         elements.append(Paragraph(
-            "<i>Disclaimer: These are general Vedic astrology guidelines. "
-            "Individual results vary based on full birth chart analysis. "
-            "Consult a qualified astrologer before starting any remedy (gemstones, mantras, etc.).</i>",
-            st["small"],
+            brand.t("yearly.remedies.disclaimer", "<i>Disclaimer: These are general Vedic astrology guidelines. Individual results vary based on full birth chart analysis. Consult a qualified astrologer before starting any remedy (gemstones, mantras, etc.).</i>"),
+            styles["small"],
         ))
         return elements
 
-    def _yearly_summary_section(self, yearly_data: dict) -> list[Any]:
-        st = self._styles
+    def _yearly_summary_section(self, yearly_data: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
         elements: list[Any] = [
-            Paragraph("Year Summary & Outlook", st["section"]),
+            Paragraph(brand.t("yearly.summary.section_title", "Year Summary & Outlook"), styles["section"]),
             Spacer(1, 8),
         ]
 
-        name = yearly_data.get("name", "Native")
+        name = yearly_data.get("name", brand.t("yearly.cover.name", "Native"))
         year = yearly_data.get("year", 2024)
         md = yearly_data.get("current_mahadasha")
         events = yearly_data.get("transit_events", [])
 
         elements.append(Paragraph(
-            f"<b>{name}</b>, the year <b>{year}</b> is shaped primarily by the "
-            f"<b>{md['planet'] if md else 'Unknown'} Mahadasha</b> "
-            f"and the transits of slow-moving planets.",
-            st["body"],
+            brand.t("yearly.summary.opening", "{name}, the year {year} is shaped primarily by the {mahadasha_planet} Mahadasha and the transits of slow-moving planets.").format(
+                name=name,
+                year=year,
+                mahadasha_planet=f"<b>{md['planet'] if md else brand.t('common.not_available', 'Unknown')}</b>"
+            ),
+            styles["body"],
         ))
         elements.append(Spacer(1, 12))
 
@@ -2192,43 +2154,49 @@ class ReportService:
         themes = []
         if md:
             theme_map = {
-                "Sun": "Leadership, recognition, health, authority",
-                "Moon": "Emotions, home, mother, public connection",
-                "Mars": "Action, courage, property, siblings",
-                "Rahu": "Ambition, innovation, foreign links, desires",
-                "Jupiter": "Growth, wisdom, wealth, children, spirituality",
-                "Saturn": "Discipline, career, karma, longevity, structure",
-                "Mercury": "Communication, intellect, business, education",
-                "Venus": "Relationships, creativity, luxury, marriage",
-                "Ketu": "Spirituality, detachment, research, liberation",
+                "Sun": brand.t("yearly.summary.themes.sun", "Leadership, recognition, health, authority"),
+                "Moon": brand.t("yearly.summary.themes.moon", "Emotions, home, mother, public connection"),
+                "Mars": brand.t("yearly.summary.themes.mars", "Action, courage, property, siblings"),
+                "Rahu": brand.t("yearly.summary.themes.rahu", "Ambition, innovation, foreign links, desires"),
+                "Jupiter": brand.t("yearly.summary.themes.jupiter", "Growth, wisdom, wealth, children, spirituality"),
+                "Saturn": brand.t("yearly.summary.themes.saturn", "Discipline, career, karma, longevity, structure"),
+                "Mercury": brand.t("yearly.summary.themes.mercury", "Communication, intellect, business, education"),
+                "Venus": brand.t("yearly.summary.themes.venus", "Relationships, creativity, luxury, marriage"),
+                "Ketu": brand.t("yearly.summary.themes.ketu", "Spirituality, detachment, research, liberation"),
             }
-            themes.append(theme_map.get(md["planet"], "General transformation"))
+            themes.append(theme_map.get(md["planet"], brand.t("yearly.summary.themes.general", "General transformation")))
 
         # Transit themes
         transit_planets = set(e["planet"] for e in events if e["type"] == "sign_change")
         if "Saturn" in transit_planets:
-            themes.append("Saturn sign change — structural shifts in life")
+            themes.append(brand.t("yearly.summary.transit_saturn", "Saturn sign change — structural shifts in life"))
         if "Jupiter" in transit_planets:
-            themes.append("Jupiter sign change — new growth opportunities")
+            themes.append(brand.t("yearly.summary.transit_jupiter", "Jupiter sign change — new growth opportunities"))
         if "Rahu" in transit_planets or "Ketu" in transit_planets:
-            themes.append("Rahu/Ketu axis shift — karmic redirection")
+            themes.append(brand.t("yearly.summary.transit_rahu_ketu", "Rahu/Ketu axis shift — karmic redirection"))
 
         if themes:
-            elements.append(Paragraph("<b>Key Themes for the Year:</b>", st["body"]))
+            elements.append(Paragraph(f"<b>{brand.t('yearly.summary.key_themes', 'Key Themes:')}</b>", styles["body"]))
             for t in themes:
-                elements.append(Paragraph(f"• {t}", st["body"]))
+                elements.append(Paragraph(f"• {t}", styles["body"]))
             elements.append(Spacer(1, 12))
 
-        # Final guidance
+        # Advice
+        elements.append(Paragraph(f"<b>{brand.t('yearly.summary.advice_title', 'Advice for the Year:')}</b>", styles["body"]))
         elements.append(Paragraph(
-            "The stars incline, they do not compel. Your free will, choices, and actions "
-            "determine how these cosmic influences manifest. Use this forecast as a map — "
-            "not a mandate. Stay conscious, act with integrity, and trust the journey.",
-            st["small"],
+            brand.t("yearly.summary.advice_text", "Align your actions with the planetary themes. When Saturn demands discipline, build foundations. When Jupiter expands, learn and grow. When Rahu disrupts, innovate consciously. When Ketu detaches, seek inner truth. Use remedies as support, not substitutes for right action."),
+            styles["body"],
+        ))
+        elements.append(Spacer(1, 12))
+
+        elements.append(Paragraph(
+            brand.t("yearly.summary.closing", "May this year bring you growth, prosperity, and spiritual fulfillment."),
+            styles["body"],
         ))
         elements.append(Spacer(1, 16))
-        elements.append(Paragraph(
-            f"<i>— Generated by <b>Luck</b> • {date.today().strftime('%d %B %Y')}</i>",
-            st["footer"],
-        ))
+        footer_text = brand.t("summary.footer", "— Generated by {brand} • {date}").format(
+            brand=brand.company_name,
+            date=date.today().strftime('%d %B %Y')
+        )
+        elements.append(Paragraph(f"<i>{footer_text}</i>", styles["footer"]))
         return elements

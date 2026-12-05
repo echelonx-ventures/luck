@@ -37,6 +37,7 @@ class ReportConfig(BaseModel):
     include_transits: bool = True
     include_aspects: bool = True
     white_label: WhiteLabelConfig | None = Field(default=None, description="White-label branding config")
+    language: str = Field(default="en", description="Report language code (e.g., en, hi)")
 
 
 class MatchReportConfig(BaseModel):
@@ -48,6 +49,7 @@ class MatchReportConfig(BaseModel):
     include_manglik: bool = True
     include_detailed_breakdown: bool = True
     white_label: WhiteLabelConfig | None = Field(default=None, description="White-label branding config")
+    language: str = Field(default="en", description="Report language code (e.g., en, hi)")
 
 
 class YearlyPredictionConfig(BaseModel):
@@ -60,6 +62,7 @@ class YearlyPredictionConfig(BaseModel):
     include_monthly: bool = True
     include_remedies: bool = True
     white_label: WhiteLabelConfig | None = Field(default=None, description="White-label branding config")
+    language: str = Field(default="en", description="Report language code (e.g., en, hi)")
 
 
 class ReportResult(BaseModel):
