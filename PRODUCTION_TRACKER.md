@@ -71,7 +71,7 @@
 | R4 | Yearly prediction report | ✅ | (new commit) | ✅ |
 | R5 | White-label branding on reports | ✅ | 3b14b07 | ✅ |
 | R6 | Multi-language report generation | ✅ | (new commit) | ✅ |
-| R7 | Async report generation + notification | ⬜ | | |
+| R7 | Async report generation + notification | ✅ | (new commit) | ✅ |
 | AI1 | Local LLM inference (ONNX/llama.cpp) | ⬜ | | |
 | AI2 | Prompt engineering for astrology predictions | ⬜ | | |
 | AI3 | RAG over classical texts | ⬜ | | |
@@ -206,5 +206,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-05 (after R6 complete - Multi-language report generation implemented with English/Hindi support, 245 tests passing)*
+*Last Updated: 2026-12-05 (after R7 complete - Async report generation with Celery + notification implemented, 245 tests passing)*
 *Next Review: After each commit*

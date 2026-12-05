@@ -84,6 +84,11 @@ class User(Base):
         onupdate=lambda: datetime.now(timezone.utc),
     )
 
+    # Relationships
+    report_jobs: Mapped[list["ReportJob"]] = relationship(
+        "ReportJob", back_populates="user", lazy="raise"
+    )
+
 
 class RefreshToken(Base):
     """Server-side refresh token storage for security (rotation, revocation)."""

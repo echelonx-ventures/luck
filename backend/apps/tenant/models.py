@@ -1,11 +1,15 @@
 """Tenant model for multi-tenancy."""
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Boolean, Column, DateTime, Integer, JSON, String, Text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.database import Base
 from core.pii_encryption import EncryptedString, EncryptedText
+
+if TYPE_CHECKING:
+    from apps.reports.models import ReportJob
 
 
 class Tenant(Base):
@@ -30,4 +34,9 @@ class Tenant(Base):
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+    # Relationships
+    report_jobs: Mapped[list["ReportJob"]] = relationship(
+        "ReportJob", back_populates="tenant", lazy="raise"
     )

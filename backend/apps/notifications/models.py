@@ -17,6 +17,8 @@ class NotificationType(str, enum.Enum):
     yoga_detected = "yoga_detected"
     account = "account"
     billing = "billing"
+    report_ready = "report_ready"
+    report_failed = "report_failed"
 
 
 class Notification(Base):

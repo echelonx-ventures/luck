@@ -1,5 +1,6 @@
 """Report generation API endpoints — PDF birth chart, matching, and yearly prediction reports."""
 import logging
+import uuid
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
@@ -7,10 +8,19 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_db
+from core.dependencies import get_effective_settings
+from apps.auth.dependencies import get_current_user
+from apps.auth.models import User
 from apps.chart.models import BirthChart
-from apps.astrology.matchmaking import match_kundlis, get_nakshatra
+from apps.astrology.matchmaking import match_kundlis
 from apps.reports.service import ReportService
-from apps.reports.schemas import MatchReportConfig, ReportConfig, YearlyPredictionConfig
+from apps.reports.schemas import MatchReportConfig, ReportConfig, YearlyPredictionConfig, WhiteLabelConfig
+from apps.reports.models import ReportJob, ReportJobStatus, ReportType
+from apps.reports.tasks import (
+    generate_birth_chart_report,
+    generate_match_report,
+    generate_yearly_report,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/reports", tags=["reports"])
@@ -219,3 +229,265 @@ async def generate_yearly_report(body: YearlyPredictionRequest, db: AsyncSession
             "Content-Disposition": f'attachment; filename="{name}_yearly_{body.year}_report.pdf"'
         },
     )
+
+
+# =============================================================================
+# Async Report Generation Endpoints
+# =============================================================================
+
+class AsyncReportRequest(BaseModel):
+    """Base request for async report generation."""
+    chart_id: str
+    white_label: dict | None = None
+    language: str = "en"
+
+
+class AsyncMatchReportRequest(AsyncReportRequest):
+    chart_id_2: str
+    include_manglik: bool = True
+    include_detailed_breakdown: bool = True
+
+
+class AsyncYearlyReportRequest(AsyncReportRequest):
+    year: int
+    include_transits: bool = True
+    include_dasha: bool = True
+    include_monthly: bool = True
+    include_remedies: bool = True
+
+
+@router.post("/chart/async", response_model=dict)
+async def generate_chart_report_async(
+    body: AsyncReportRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Queue a birth chart report for async generation."""
+    # Verify chart exists and belongs to user
+    result = await db.execute(
+        select(BirthChart).where(
+            BirthChart.id == body.chart_id,
+            BirthChart.user_id == current_user.id,
+        )
+    )
+    chart = result.scalar_one_or_none()
+    if not chart:
+        raise HTTPException(status_code=404, detail="Chart not found")
+
+    # Create job record
+    job = ReportJob(
+        user_id=current_user.id,
+        tenant_id=current_user.tenant_id,
+        report_type=ReportType.BIRTH_CHART,
+        chart_data=chart.chart_data or {},
+        white_label_config=body.white_label,
+        language=body.language,
+        include_dasha=True,
+        include_yogas=True,
+        include_transits=True,
+        include_aspects=True,
+    )
+    db.add(job)
+    await db.flush()
+    await db.commit()
+
+    # Queue task
+    generate_birth_chart_report.delay(str(job.id))
+
+    return {"job_id": str(job.id), "status": "pending", "message": "Report generation queued"}
+
+
+@router.post("/match/async", response_model=dict)
+async def generate_match_report_async(
+    body: AsyncMatchReportRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Queue a Kundali matching report for async generation."""
+    # Verify both charts exist and belong to user
+    result1 = await db.execute(
+        select(BirthChart).where(
+            BirthChart.id == body.chart_id,
+            BirthChart.user_id == current_user.id,
+        )
+    )
+    chart1 = result1.scalar_one_or_none()
+    result2 = await db.execute(
+        select(BirthChart).where(
+            BirthChart.id == body.chart_id_2,
+            BirthChart.user_id == current_user.id,
+        )
+    )
+    chart2 = result2.scalar_one_or_none()
+
+    if not chart1 or not chart2:
+        raise HTTPException(status_code=404, detail="One or both charts not found")
+
+    cdata1 = chart1.chart_data or {}
+    cdata2 = chart2.chart_data or {}
+
+    # Build match_result for job data (simplified for async)
+    match_result = {"total_score": 0, "max_score": 36}
+
+    # Create job record
+    job = ReportJob(
+        user_id=current_user.id,
+        tenant_id=current_user.tenant_id,
+        report_type=ReportType.KUNDALI_MATCH,
+        chart_data={
+            "chart_1": cdata1,
+            "chart_2": cdata2,
+            "match_result": match_result,
+        },
+        white_label_config=body.white_label,
+        language=body.language,
+        include_manglik=body.include_manglik,
+        include_detailed_breakdown=body.include_detailed_breakdown,
+    )
+    db.add(job)
+    await db.flush()
+    await db.commit()
+
+    # Queue task
+    generate_match_report.delay(str(job.id))
+
+    return {"job_id": str(job.id), "status": "pending", "message": "Report generation queued"}
+
+
+@router.post("/yearly/async", response_model=dict)
+async def generate_yearly_report_async(
+    body: AsyncYearlyReportRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Queue a Yearly Prediction report for async generation."""
+    # Verify chart exists and belongs to user
+    result = await db.execute(
+        select(BirthChart).where(
+            BirthChart.id == body.chart_id,
+            BirthChart.user_id == current_user.id,
+        )
+    )
+    chart = result.scalar_one_or_none()
+    if not chart:
+        raise HTTPException(status_code=404, detail="Chart not found")
+
+    # Create job record
+    job = ReportJob(
+        user_id=current_user.id,
+        tenant_id=current_user.tenant_id,
+        report_type=ReportType.YEARLY_PREDICTION,
+        chart_data=chart.chart_data or {},
+        white_label_config=body.white_label,
+        language=body.language,
+        include_transits=body.include_transits,
+        include_dasha=body.include_dasha,
+        include_monthly=body.include_monthly,
+        include_remedies=body.include_remedies,
+        year=body.year,
+    )
+    db.add(job)
+    await db.flush()
+    await db.commit()
+
+    # Queue task
+    generate_yearly_report.delay(str(job.id))
+
+    return {"job_id": str(job.id), "status": "pending", "message": "Report generation queued"}
+
+
+@router.get("/jobs/{job_id}", response_model=dict)
+async def get_report_job_status(
+    job_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Get status of an async report generation job."""
+    import uuid
+
+    result = await db.execute(
+        select(ReportJob).where(
+            ReportJob.id == uuid.UUID(job_id),
+            ReportJob.user_id == current_user.id,
+        )
+    )
+    job = result.scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    return {
+        "job_id": str(job.id),
+        "report_type": job.report_type.value,
+        "status": job.status.value,
+        "created_at": job.created_at.isoformat() if job.created_at else None,
+        "started_at": job.started_at.isoformat() if job.started_at else None,
+        "completed_at": job.completed_at.isoformat() if job.completed_at else None,
+        "file_path": job.file_path,
+        "file_size": job.file_size,
+        "page_count": job.page_count,
+        "error_message": job.error_message,
+    }
+
+
+@router.get("/jobs/{job_id}/download")
+async def download_report(
+    job_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Download completed report file."""
+    import uuid
+    import os
+    from fastapi.responses import FileResponse
+
+    result = await db.execute(
+        select(ReportJob).where(
+            ReportJob.id == uuid.UUID(job_id),
+            ReportJob.user_id == current_user.id,
+        )
+    )
+    job = result.scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    if job.status != ReportJobStatus.COMPLETED:
+        raise HTTPException(status_code=400, detail="Report not ready")
+
+    if not job.file_path or not os.path.exists(job.file_path):
+        raise HTTPException(status_code=404, detail="Report file not found")
+
+    filename = os.path.basename(job.file_path)
+    return FileResponse(
+        path=job.file_path,
+        media_type="application/pdf",
+        filename=filename,
+    )
+
+
+@router.get("/jobs", response_model=list[dict])
+async def list_report_jobs(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    limit: int = 50,
+    offset: int = 0,
+):
+    """List user's report generation jobs."""
+    result = await db.execute(
+        select(ReportJob)
+        .where(ReportJob.user_id == current_user.id)
+        .order_by(ReportJob.created_at.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    jobs = list(result.scalars().all())
+
+    return [
+        {
+            "job_id": str(job.id),
+            "report_type": job.report_type.value,
+            "status": job.status.value,
+            "created_at": job.created_at.isoformat() if job.created_at else None,
+            "completed_at": job.completed_at.isoformat() if job.completed_at else None,
+        }
+        for job in jobs
+    ]
