@@ -25,7 +25,7 @@ from reportlab.platypus import (
     KeepTogether,
 )
 
-from apps.reports.schemas import MatchReportConfig, ReportConfig, ReportResult
+from apps.reports.schemas import MatchReportConfig, ReportConfig, ReportResult, YearlyPredictionConfig
 
 # ── Colour palette ──────────────────────────────────────────────────
 NAVY = HexColor("#1a1a2e")
@@ -540,6 +540,626 @@ class ReportService:
         return elements
 
     # ════════════════════════════════════════════════════════════════════════
+    # YEARLY PREDICTION REPORT METHODS
+    # ════════════════════════════════════════════════════════════════════════
+
+    def generate_yearly(self, config: YearlyPredictionConfig) -> bytes:
+        """Build a Yearly Prediction PDF report and return raw bytes."""
+        buf = io.BytesIO()
+        doc = SimpleDocTemplate(
+            buf,
+            pagesize=A4,
+            leftMargin=LEFT_MARGIN,
+            rightMargin=RIGHT_MARGIN,
+            topMargin=TOP_MARGIN,
+            bottomMargin=BOTTOM_MARGIN,
+            title=f"Yearly Prediction {config.year}",
+            author="Luck",
+        )
+
+        elements: list[Any] = []
+        cd = config.chart_data
+        year = config.year
+
+        # Calculate yearly data
+        yearly_data = self._compute_yearly_data(cd, year)
+
+        elements.extend(self._yearly_cover_page(cd, year, yearly_data))
+        elements.append(PageBreak())
+        if config.include_dasha:
+            elements.extend(self._yearly_dasha_section(yearly_data))
+            elements.append(PageBreak())
+        if config.include_transits:
+            elements.extend(self._yearly_transits_section(yearly_data))
+            elements.append(PageBreak())
+        if config.include_monthly:
+            elements.extend(self._yearly_monthly_section(yearly_data))
+            elements.append(PageBreak())
+        if config.include_remedies:
+            elements.extend(self._yearly_remedies_section(yearly_data))
+            elements.append(PageBreak())
+        elements.extend(self._yearly_summary_section(yearly_data))
+
+        doc.build(elements)
+        return buf.getvalue()
+
+    def _compute_yearly_data(self, cd: dict, year: int) -> dict:
+        """Compute all yearly prediction data for a chart and year."""
+        from datetime import datetime, timezone
+        from apps.dasha.service import calculate_vimsopaka, calculate_antardasha, get_current_dasha
+        from apps.transit.service import _calculate_transit_positions, _calculate_aspect
+
+        calculated = cd.get("calculated_data", {})
+        planets = calculated.get("planets", [])
+
+        # Get birth datetime
+        birth_dt = datetime(
+            cd.get("birth_year", 1990),
+            cd.get("birth_month", 1),
+            cd.get("birth_day", 1),
+            cd.get("birth_hour", 0),
+            cd.get("birth_minute", 0),
+        )
+
+        # Calculate Vimshottari dashas
+        class ChartObj:
+            pass
+        chart_obj = ChartObj()
+        chart_obj.birth_year = cd.get("birth_year", 1990)
+        chart_obj.birth_month = cd.get("birth_month", 1)
+        chart_obj.birth_day = cd.get("birth_day", 1)
+        chart_obj.birth_hour = cd.get("birth_hour", 0)
+        chart_obj.birth_minute = cd.get("birth_minute", 0)
+
+        dashas = calculate_vimsopaka(chart_obj)
+
+        # Find mahadasha for the year
+        year_start = datetime(year, 1, 1)
+        year_end = datetime(year, 12, 31)
+
+        current_md = None
+        for d in dashas:
+            if d["start_date"] <= year_end and d["end_date"] >= year_start:
+                current_md = d
+                break
+
+        # Calculate antardashas within the mahadasha
+        antardashas = []
+        if current_md:
+            antardashas = calculate_antardasha(
+                current_md["start_date"],
+                current_md["duration_years"],
+                current_md["planet"],
+            )
+
+        # Filter antardashas that fall within the year
+        year_antardashas = [
+            ad for ad in antardashas
+            if ad["start_date"] <= year_end and ad["end_date"] >= year_start
+        ]
+
+        # Calculate transits for key dates in the year (monthly checkpoints)
+        slow_planets = ["Saturn", "Jupiter", "Rahu", "Ketu"]
+        natal_positions = {p.get("name", "").title(): p for p in planets}
+
+        # Get transits at start of each month
+        monthly_transits = []
+        for month in range(1, 13):
+            check_date = datetime(year, month, 15, tzinfo=timezone.utc)
+            transit_positions = _calculate_transit_positions(check_date)
+            monthly_transits.append({
+                "month": month,
+                "date": check_date,
+                "transit_positions": transit_positions,
+            })
+
+        # Find significant transit events (slow planet sign changes, aspects)
+        transit_events = self._find_transit_events(monthly_transits, natal_positions, year)
+
+        return {
+            "name": cd.get("name", "Native"),
+            "year": year,
+            "birth_dt": birth_dt,
+            "current_mahadasha": current_md,
+            "antardashas": year_antardashas,
+            "natal_positions": natal_positions,
+            "monthly_transits": monthly_transits,
+            "transit_events": transit_events,
+            "slow_planets": slow_planets,
+        }
+
+    def _find_transit_events(self, monthly_transits: list, natal_positions: dict, year: int) -> list:
+        """Find significant transit events for the year."""
+        from apps.transit.service import _calculate_aspect, _interpret_transit
+
+        events = []
+        slow_planets = ["Saturn", "Jupiter", "Rahu", "Ketu"]
+
+        for i, mt in enumerate(monthly_transits):
+            for planet in slow_planets:
+                t_data = mt["transit_positions"].get(planet)
+                if not t_data:
+                    continue
+
+                # Check for sign change (compare with previous month)
+                if i > 0:
+                    prev_data = monthly_transits[i-1]["transit_positions"].get(planet)
+                    if prev_data and t_data["sign"] != prev_data["sign"]:
+                        events.append({
+                            "date": mt["date"],
+                            "type": "sign_change",
+                            "planet": planet,
+                            "from_sign": prev_data["sign"],
+                            "to_sign": t_data["sign"],
+                            "description": f"{planet} enters {t_data['sign']}",
+                        })
+
+                # Check aspects to natal planets
+                for n_name, n_data in natal_positions.items():
+                    aspect = _calculate_aspect(t_data["longitude"], n_data.get("longitude", 0))
+                    if aspect:
+                        house = n_data.get("house")
+                        events.append({
+                            "date": mt["date"],
+                            "type": "aspect",
+                            "planet": planet,
+                            "aspect": aspect,
+                            "affected_planet": n_name,
+                            "affected_house": house,
+                            "description": _interpret_transit(planet, aspect, n_name),
+                        })
+
+        # Deduplicate events (keep first occurrence)
+        seen = set()
+        unique_events = []
+        for e in events:
+            key = (e["type"], e["planet"], e.get("affected_planet"), e.get("from_sign"))
+            if key not in seen:
+                seen.add(key)
+                unique_events.append(e)
+
+        return unique_events
+
+    def _yearly_cover_page(self, cd: dict, year: int, yearly_data: dict) -> list[Any]:
+        st = self._styles
+        name = cd.get("name", "Native")
+        birth_date = f"{cd.get('birth_day', '?')}/{cd.get('birth_month', '?')}/{cd.get('birth_year', '???')}"
+        birth_time = f"{cd.get('birth_hour', 0):.0f}:{cd.get('birth_minute', 0):.0f}"
+
+        elements: list[Any] = []
+
+        # Push content down
+        elements.append(Spacer(1, 2.5 * inch))
+
+        # Branding
+        elements.append(Paragraph("LUCK", st["title"]))
+        elements.append(Spacer(1, 12))
+        elements.append(Paragraph(f"Yearly Prediction {year}", st["subtitle"]))
+
+        # Accent line
+        elements.append(Table(
+            [[""]],
+            colWidths=[CONTENT_WIDTH],
+            style=TableStyle([
+                ("BACKGROUND", (0, 0), (0, 0), ACCENT),
+                ("VALIGN", (0, 0), (0, 0), "TOP"),
+                ("TOPPADDING", (0, 0), (0, 0), 1),
+            ]),
+        ))
+
+        elements.append(Spacer(1, 30))
+
+        # Name and year
+        elements.append(Paragraph(f"<b>{name}</b>", st["title"]))
+        elements.append(Spacer(1, 16))
+
+        # Current mahadasha display
+        md = yearly_data.get("current_mahadasha")
+        if md:
+            md_text = f"<b>Mahadasha:</b> {md['planet']} ({_date_str(md['start_date'])} – {_date_str(md['end_date'])})"
+            elements.append(Paragraph(md_text, ParagraphStyle("md_info", parent=st["body"], fontSize=14, alignment=1, textColor=GOLD)))
+            elements.append(Spacer(1, 8))
+
+        elements.append(Spacer(1, 24))
+
+        # Birth details
+        details = [
+            ("Date of Birth", birth_date),
+            ("Time", birth_time),
+            ("Timezone", cd.get("timezone", "")),
+            ("Year of Prediction", str(year)),
+        ]
+        detail_data = [[Paragraph(f"<b>{lbl}</b>", st["cell"]), Paragraph(str(val), st["cell"])] for lbl, val in details]
+        tbl = Table(detail_data, colWidths=[150, CONTENT_WIDTH - 150])
+        tbl.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 6),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ("LINEBELOW", (0, 0), (-1, -1), 0.5, LIGHT_GRAY),
+            ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+        ]))
+        elements.append(tbl)
+
+        elements.append(Spacer(1, 24))
+        elements.append(Paragraph(
+            f"<i>Generated on {date.today().strftime('%d %B %Y')}</i>",
+            st["small"],
+        ))
+        return elements
+
+    def _yearly_dasha_section(self, yearly_data: dict) -> list[Any]:
+        st = self._styles
+        elements: list[Any] = [
+            Paragraph("Vimshottari Dasha — Year Overview", st["section"]),
+            Spacer(1, 8),
+        ]
+
+        md = yearly_data.get("current_mahadasha")
+        if not md:
+            elements.append(Paragraph("Dasha data not available for this year.", st["body"]))
+            return elements
+
+        elements.append(Paragraph(
+            f"<b>Current Mahadasha: {md['planet']}</b> "
+            f"({_date_str(md['start_date'])} – {_date_str(md['end_date'])})",
+            st["body"],
+        ))
+        elements.append(Spacer(1, 8))
+
+        # Mahadasha planet meaning
+        planet_meanings = {
+            "Sun": "Authority, leadership, father, government, health, vitality.",
+            "Moon": "Emotions, mother, home, public image, mind, comfort.",
+            "Mars": "Energy, courage, siblings, property, competition, surgery.",
+            "Rahu": "Ambition, foreign connections, sudden changes, technology, desires.",
+            "Jupiter": "Wisdom, wealth, children, guru, spirituality, expansion.",
+            "Saturn": "Discipline, career, longevity, delays, hard work, karma.",
+            "Mercury": "Communication, intellect, business, siblings, education.",
+            "Venus": "Relationships, luxury, arts, marriage, vehicles, creativity.",
+            "Ketu": "Spirituality, detachment, past karma, research, mysticism.",
+        }
+        meaning = planet_meanings.get(md["planet"], "")
+        if meaning:
+            elements.append(Paragraph(f"<i>Theme:</i> {meaning}", st["small"]))
+            elements.append(Spacer(1, 12))
+
+        # Antardasha table
+        antardashas = yearly_data.get("antardashas", [])
+        if antardashas:
+            elements.append(Paragraph("Antardasha (Sub-periods) During This Year:", st["body"]))
+            elements.append(Spacer(1, 4))
+
+            rows: list[list[str]] = [
+                ["Sub Lord", "Start Date", "End Date", "Duration (months)"],
+            ]
+            for ad in antardashas:
+                duration_months = round(ad["duration_years"] * 12, 1)
+                rows.append([
+                    ad["planet"].title(),
+                    _date_str(ad["start_date"]),
+                    _date_str(ad["end_date"]),
+                    str(duration_months),
+                ])
+
+            elements.append(_data_table(rows, self._styles))
+            elements.append(Spacer(1, 12))
+
+            # Brief interpretation
+            elements.append(Paragraph(
+                "<b>Key Focus Areas by Antardasha:</b> Each sub-period brings the combined "
+                "influence of the mahadasha lord and antardasha lord. The houses they rule "
+                "and occupy in your birth chart indicate the life areas most activated.",
+                st["small"],
+            ))
+        else:
+            elements.append(Paragraph("No antardasha changes during this year.", st["body"]))
+
+        return elements
+
+    def _yearly_transits_section(self, yearly_data: dict) -> list[Any]:
+        st = self._styles
+        elements: list[Any] = [
+            Paragraph("Major Planetary Transits", st["section"]),
+            Spacer(1, 8),
+        ]
+
+        events = yearly_data.get("transit_events", [])
+        if not events:
+            elements.append(Paragraph("No major transit events detected for this year.", st["body"]))
+            return elements
+
+        # Group by type
+        sign_changes = [e for e in events if e["type"] == "sign_change"]
+        aspects = [e for e in events if e["type"] == "aspect"]
+
+        if sign_changes:
+            elements.append(Paragraph("<b>Slow Planet Sign Changes:</b>", st["body"]))
+            elements.append(Spacer(1, 4))
+
+            rows: list[list[str]] = [
+                ["Date", "Planet", "From", "To", "Significance"],
+            ]
+            for e in sign_changes:
+                rows.append([
+                    _date_str(e["date"]),
+                    e["planet"],
+                    e["from_sign"],
+                    e["to_sign"],
+                    f"{e['planet']} shifts focus to {e['to_sign']} themes",
+                ])
+            elements.append(_data_table(rows, self._styles))
+            elements.append(Spacer(1, 12))
+
+        # Key aspects (limit to most significant)
+        if aspects:
+            elements.append(Paragraph("<b>Significant Aspects:</b>", st["body"]))
+            elements.append(Spacer(1, 4))
+
+            # Prioritize: conjunction, opposition, square, trine, sextile
+            aspect_priority = {"conjunction": 5, "opposition": 4, "square": 3, "trine": 2, "sextile": 1}
+            aspects.sort(key=lambda x: aspect_priority.get(x["aspect"], 0), reverse=True)
+
+            rows: list[list[str]] = [
+                ["Date", "Transiting", "Aspect", "Natal Planet", "House", "Interpretation"],
+            ]
+            for e in aspects[:15]:  # Limit to top 15
+                rows.append([
+                    _date_str(e["date"]),
+                    e["planet"],
+                    e["aspect"].capitalize(),
+                    e["affected_planet"],
+                    str(e.get("affected_house", "–")),
+                    e["description"][:80] + "..." if len(e["description"]) > 80 else e["description"],
+                ])
+            elements.append(_data_table(rows, self._styles))
+            elements.append(Spacer(1, 12))
+
+        # Explanation
+        elements.append(Paragraph(
+            "<b>How to Read Transits:</b> Slow planets (Saturn, Jupiter, Rahu, Ketu) define the "
+            "major themes of the year. Their sign changes mark shifts in long-term focus areas. "
+            "Aspects to natal planets trigger events related to the houses and planets involved. "
+            "Conjunctions intensify, squares challenge, trines support, oppositions require balance.",
+            st["small"],
+        ))
+        return elements
+
+    def _yearly_monthly_section(self, yearly_data: dict) -> list[Any]:
+        st = self._styles
+        elements: list[Any] = [
+            Paragraph("Monthly Highlights", st["section"]),
+            Spacer(1, 8),
+        ]
+
+        monthly = yearly_data.get("monthly_transits", [])
+        events = yearly_data.get("transit_events", [])
+
+        month_names = [
+            "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December"
+        ]
+
+        for i, mt in enumerate(monthly):
+            month_name = month_names[i]
+            month_events = [e for e in events if e["date"].month == mt["date"].month]
+
+            elements.append(Paragraph(f"<b>{month_name}</b>", st["body"]))
+            elements.append(Spacer(1, 2))
+
+            # Key planetary positions
+            t_pos = mt["transit_positions"]
+            slow_planets = yearly_data.get("slow_planets", ["Saturn", "Jupiter", "Rahu", "Ketu"])
+            pos_text = ", ".join([f"{p}: {t_pos.get(p, {}).get('sign', '?')}" for p in slow_planets if p in t_pos])
+            elements.append(Paragraph(f"<i>Slow planets: {pos_text}</i>", st["small"]))
+
+            if month_events:
+                for e in month_events[:3]:  # Limit to 3 events per month
+                    if e["type"] == "sign_change":
+                        elements.append(Paragraph(
+                            f"• {e['planet']} enters {e['to_sign']} — new {e['to_sign'].lower()} themes emerge",
+                            st["body"],
+                        ))
+                    else:
+                        elements.append(Paragraph(
+                            f"• {e['planet']} {e['aspect']} natal {e['affected_planet']} (House {e.get('affected_house', '?')})",
+                            st["body"],
+                        ))
+            else:
+                elements.append(Paragraph("• Steady period — continue ongoing efforts", st["body"]))
+
+            elements.append(Spacer(1, 6))
+
+        return elements
+
+    def _yearly_remedies_section(self, yearly_data: dict) -> list[Any]:
+        st = self._styles
+        elements: list[Any] = [
+            Paragraph("Remedies & Recommendations", st["section"]),
+            Spacer(1, 8),
+        ]
+
+        md = yearly_data.get("current_mahadasha")
+        events = yearly_data.get("transit_events", [])
+
+        # General remedies based on mahadasha
+        dasha_remedies = {
+            "Sun": [
+                "Offer water to the Sun at sunrise (Surya Arghya)",
+                "Chant Gayatri Mantra or Aditya Hridayam",
+                "Wear ruby (if recommended by astrologer)",
+                "Respect father/father figures, serve government/authority",
+            ],
+            "Moon": [
+                "Drink water from silver vessel, wear white on Mondays",
+                "Chant Chandra Mantra: 'Om Som Somaya Namah'",
+                "Wear pearl (if recommended)",
+                "Care for mother, maintain emotional balance, avoid stress",
+            ],
+            "Mars": [
+                "Chant Hanuman Chalisa or Mangal Mantra: 'Om Ang Angarakaya Namah'",
+                "Exercise regularly, channel energy into sports/martial arts",
+                "Wear red coral (if recommended)",
+                "Donate red lentils, help siblings, avoid arguments",
+            ],
+            "Rahu": [
+                "Chant Rahu Mantra: 'Om Raam Rahave Namah' (especially Saturday)",
+                "Wear hessonite/gomed (if recommended)",
+                "Donate blue/black items, help marginalized communities",
+                "Avoid shortcuts, be ethical in ambitions, practice meditation",
+            ],
+            "Jupiter": [
+                "Chant Guru Mantra: 'Om Brim Brihaspataye Namah' (Thursday)",
+                "Wear yellow sapphire (if recommended)",
+                "Study scriptures, teach/share knowledge, respect teachers",
+                "Donate yellow items, turmeric, gold, help children/education",
+            ],
+            "Saturn": [
+                "Chant Shani Mantra: 'Om Sham Shanicharaya Namah' (Saturday)",
+                "Wear blue sapphire (if recommended, with caution)",
+                "Serve elderly, disabled, do charity, maintain discipline",
+                "Donate black sesame, iron, oil; practice patience and humility",
+            ],
+            "Mercury": [
+                "Chant Budh Mantra: 'Om Bum Budhaya Namah' (Wednesday)",
+                "Wear emerald (if recommended)",
+                "Improve communication, learn new skills, write/journal",
+                "Donate green items, help students, care for siblings",
+            ],
+            "Venus": [
+                "Chant Shukra Mantra: 'Om Shum Shukraya Namah' (Friday)",
+                "Wear diamond/white sapphire (if recommended)",
+                "Cultivate arts, maintain relationships, practice gratitude",
+                "Donate white items, rice, sweets; appreciate beauty",
+            ],
+            "Ketu": [
+                "Chant Ketu Mantra: 'Om Kem Ketave Namah' (Tuesday/Saturday)",
+                "Wear cat's eye (if recommended)",
+                "Practice meditation, yoga, study spirituality, let go",
+                "Donate multi-colored items, help spiritual causes, serve animals",
+            ],
+        }
+
+        remedies = dasha_remedies.get(md["planet"] if md else "", [
+            "Follow general daily spiritual practice (meditation, prayer)",
+            "Maintain ethical conduct and help others",
+            "Consult a qualified astrologer for personalized remedies",
+        ])
+
+        elements.append(Paragraph(f"<b>Mahadasha ({md['planet'] if md else 'Unknown'}) Remedies:</b>", st["body"]))
+        elements.append(Spacer(1, 4))
+        for r in remedies:
+            elements.append(Paragraph(f"• {r}", st["body"]))
+        elements.append(Spacer(1, 12))
+
+        # Transit-specific advice
+        saturn_events = [e for e in events if e["planet"] == "Saturn" and e["type"] == "aspect"]
+        jupiter_events = [e for e in events if e["planet"] == "Jupiter" and e["type"] == "aspect"]
+        rahu_ketu_events = [e for e in events if e["planet"] in ("Rahu", "Ketu")]
+
+        if saturn_events:
+            elements.append(Paragraph("<b>Saturn Transit Guidance:</b>", st["body"]))
+            elements.append(Paragraph(
+                "Saturn aspects bring lessons, delays, and the need for disciplined effort. "
+                "Focus on long-term planning, fulfill responsibilities, and avoid shortcuts. "
+                "This is a time for building solid foundations.",
+                st["small"],
+            ))
+            elements.append(Spacer(1, 8))
+
+        if jupiter_events:
+            elements.append(Paragraph("<b>Jupiter Transit Guidance:</b>", st["body"]))
+            elements.append(Paragraph(
+                "Jupiter aspects bring opportunities, expansion, and wisdom. "
+                "Be open to learning, teaching, and new experiences. "
+                "Financial growth possible through ethical means.",
+                st["small"],
+            ))
+            elements.append(Spacer(1, 8))
+
+        if rahu_ketu_events:
+            elements.append(Paragraph("<b>Rahu/Ketu Transit Guidance:</b>", st["body"]))
+            elements.append(Paragraph(
+                "Rahu brings sudden changes, ambitions, and foreign connections. "
+                "Ketu brings spiritual insights, detachment, and past karma resolution. "
+                "Stay grounded, avoid impulsive decisions, and embrace inner growth.",
+                st["small"],
+            ))
+            elements.append(Spacer(1, 8))
+
+        elements.append(Paragraph(
+            "<i>Disclaimer: These are general Vedic astrology guidelines. "
+            "Individual results vary based on full birth chart analysis. "
+            "Consult a qualified astrologer before starting any remedy (gemstones, mantras, etc.).</i>",
+            st["small"],
+        ))
+        return elements
+
+    def _yearly_summary_section(self, yearly_data: dict) -> list[Any]:
+        st = self._styles
+        elements: list[Any] = [
+            Paragraph("Year Summary & Outlook", st["section"]),
+            Spacer(1, 8),
+        ]
+
+        name = yearly_data.get("name", "Native")
+        year = yearly_data.get("year", 2024)
+        md = yearly_data.get("current_mahadasha")
+        events = yearly_data.get("transit_events", [])
+
+        elements.append(Paragraph(
+            f"<b>{name}</b>, the year <b>{year}</b> is shaped primarily by the "
+            f"<b>{md['planet'] if md else 'Unknown'} Mahadasha</b> "
+            f"and the transits of slow-moving planets.",
+            st["body"],
+        ))
+        elements.append(Spacer(1, 12))
+
+        # Key themes
+        themes = []
+        if md:
+            theme_map = {
+                "Sun": "Leadership, recognition, health, authority",
+                "Moon": "Emotions, home, mother, public connection",
+                "Mars": "Action, courage, property, siblings",
+                "Rahu": "Ambition, innovation, foreign links, desires",
+                "Jupiter": "Growth, wisdom, wealth, children, spirituality",
+                "Saturn": "Discipline, career, karma, longevity, structure",
+                "Mercury": "Communication, intellect, business, education",
+                "Venus": "Relationships, creativity, luxury, marriage",
+                "Ketu": "Spirituality, detachment, research, liberation",
+            }
+            themes.append(theme_map.get(md["planet"], "General transformation"))
+
+        # Transit themes
+        transit_planets = set(e["planet"] for e in events if e["type"] == "sign_change")
+        if "Saturn" in transit_planets:
+            themes.append("Saturn sign change — structural shifts in life")
+        if "Jupiter" in transit_planets:
+            themes.append("Jupiter sign change — new growth opportunities")
+        if "Rahu" in transit_planets or "Ketu" in transit_planets:
+            themes.append("Rahu/Ketu axis shift — karmic redirection")
+
+        if themes:
+            elements.append(Paragraph("<b>Key Themes for the Year:</b>", st["body"]))
+            for t in themes:
+                elements.append(Paragraph(f"• {t}", st["body"]))
+            elements.append(Spacer(1, 12))
+
+        # Final guidance
+        elements.append(Paragraph(
+            "The stars incline, they do not compel. Your free will, choices, and actions "
+            "determine how these cosmic influences manifest. Use this forecast as a map — "
+            "not a mandate. Stay conscious, act with integrity, and trust the journey.",
+            st["small"],
+        ))
+        elements.append(Spacer(1, 16))
+        elements.append(Paragraph(
+            f"<i>— Generated by <b>Luck</b> • {date.today().strftime('%d %B %Y')}</i>",
+            st["footer"],
+        ))
+        return elements
+
+    # ════════════════════════════════════════════════════════════════════════
     # KUNDALI MATCHING REPORT METHODS
     # ════════════════════════════════════════════════════════════════════════
 
@@ -857,6 +1477,626 @@ class ReportService:
             "Remember: Vedic astrology provides guidance, not determinism. "
             "A successful relationship is built on mutual respect, communication, and shared values. "
             "This report is a tool for understanding potential dynamics — your free will shapes the outcome.",
+            st["small"],
+        ))
+        elements.append(Spacer(1, 16))
+        elements.append(Paragraph(
+            f"<i>— Generated by <b>Luck</b> • {date.today().strftime('%d %B %Y')}</i>",
+            st["footer"],
+        ))
+        return elements
+
+    # ════════════════════════════════════════════════════════════════════════
+    # YEARLY PREDICTION REPORT METHODS
+    # ════════════════════════════════════════════════════════════════════════
+
+    def generate_yearly(self, config: YearlyPredictionConfig) -> bytes:
+        """Build a Yearly Prediction PDF report and return raw bytes."""
+        buf = io.BytesIO()
+        doc = SimpleDocTemplate(
+            buf,
+            pagesize=A4,
+            leftMargin=LEFT_MARGIN,
+            rightMargin=RIGHT_MARGIN,
+            topMargin=TOP_MARGIN,
+            bottomMargin=BOTTOM_MARGIN,
+            title=f"Yearly Prediction {config.year}",
+            author="Luck",
+        )
+
+        elements: list[Any] = []
+        cd = config.chart_data
+        year = config.year
+
+        # Calculate yearly data
+        yearly_data = self._compute_yearly_data(cd, year)
+
+        elements.extend(self._yearly_cover_page(cd, year, yearly_data))
+        elements.append(PageBreak())
+        if config.include_dasha:
+            elements.extend(self._yearly_dasha_section(yearly_data))
+            elements.append(PageBreak())
+        if config.include_transits:
+            elements.extend(self._yearly_transits_section(yearly_data))
+            elements.append(PageBreak())
+        if config.include_monthly:
+            elements.extend(self._yearly_monthly_section(yearly_data))
+            elements.append(PageBreak())
+        if config.include_remedies:
+            elements.extend(self._yearly_remedies_section(yearly_data))
+            elements.append(PageBreak())
+        elements.extend(self._yearly_summary_section(yearly_data))
+
+        doc.build(elements)
+        return buf.getvalue()
+
+    def _compute_yearly_data(self, cd: dict, year: int) -> dict:
+        """Compute all yearly prediction data for a chart and year."""
+        from datetime import datetime, timezone
+        from apps.dasha.service import calculate_vimsopaka, calculate_antardasha, get_current_dasha
+        from apps.transit.service import _calculate_transit_positions, _calculate_aspect
+
+        calculated = cd.get("calculated_data", {})
+        planets = calculated.get("planets", [])
+
+        # Get birth datetime
+        birth_dt = datetime(
+            cd.get("birth_year", 1990),
+            cd.get("birth_month", 1),
+            cd.get("birth_day", 1),
+            cd.get("birth_hour", 0),
+            cd.get("birth_minute", 0),
+        )
+
+        # Calculate Vimshottari dashas
+        class ChartObj:
+            pass
+        chart_obj = ChartObj()
+        chart_obj.birth_year = cd.get("birth_year", 1990)
+        chart_obj.birth_month = cd.get("birth_month", 1)
+        chart_obj.birth_day = cd.get("birth_day", 1)
+        chart_obj.birth_hour = cd.get("birth_hour", 0)
+        chart_obj.birth_minute = cd.get("birth_minute", 0)
+
+        dashas = calculate_vimsopaka(chart_obj)
+
+        # Find mahadasha for the year
+        year_start = datetime(year, 1, 1)
+        year_end = datetime(year, 12, 31)
+
+        current_md = None
+        for d in dashas:
+            if d["start_date"] <= year_end and d["end_date"] >= year_start:
+                current_md = d
+                break
+
+        # Calculate antardashas within the mahadasha
+        antardashas = []
+        if current_md:
+            antardashas = calculate_antardasha(
+                current_md["start_date"],
+                current_md["duration_years"],
+                current_md["planet"],
+            )
+
+        # Filter antardashas that fall within the year
+        year_antardashas = [
+            ad for ad in antardashas
+            if ad["start_date"] <= year_end and ad["end_date"] >= year_start
+        ]
+
+        # Calculate transits for key dates in the year (monthly checkpoints)
+        slow_planets = ["Saturn", "Jupiter", "Rahu", "Ketu"]
+        natal_positions = {p.get("name", "").title(): p for p in planets}
+
+        # Get transits at start of each month
+        monthly_transits = []
+        for month in range(1, 13):
+            check_date = datetime(year, month, 15, tzinfo=timezone.utc)
+            transit_positions = _calculate_transit_positions(check_date)
+            monthly_transits.append({
+                "month": month,
+                "date": check_date,
+                "transit_positions": transit_positions,
+            })
+
+        # Find significant transit events (slow planet sign changes, aspects)
+        transit_events = self._find_transit_events(monthly_transits, natal_positions, year)
+
+        return {
+            "name": cd.get("name", "Native"),
+            "year": year,
+            "birth_dt": birth_dt,
+            "current_mahadasha": current_md,
+            "antardashas": year_antardashas,
+            "natal_positions": natal_positions,
+            "monthly_transits": monthly_transits,
+            "transit_events": transit_events,
+            "slow_planets": slow_planets,
+        }
+
+    def _find_transit_events(self, monthly_transits: list, natal_positions: dict, year: int) -> list:
+        """Find significant transit events for the year."""
+        from apps.transit.service import _calculate_aspect, _interpret_transit
+
+        events = []
+        slow_planets = ["Saturn", "Jupiter", "Rahu", "Ketu"]
+
+        for i, mt in enumerate(monthly_transits):
+            for planet in slow_planets:
+                t_data = mt["transit_positions"].get(planet)
+                if not t_data:
+                    continue
+
+                # Check for sign change (compare with previous month)
+                if i > 0:
+                    prev_data = monthly_transits[i-1]["transit_positions"].get(planet)
+                    if prev_data and t_data["sign"] != prev_data["sign"]:
+                        events.append({
+                            "date": mt["date"],
+                            "type": "sign_change",
+                            "planet": planet,
+                            "from_sign": prev_data["sign"],
+                            "to_sign": t_data["sign"],
+                            "description": f"{planet} enters {t_data['sign']}",
+                        })
+
+                # Check aspects to natal planets
+                for n_name, n_data in natal_positions.items():
+                    aspect = _calculate_aspect(t_data["longitude"], n_data.get("longitude", 0))
+                    if aspect:
+                        house = n_data.get("house")
+                        events.append({
+                            "date": mt["date"],
+                            "type": "aspect",
+                            "planet": planet,
+                            "aspect": aspect,
+                            "affected_planet": n_name,
+                            "affected_house": house,
+                            "description": _interpret_transit(planet, aspect, n_name),
+                        })
+
+        # Deduplicate events (keep first occurrence)
+        seen = set()
+        unique_events = []
+        for e in events:
+            key = (e["type"], e["planet"], e.get("affected_planet"), e.get("from_sign"))
+            if key not in seen:
+                seen.add(key)
+                unique_events.append(e)
+
+        return unique_events
+
+    def _yearly_cover_page(self, cd: dict, year: int, yearly_data: dict) -> list[Any]:
+        st = self._styles
+        name = cd.get("name", "Native")
+        birth_date = f"{cd.get('birth_day', '?')}/{cd.get('birth_month', '?')}/{cd.get('birth_year', '???')}"
+        birth_time = f"{cd.get('birth_hour', 0):.0f}:{cd.get('birth_minute', 0):.0f}"
+
+        elements: list[Any] = []
+
+        # Push content down
+        elements.append(Spacer(1, 2.5 * inch))
+
+        # Branding
+        elements.append(Paragraph("LUCK", st["title"]))
+        elements.append(Spacer(1, 12))
+        elements.append(Paragraph(f"Yearly Prediction {year}", st["subtitle"]))
+
+        # Accent line
+        elements.append(Table(
+            [[""]],
+            colWidths=[CONTENT_WIDTH],
+            style=TableStyle([
+                ("BACKGROUND", (0, 0), (0, 0), ACCENT),
+                ("VALIGN", (0, 0), (0, 0), "TOP"),
+                ("TOPPADDING", (0, 0), (0, 0), 1),
+            ]),
+        ))
+
+        elements.append(Spacer(1, 30))
+
+        # Name and year
+        elements.append(Paragraph(f"<b>{name}</b>", st["title"]))
+        elements.append(Spacer(1, 16))
+
+        # Current mahadasha display
+        md = yearly_data.get("current_mahadasha")
+        if md:
+            md_text = f"<b>Mahadasha:</b> {md['planet']} ({_date_str(md['start_date'])} – {_date_str(md['end_date'])})"
+            elements.append(Paragraph(md_text, ParagraphStyle("md_info", parent=st["body"], fontSize=14, alignment=1, textColor=GOLD)))
+            elements.append(Spacer(1, 8))
+
+        elements.append(Spacer(1, 24))
+
+        # Birth details
+        details = [
+            ("Date of Birth", birth_date),
+            ("Time", birth_time),
+            ("Timezone", cd.get("timezone", "")),
+            ("Year of Prediction", str(year)),
+        ]
+        detail_data = [[Paragraph(f"<b>{lbl}</b>", st["cell"]), Paragraph(str(val), st["cell"])] for lbl, val in details]
+        tbl = Table(detail_data, colWidths=[150, CONTENT_WIDTH - 150])
+        tbl.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 6),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ("LINEBELOW", (0, 0), (-1, -1), 0.5, LIGHT_GRAY),
+            ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+        ]))
+        elements.append(tbl)
+
+        elements.append(Spacer(1, 24))
+        elements.append(Paragraph(
+            f"<i>Generated on {date.today().strftime('%d %B %Y')}</i>",
+            st["small"],
+        ))
+        return elements
+
+    def _yearly_dasha_section(self, yearly_data: dict) -> list[Any]:
+        st = self._styles
+        elements: list[Any] = [
+            Paragraph("Vimshottari Dasha — Year Overview", st["section"]),
+            Spacer(1, 8),
+        ]
+
+        md = yearly_data.get("current_mahadasha")
+        if not md:
+            elements.append(Paragraph("Dasha data not available for this year.", st["body"]))
+            return elements
+
+        elements.append(Paragraph(
+            f"<b>Current Mahadasha: {md['planet']}</b> "
+            f"({_date_str(md['start_date'])} – {_date_str(md['end_date'])})",
+            st["body"],
+        ))
+        elements.append(Spacer(1, 8))
+
+        # Mahadasha planet meaning
+        planet_meanings = {
+            "Sun": "Authority, leadership, father, government, health, vitality.",
+            "Moon": "Emotions, mother, home, public image, mind, comfort.",
+            "Mars": "Energy, courage, siblings, property, competition, surgery.",
+            "Rahu": "Ambition, foreign connections, sudden changes, technology, desires.",
+            "Jupiter": "Wisdom, wealth, children, guru, spirituality, expansion.",
+            "Saturn": "Discipline, career, longevity, delays, hard work, karma.",
+            "Mercury": "Communication, intellect, business, siblings, education.",
+            "Venus": "Relationships, luxury, arts, marriage, vehicles, creativity.",
+            "Ketu": "Spirituality, detachment, past karma, research, mysticism.",
+        }
+        meaning = planet_meanings.get(md["planet"], "")
+        if meaning:
+            elements.append(Paragraph(f"<i>Theme:</i> {meaning}", st["small"]))
+            elements.append(Spacer(1, 12))
+
+        # Antardasha table
+        antardashas = yearly_data.get("antardashas", [])
+        if antardashas:
+            elements.append(Paragraph("Antardasha (Sub-periods) During This Year:", st["body"]))
+            elements.append(Spacer(1, 4))
+
+            rows: list[list[str]] = [
+                ["Sub Lord", "Start Date", "End Date", "Duration (months)"],
+            ]
+            for ad in antardashas:
+                duration_months = round(ad["duration_years"] * 12, 1)
+                rows.append([
+                    ad["planet"].title(),
+                    _date_str(ad["start_date"]),
+                    _date_str(ad["end_date"]),
+                    str(duration_months),
+                ])
+
+            elements.append(_data_table(rows, self._styles))
+            elements.append(Spacer(1, 12))
+
+            # Brief interpretation
+            elements.append(Paragraph(
+                "<b>Key Focus Areas by Antardasha:</b> Each sub-period brings the combined "
+                "influence of the mahadasha lord and antardasha lord. The houses they rule "
+                "and occupy in your birth chart indicate the life areas most activated.",
+                st["small"],
+            ))
+        else:
+            elements.append(Paragraph("No antardasha changes during this year.", st["body"]))
+
+        return elements
+
+    def _yearly_transits_section(self, yearly_data: dict) -> list[Any]:
+        st = self._styles
+        elements: list[Any] = [
+            Paragraph("Major Planetary Transits", st["section"]),
+            Spacer(1, 8),
+        ]
+
+        events = yearly_data.get("transit_events", [])
+        if not events:
+            elements.append(Paragraph("No major transit events detected for this year.", st["body"]))
+            return elements
+
+        # Group by type
+        sign_changes = [e for e in events if e["type"] == "sign_change"]
+        aspects = [e for e in events if e["type"] == "aspect"]
+
+        if sign_changes:
+            elements.append(Paragraph("<b>Slow Planet Sign Changes:</b>", st["body"]))
+            elements.append(Spacer(1, 4))
+
+            rows: list[list[str]] = [
+                ["Date", "Planet", "From", "To", "Significance"],
+            ]
+            for e in sign_changes:
+                rows.append([
+                    _date_str(e["date"]),
+                    e["planet"],
+                    e["from_sign"],
+                    e["to_sign"],
+                    f"{e['planet']} shifts focus to {e['to_sign']} themes",
+                ])
+            elements.append(_data_table(rows, self._styles))
+            elements.append(Spacer(1, 12))
+
+        # Key aspects (limit to most significant)
+        if aspects:
+            elements.append(Paragraph("<b>Significant Aspects:</b>", st["body"]))
+            elements.append(Spacer(1, 4))
+
+            # Prioritize: conjunction, opposition, square, trine, sextile
+            aspect_priority = {"conjunction": 5, "opposition": 4, "square": 3, "trine": 2, "sextile": 1}
+            aspects.sort(key=lambda x: aspect_priority.get(x["aspect"], 0), reverse=True)
+
+            rows: list[list[str]] = [
+                ["Date", "Transiting", "Aspect", "Natal Planet", "House", "Interpretation"],
+            ]
+            for e in aspects[:15]:  # Limit to top 15
+                rows.append([
+                    _date_str(e["date"]),
+                    e["planet"],
+                    e["aspect"].capitalize(),
+                    e["affected_planet"],
+                    str(e.get("affected_house", "–")),
+                    e["description"][:80] + "..." if len(e["description"]) > 80 else e["description"],
+                ])
+            elements.append(_data_table(rows, self._styles))
+            elements.append(Spacer(1, 12))
+
+        # Explanation
+        elements.append(Paragraph(
+            "<b>How to Read Transits:</b> Slow planets (Saturn, Jupiter, Rahu, Ketu) define the "
+            "major themes of the year. Their sign changes mark shifts in long-term focus areas. "
+            "Aspects to natal planets trigger events related to the houses and planets involved. "
+            "Conjunctions intensify, squares challenge, trines support, oppositions require balance.",
+            st["small"],
+        ))
+        return elements
+
+    def _yearly_monthly_section(self, yearly_data: dict) -> list[Any]:
+        st = self._styles
+        elements: list[Any] = [
+            Paragraph("Monthly Highlights", st["section"]),
+            Spacer(1, 8),
+        ]
+
+        monthly = yearly_data.get("monthly_transits", [])
+        events = yearly_data.get("transit_events", [])
+
+        month_names = [
+            "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December"
+        ]
+
+        for i, mt in enumerate(monthly):
+            month_name = month_names[i]
+            month_events = [e for e in events if e["date"].month == mt["date"].month]
+
+            elements.append(Paragraph(f"<b>{month_name}</b>", st["body"]))
+            elements.append(Spacer(1, 2))
+
+            # Key planetary positions
+            t_pos = mt["transit_positions"]
+            slow_planets = yearly_data.get("slow_planets", ["Saturn", "Jupiter", "Rahu", "Ketu"])
+            pos_text = ", ".join([f"{p}: {t_pos.get(p, {}).get('sign', '?')}" for p in slow_planets if p in t_pos])
+            elements.append(Paragraph(f"<i>Slow planets: {pos_text}</i>", st["small"]))
+
+            if month_events:
+                for e in month_events[:3]:  # Limit to 3 events per month
+                    if e["type"] == "sign_change":
+                        elements.append(Paragraph(
+                            f"• {e['planet']} enters {e['to_sign']} — new {e['to_sign'].lower()} themes emerge",
+                            st["body"],
+                        ))
+                    else:
+                        elements.append(Paragraph(
+                            f"• {e['planet']} {e['aspect']} natal {e['affected_planet']} (House {e.get('affected_house', '?')})",
+                            st["body"],
+                        ))
+            else:
+                elements.append(Paragraph("• Steady period — continue ongoing efforts", st["body"]))
+
+            elements.append(Spacer(1, 6))
+
+        return elements
+
+    def _yearly_remedies_section(self, yearly_data: dict) -> list[Any]:
+        st = self._styles
+        elements: list[Any] = [
+            Paragraph("Remedies & Recommendations", st["section"]),
+            Spacer(1, 8),
+        ]
+
+        md = yearly_data.get("current_mahadasha")
+        events = yearly_data.get("transit_events", [])
+
+        # General remedies based on mahadasha
+        dasha_remedies = {
+            "Sun": [
+                "Offer water to the Sun at sunrise (Surya Arghya)",
+                "Chant Gayatri Mantra or Aditya Hridayam",
+                "Wear ruby (if recommended by astrologer)",
+                "Respect father/father figures, serve government/authority",
+            ],
+            "Moon": [
+                "Drink water from silver vessel, wear white on Mondays",
+                "Chant Chandra Mantra: 'Om Som Somaya Namah'",
+                "Wear pearl (if recommended)",
+                "Care for mother, maintain emotional balance, avoid stress",
+            ],
+            "Mars": [
+                "Chant Hanuman Chalisa or Mangal Mantra: 'Om Ang Angarakaya Namah'",
+                "Exercise regularly, channel energy into sports/martial arts",
+                "Wear red coral (if recommended)",
+                "Donate red lentils, help siblings, avoid arguments",
+            ],
+            "Rahu": [
+                "Chant Rahu Mantra: 'Om Raam Rahave Namah' (especially Saturday)",
+                "Wear hessonite/gomed (if recommended)",
+                "Donate blue/black items, help marginalized communities",
+                "Avoid shortcuts, be ethical in ambitions, practice meditation",
+            ],
+            "Jupiter": [
+                "Chant Guru Mantra: 'Om Brim Brihaspataye Namah' (Thursday)",
+                "Wear yellow sapphire (if recommended)",
+                "Study scriptures, teach/share knowledge, respect teachers",
+                "Donate yellow items, turmeric, gold, help children/education",
+            ],
+            "Saturn": [
+                "Chant Shani Mantra: 'Om Sham Shanicharaya Namah' (Saturday)",
+                "Wear blue sapphire (if recommended, with caution)",
+                "Serve elderly, disabled, do charity, maintain discipline",
+                "Donate black sesame, iron, oil; practice patience and humility",
+            ],
+            "Mercury": [
+                "Chant Budh Mantra: 'Om Bum Budhaya Namah' (Wednesday)",
+                "Wear emerald (if recommended)",
+                "Improve communication, learn new skills, write/journal",
+                "Donate green items, help students, care for siblings",
+            ],
+            "Venus": [
+                "Chant Shukra Mantra: 'Om Shum Shukraya Namah' (Friday)",
+                "Wear diamond/white sapphire (if recommended)",
+                "Cultivate arts, maintain relationships, practice gratitude",
+                "Donate white items, rice, sweets; appreciate beauty",
+            ],
+            "Ketu": [
+                "Chant Ketu Mantra: 'Om Kem Ketave Namah' (Tuesday/Saturday)",
+                "Wear cat's eye (if recommended)",
+                "Practice meditation, yoga, study spirituality, let go",
+                "Donate multi-colored items, help spiritual causes, serve animals",
+            ],
+        }
+
+        remedies = dasha_remedies.get(md["planet"] if md else "", [
+            "Follow general daily spiritual practice (meditation, prayer)",
+            "Maintain ethical conduct and help others",
+            "Consult a qualified astrologer for personalized remedies",
+        ])
+
+        elements.append(Paragraph(f"<b>Mahadasha ({md['planet'] if md else 'Unknown'}) Remedies:</b>", st["body"]))
+        elements.append(Spacer(1, 4))
+        for r in remedies:
+            elements.append(Paragraph(f"• {r}", st["body"]))
+        elements.append(Spacer(1, 12))
+
+        # Transit-specific advice
+        saturn_events = [e for e in events if e["planet"] == "Saturn" and e["type"] == "aspect"]
+        jupiter_events = [e for e in events if e["planet"] == "Jupiter" and e["type"] == "aspect"]
+        rahu_ketu_events = [e for e in events if e["planet"] in ("Rahu", "Ketu")]
+
+        if saturn_events:
+            elements.append(Paragraph("<b>Saturn Transit Guidance:</b>", st["body"]))
+            elements.append(Paragraph(
+                "Saturn aspects bring lessons, delays, and the need for disciplined effort. "
+                "Focus on long-term planning, fulfill responsibilities, and avoid shortcuts. "
+                "This is a time for building solid foundations.",
+                st["small"],
+            ))
+            elements.append(Spacer(1, 8))
+
+        if jupiter_events:
+            elements.append(Paragraph("<b>Jupiter Transit Guidance:</b>", st["body"]))
+            elements.append(Paragraph(
+                "Jupiter aspects bring opportunities, expansion, and wisdom. "
+                "Be open to learning, teaching, and new experiences. "
+                "Financial growth possible through ethical means.",
+                st["small"],
+            ))
+            elements.append(Spacer(1, 8))
+
+        if rahu_ketu_events:
+            elements.append(Paragraph("<b>Rahu/Ketu Transit Guidance:</b>", st["body"]))
+            elements.append(Paragraph(
+                "Rahu brings sudden changes, ambitions, and foreign connections. "
+                "Ketu brings spiritual insights, detachment, and past karma resolution. "
+                "Stay grounded, avoid impulsive decisions, and embrace inner growth.",
+                st["small"],
+            ))
+            elements.append(Spacer(1, 8))
+
+        elements.append(Paragraph(
+            "<i>Disclaimer: These are general Vedic astrology guidelines. "
+            "Individual results vary based on full birth chart analysis. "
+            "Consult a qualified astrologer before starting any remedy (gemstones, mantras, etc.).</i>",
+            st["small"],
+        ))
+        return elements
+
+    def _yearly_summary_section(self, yearly_data: dict) -> list[Any]:
+        st = self._styles
+        elements: list[Any] = [
+            Paragraph("Year Summary & Outlook", st["section"]),
+            Spacer(1, 8),
+        ]
+
+        name = yearly_data.get("name", "Native")
+        year = yearly_data.get("year", 2024)
+        md = yearly_data.get("current_mahadasha")
+        events = yearly_data.get("transit_events", [])
+
+        elements.append(Paragraph(
+            f"<b>{name}</b>, the year <b>{year}</b> is shaped primarily by the "
+            f"<b>{md['planet'] if md else 'Unknown'} Mahadasha</b> "
+            f"and the transits of slow-moving planets.",
+            st["body"],
+        ))
+        elements.append(Spacer(1, 12))
+
+        # Key themes
+        themes = []
+        if md:
+            theme_map = {
+                "Sun": "Leadership, recognition, health, authority",
+                "Moon": "Emotions, home, mother, public connection",
+                "Mars": "Action, courage, property, siblings",
+                "Rahu": "Ambition, innovation, foreign links, desires",
+                "Jupiter": "Growth, wisdom, wealth, children, spirituality",
+                "Saturn": "Discipline, career, karma, longevity, structure",
+                "Mercury": "Communication, intellect, business, education",
+                "Venus": "Relationships, creativity, luxury, marriage",
+                "Ketu": "Spirituality, detachment, research, liberation",
+            }
+            themes.append(theme_map.get(md["planet"], "General transformation"))
+
+        # Transit themes
+        transit_planets = set(e["planet"] for e in events if e["type"] == "sign_change")
+        if "Saturn" in transit_planets:
+            themes.append("Saturn sign change — structural shifts in life")
+        if "Jupiter" in transit_planets:
+            themes.append("Jupiter sign change — new growth opportunities")
+        if "Rahu" in transit_planets or "Ketu" in transit_planets:
+            themes.append("Rahu/Ketu axis shift — karmic redirection")
+
+        if themes:
+            elements.append(Paragraph("<b>Key Themes for the Year:</b>", st["body"]))
+            for t in themes:
+                elements.append(Paragraph(f"• {t}", st["body"]))
+            elements.append(Spacer(1, 12))
+
+        # Final guidance
+        elements.append(Paragraph(
+            "The stars incline, they do not compel. Your free will, choices, and actions "
+            "determine how these cosmic influences manifest. Use this forecast as a map — "
+            "not a mandate. Stay conscious, act with integrity, and trust the journey.",
             st["small"],
         ))
         elements.append(Spacer(1, 16))

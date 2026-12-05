@@ -68,7 +68,7 @@
 | R1 | PDF generation engine (reportlab) | ✅ | (existing) | ✅ |
 | R2 | Birth chart report template | ✅ | (existing) | ✅ |
 | R3 | Kundali matching report | ✅ | (new commit) | ✅ |
-| R4 | Yearly prediction report | ⬜ | | |
+| R4 | Yearly prediction report | ✅ | (new commit) | ✅ |
 | R5 | White-label branding on reports | ⬜ | | |
 | R6 | Multi-language report generation | ⬜ | | |
 | R7 | Async report generation + notification | ⬜ | | |
@@ -206,5 +206,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-05 (after R3 complete - Kundali matching report implemented, 245 tests passing)*
+*Last Updated: 2026-12-05 (after R4 complete - Yearly prediction report implemented, 245 tests passing)*
 *Next Review: After each commit*

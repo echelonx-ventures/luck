@@ -1,4 +1,4 @@
-"""Report generation API endpoints — PDF birth chart and matching reports."""
+"""Report generation API endpoints — PDF birth chart, matching, and yearly prediction reports."""
 import logging
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
@@ -10,7 +10,7 @@ from core.database import get_db
 from apps.chart.models import BirthChart
 from apps.astrology.matchmaking import match_kundlis, get_nakshatra
 from apps.reports.service import ReportService
-from apps.reports.schemas import MatchReportConfig, ReportConfig
+from apps.reports.schemas import MatchReportConfig, ReportConfig, YearlyPredictionConfig
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/reports", tags=["reports"])
@@ -29,6 +29,15 @@ class MatchReportRequest(BaseModel):
     chart_id_2: str
     include_manglik: bool = True
     include_detailed_breakdown: bool = True
+
+
+class YearlyPredictionRequest(BaseModel):
+    chart_id: str
+    year: int
+    include_transits: bool = True
+    include_dasha: bool = True
+    include_monthly: bool = True
+    include_remedies: bool = True
 
 
 @router.post("/chart", response_class=Response)
@@ -177,5 +186,36 @@ async def generate_match_report(body: MatchReportRequest, db: AsyncSession = Dep
         media_type="application/pdf",
         headers={
             "Content-Disposition": f'attachment; filename="{name1}_{name2}_matching_report.pdf"'
+        },
+    )
+
+
+@router.post("/yearly", response_class=Response)
+async def generate_yearly_report(body: YearlyPredictionRequest, db: AsyncSession = Depends(get_db)):
+    """Generate a Yearly Prediction PDF report for a birth chart."""
+    result = await db.execute(
+        select(BirthChart).where(BirthChart.id == body.chart_id)
+    )
+    chart = result.scalar_one_or_none()
+    if not chart:
+        raise HTTPException(status_code=404, detail="Chart not found")
+
+    config = YearlyPredictionConfig(
+        chart_data=chart.chart_data or {},
+        year=body.year,
+        include_transits=body.include_transits,
+        include_dasha=body.include_dasha,
+        include_monthly=body.include_monthly,
+        include_remedies=body.include_remedies,
+    )
+    report_service = ReportService()
+    pdf_bytes = report_service.generate_yearly(config)
+
+    name = chart.name.replace(" ", "_")
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{name}_yearly_{body.year}_report.pdf"'
         },
     )

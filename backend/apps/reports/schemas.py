@@ -33,6 +33,17 @@ class MatchReportConfig(BaseModel):
     include_detailed_breakdown: bool = True
 
 
+class YearlyPredictionConfig(BaseModel):
+    """Configuration for generating a Yearly Prediction PDF report."""
+
+    chart_data: dict = Field(..., description="Birth chart data")
+    year: int = Field(..., ge=1900, le=2100, description="Year for prediction")
+    include_transits: bool = True
+    include_dasha: bool = True
+    include_monthly: bool = True
+    include_remedies: bool = True
+
+
 class ReportResult(BaseModel):
     """Result of a PDF report generation."""
 
