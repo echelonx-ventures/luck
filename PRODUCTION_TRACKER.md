@@ -115,7 +115,7 @@
 | # | Task | Status | Commit | Verified |
 |---|------|--------|--------|----------|
 | F1 | Chart detail page (/charts/[id]) with visualization | ✅ | 9040d25 | ✅ |
-| F2 | Predictions page with AI display + transit timeline | ⬜ | | |
+| F2 | Predictions page with AI display + transit timeline | ✅ | 948f1d2 | ✅ |
 | F3 | Matching page (Kundali compatibility UI) | ⬜ | | |
 | F4 | Chat page (WebSocket UI + human booking) | ⬜ | | |
 | F5 | Billing page (plan selector, payment form, invoices) | ⬜ | | |
@@ -206,5 +206,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-05 (F1 complete - Chart detail page with SVG visualization, zodiac wheel, planet positions, house cusps, collapsible details; all 245 backend tests + 3 frontend tests passing)*
+*Last Updated: 2026-12-05 (F2 complete - Predictions page with transit timeline, dasha periods, yogas, AI astrologer chat; all 245 backend tests + 3 frontend tests passing)*
 *Next Review: After each commit*
