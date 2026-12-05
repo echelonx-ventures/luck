@@ -114,7 +114,7 @@
 ### Phase 4: Frontend & Polish (P3) — Week 15-18
 | # | Task | Status | Commit | Verified |
 |---|------|--------|--------|----------|
-| F1 | Chart detail page (/charts/[id]) with visualization | ⬜ | | |
+| F1 | Chart detail page (/charts/[id]) with visualization | ✅ | 9040d25 | ✅ |
 | F2 | Predictions page with AI display + transit timeline | ⬜ | | |
 | F3 | Matching page (Kundali compatibility UI) | ⬜ | | |
 | F4 | Chat page (WebSocket UI + human booking) | ⬜ | | |
@@ -206,5 +206,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-05 (after CI1-CI6 complete - CI pipeline with backend/frontend tests, migration rollback testing, E2E Playwright tests, security scanning with Semgrep/Trivy/pip-audit/npm-audit, staging deployment, performance benchmarks; all 245 tests passing)*
+*Last Updated: 2026-12-05 (F1 complete - Chart detail page with SVG visualization, zodiac wheel, planet positions, house cusps, collapsible details; all 245 backend tests + 3 frontend tests passing)*
 *Next Review: After each commit*
