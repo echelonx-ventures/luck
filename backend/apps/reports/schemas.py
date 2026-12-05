@@ -5,6 +5,21 @@ from pydantic import BaseModel, Field, field_validator
 from core.xss import sanitize_plain_text
 
 
+class WhiteLabelConfig(BaseModel):
+    """White-label branding configuration for reports."""
+
+    company_name: str = Field(default="Luck", description="Company/brand name")
+    company_tagline: str = Field(default="Vedic Astrology Platform", description="Company tagline")
+    logo_url: str | None = Field(default=None, description="URL to logo image (PNG/JPG)")
+    primary_color: str = Field(default="#e94560", description="Primary brand color (hex)")
+    secondary_color: str = Field(default="#1a1a2e", description="Secondary brand color (hex)")
+    accent_color: str = Field(default="#d4a843", description="Accent color for highlights (hex)")
+    font_family: str = Field(default="Helvetica", description="Font family (Helvetica, Times-Roman, Courier)")
+    footer_text: str | None = Field(default=None, description="Custom footer text")
+    show_watermark: bool = Field(default=False, description="Show watermark on pages")
+    watermark_text: str = Field(default="CONFIDENTIAL", description="Watermark text")
+
+
 class ReportConfig(BaseModel):
     """Configuration for generating an astrology PDF report.
 
@@ -21,6 +36,7 @@ class ReportConfig(BaseModel):
     include_yogas: bool = True
     include_transits: bool = True
     include_aspects: bool = True
+    white_label: WhiteLabelConfig | None = Field(default=None, description="White-label branding config")
 
 
 class MatchReportConfig(BaseModel):
@@ -31,6 +47,7 @@ class MatchReportConfig(BaseModel):
     match_result: dict = Field(..., description="Full match result from match_kundlis")
     include_manglik: bool = True
     include_detailed_breakdown: bool = True
+    white_label: WhiteLabelConfig | None = Field(default=None, description="White-label branding config")
 
 
 class YearlyPredictionConfig(BaseModel):
@@ -42,6 +59,7 @@ class YearlyPredictionConfig(BaseModel):
     include_dasha: bool = True
     include_monthly: bool = True
     include_remedies: bool = True
+    white_label: WhiteLabelConfig | None = Field(default=None, description="White-label branding config")
 
 
 class ReportResult(BaseModel):

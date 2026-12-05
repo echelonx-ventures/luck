@@ -2,6 +2,7 @@
 
 Uses reportlab to produce a professional, multi-page PDF report from
 birth chart data, dasha periods, yogas, aspects, and transits.
+Supports white-label branding configuration.
 """
 
 from __future__ import annotations
@@ -25,17 +26,17 @@ from reportlab.platypus import (
     KeepTogether,
 )
 
-from apps.reports.schemas import MatchReportConfig, ReportConfig, ReportResult, YearlyPredictionConfig
+from apps.reports.schemas import MatchReportConfig, ReportConfig, ReportResult, WhiteLabelConfig, YearlyPredictionConfig
 
-# ── Colour palette ──────────────────────────────────────────────────
-NAVY = HexColor("#1a1a2e")
-DARK_NAVY = HexColor("#121220")
-ACCENT = HexColor("#e94560")
-GOLD = HexColor("#d4a843")
-LIGHT_ROW = HexColor("#f5f5fa")
-WHITE = HexColor("#ffffff")
-BODY_TEXT = HexColor("#333333")
-LIGHT_GRAY = HexColor("#cccccc")
+# ── Default Colour palette ──────────────────────────────────────────────────
+DEFAULT_NAVY = HexColor("#1a1a2e")
+DEFAULT_DARK_NAVY = HexColor("#121220")
+DEFAULT_ACCENT = HexColor("#e94560")
+DEFAULT_GOLD = HexColor("#d4a843")
+DEFAULT_LIGHT_ROW = HexColor("#f5f5fa")
+DEFAULT_WHITE = HexColor("#ffffff")
+DEFAULT_BODY_TEXT = HexColor("#333333")
+DEFAULT_LIGHT_GRAY = HexColor("#cccccc")
 
 # ── Page geometry ───────────────────────────────────────────────────
 PAGE_WIDTH, PAGE_HEIGHT = A4
@@ -47,110 +48,173 @@ CONTENT_WIDTH = PAGE_WIDTH - LEFT_MARGIN - RIGHT_MARGIN
 PAGE_HEIGHT = PAGE_HEIGHT - TOP_MARGIN - BOTTOM_MARGIN  # usable height
 
 
-# ── Font helpers ────────────────────────────────────────────────────
-def _build_styles() -> dict[str, ParagraphStyle]:
-    """Return a dict of named ParagraphStyle objects."""
+class _BrandColors:
+    """Container for brand-specific colors derived from WhiteLabelConfig."""
+
+    def __init__(self, wl: WhiteLabelConfig | None = None):
+        if wl:
+            self.primary = HexColor(wl.primary_color)
+            self.secondary = HexColor(wl.secondary_color)
+            self.accent = HexColor(wl.accent_color)
+            self.company_name = wl.company_name
+            self.company_tagline = wl.company_tagline
+            self.logo_url = wl.logo_url
+            self.font_family = wl.font_family
+            self.footer_text = wl.footer_text
+            self.show_watermark = wl.show_watermark
+            self.watermark_text = wl.watermark_text
+        else:
+            self.primary = DEFAULT_ACCENT
+            self.secondary = DEFAULT_NAVY
+            self.accent = DEFAULT_GOLD
+            self.company_name = "Luck"
+            self.company_tagline = "Vedic Astrology Platform"
+            self.logo_url = None
+            self.font_family = "Helvetica"
+            self.footer_text = None
+            self.show_watermark = False
+            self.watermark_text = "CONFIDENTIAL"
+
+        # Derived colors
+        self.navy = self.secondary
+        self.dark_navy = HexColor(self._darken(self.secondary.hexval(), 0.2))
+        self.gold = self.accent
+        self.light_row = DEFAULT_LIGHT_ROW
+        self.white = DEFAULT_WHITE
+        self.body_text = DEFAULT_BODY_TEXT
+        self.light_gray = DEFAULT_LIGHT_GRAY
+        self.subtitle_gray = HexColor("#666666")
+        self.small_gray = HexColor("#555555")
+        self.score_gold = self.gold
+        self.score_accent = self.accent
+        self.score_red = HexColor("#993333")
+
+    def _darken(self, hex_color: str, factor: float) -> str:
+        """Darken a hex color by factor."""
+        hex_color = hex_color.lstrip('#')
+        r = int(hex_color[0:2], 16)
+        g = int(hex_color[2:4], 16)
+        b = int(hex_color[4:6], 16)
+        r = max(0, int(r * (1 - factor)))
+        g = max(0, int(g * (1 - factor)))
+        b = max(0, int(b * (1 - factor)))
+        return f"#{r:02x}{g:02x}{b:02x}"
+
+    @property
+    def font_bold(self) -> str:
+        return f"{self.font_family}-Bold"
+
+    @property
+    def font_normal(self) -> str:
+        return self.font_family
+
+    @property
+    def font_italic(self) -> str:
+        return f"{self.font_family}-Oblique"
+
+
+def _build_styles(brand: _BrandColors) -> dict[str, ParagraphStyle]:
+    """Return a dict of named ParagraphStyle objects with brand colors."""
     base = getSampleStyleSheet()
     return {
         "title": ParagraphStyle(
             "rpt_title",
             parent=base["Title"],
-            fontName="Helvetica-Bold",
+            fontName=brand.font_bold,
             fontSize=24,
-            textColor=NAVY,
+            textColor=brand.navy,
             spaceAfter=6,
             leading=28,
         ),
         "subtitle": ParagraphStyle(
             "rpt_subtitle",
             parent=base["Normal"],
-            fontName="Helvetica",
+            fontName=brand.font_normal,
             fontSize=12,
-            textColor=HexColor("#666666"),
+            textColor=brand.subtitle_gray,
             spaceAfter=4,
         ),
         "section": ParagraphStyle(
             "rpt_section",
             parent=base["Heading1"],
-            fontName="Helvetica-Bold",
+            fontName=brand.font_bold,
             fontSize=16,
-            textColor=NAVY,
+            textColor=brand.navy,
             spaceBefore=12,
             spaceAfter=8,
             borderWidth=1,
-            borderColor=ACCENT,
+            borderColor=brand.accent,
             borderPadding=4,
         ),
         "body": ParagraphStyle(
             "rpt_body",
             parent=base["Normal"],
-            fontName="Helvetica",
+            fontName=brand.font_normal,
             fontSize=10,
-            textColor=BODY_TEXT,
+            textColor=brand.body_text,
             spaceAfter=6,
             leading=14,
         ),
         "small": ParagraphStyle(
             "rpt_small",
             parent=base["Normal"],
-            fontName="Helvetica",
+            fontName=brand.font_normal,
             fontSize=9,
-            textColor=HexColor("#555555"),
+            textColor=brand.small_gray,
             spaceAfter=4,
             leading=12,
         ),
         "footer": ParagraphStyle(
             "rpt_footer",
             parent=base["Normal"],
-            fontName="Helvetica",
+            fontName=brand.font_normal,
             fontSize=8,
-            textColor=LIGHT_GRAY,
+            textColor=brand.light_gray,
             alignment=1,  # center
         ),
         "header_cell": ParagraphStyle(
             "rpt_header_cell",
             parent=base["Normal"],
-            fontName="Helvetica-Bold",
+            fontName=brand.font_bold,
             fontSize=9,
-            textColor=WHITE,
+            textColor=brand.white,
             spaceAfter=0,
             leading=11,
         ),
         "cell": ParagraphStyle(
             "rpt_cell",
             parent=base["Normal"],
-            fontName="Helvetica",
+            fontName=brand.font_normal,
             fontSize=9,
-            textColor=BODY_TEXT,
+            textColor=brand.body_text,
             spaceAfter=0,
             leading=11,
         ),
     }
 
 
-# ── Table helpers ───────────────────────────────────────────────────
-def _make_table_style_header() -> TableStyle:
-    """Alternating rows, navy header, thin borders."""
+def _make_table_style_header(brand: _BrandColors) -> TableStyle:
+    """Alternating rows, brand header, thin borders."""
     return TableStyle(
         [
-            ("BACKGROUND", (0, 0), (-1, 0), NAVY),
-            ("TEXTCOLOR", (0, 0), (-1, 0), WHITE),
-            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("BACKGROUND", (0, 0), (-1, 0), brand.navy),
+            ("TEXTCOLOR", (0, 0), (-1, 0), brand.white),
+            ("FONTNAME", (0, 0), (-1, 0), brand.font_bold),
             ("FONTSIZE", (0, 0), (-1, 0), 9),
             ("ALIGN", (0, 0), (-1, 0), "CENTER"),
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("GRID", (0, 0), (-1, -1), 0.5, LIGHT_GRAY),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, LIGHT_ROW]),
+            ("GRID", (0, 0), (-1, -1), 0.5, brand.light_gray),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [brand.white, brand.light_row]),
         ]
     )
 
 
-def _data_table(rows: list[list[str]], styles: dict[str, ParagraphStyle]) -> Table:
+def _data_table(rows: list[list[str]], styles: dict[str, ParagraphStyle], brand: _BrandColors) -> Table:
     """Wrap *rows* in a styled Table. First row is the header."""
     styled = [[Paragraph(str(c), styles["header_cell"]) for c in rows[0]]] + [
         [Paragraph(str(c), styles["cell"]) for c in row] for row in rows[1:]
     ]
-    return Table(styled, style=_make_table_style_header())
+    return Table(styled, style=_make_table_style_header(brand))
 
 
 # ── Sign name lookup ────────────────────────────────────────────────
@@ -184,14 +248,32 @@ def _date_str(dt: Any | None) -> str:
 
 # ── Main service ────────────────────────────────────────────────────
 class ReportService:
-    """Generate professional PDF astrology reports from chart data."""
+    """Generate professional PDF astrology reports from chart data.
+
+    Supports white-label branding via WhiteLabelConfig in report configs.
+    """
 
     def __init__(self) -> None:
-        self._styles: dict[str, ParagraphStyle] = _build_styles()
+        self._default_brand = _BrandColors()
+        self._styles: dict[str, ParagraphStyle] = _build_styles(self._default_brand)
+
+    def _get_brand(self, wl: WhiteLabelConfig | None) -> _BrandColors:
+        """Get brand colors from white-label config or default."""
+        return _BrandColors(wl) if wl else self._default_brand
+
+    def _get_styles(self, wl: WhiteLabelConfig | None) -> dict[str, ParagraphStyle]:
+        """Get paragraph styles for a brand."""
+        brand = self._get_brand(wl)
+        if brand is self._default_brand:
+            return self._styles
+        return _build_styles(brand)
 
     # ── public API ──────────────────────────────────────────────────
     def generate(self, config: ReportConfig) -> bytes:
         """Build the full PDF report and return raw bytes."""
+        brand = self._get_brand(config.white_label)
+        styles = self._get_styles(config.white_label)
+
         buf = io.BytesIO()
         doc = SimpleDocTemplate(
             buf,
@@ -200,39 +282,42 @@ class ReportService:
             rightMargin=RIGHT_MARGIN,
             topMargin=TOP_MARGIN,
             bottomMargin=BOTTOM_MARGIN,
-            title="Vedic Birth Chart Report",
-            author="Luck",
+            title=f"{brand.company_name} Birth Chart Report",
+            author=brand.company_name,
         )
 
         elements: list[Any] = []
         cd = config.chart_data
         calculated = cd.get("calculated_data") or {}
 
-        elements.extend(self._cover_page(cd))
+        elements.extend(self._cover_page(cd, styles, brand))
         elements.append(PageBreak())
-        elements.extend(self._planet_positions(calculated))
+        elements.extend(self._planet_positions(calculated, styles, brand))
         elements.append(PageBreak())
-        elements.extend(self._house_cusps(calculated))
+        elements.extend(self._house_cusps(calculated, styles, brand))
         if config.include_aspects:
             elements.append(PageBreak())
-            elements.extend(self._aspects(calculated))
+            elements.extend(self._aspects(calculated, styles, brand))
         if config.include_dasha:
             elements.append(PageBreak())
-            elements.extend(self._dasha_section(cd))
+            elements.extend(self._dasha_section(cd, styles, brand))
         if config.include_yogas:
             elements.append(PageBreak())
-            elements.extend(self._yoga_section(cd))
+            elements.extend(self._yoga_section(cd, styles, brand))
         if config.include_transits:
             elements.append(PageBreak())
-            elements.extend(self._transit_section())
+            elements.extend(self._transit_section(styles, brand))
         elements.append(PageBreak())
-        elements.extend(self._summary_section(cd))
+        elements.extend(self._summary_section(cd, styles, brand))
 
         doc.build(elements)
         return buf.getvalue()
 
     def generate_match(self, config: MatchReportConfig) -> bytes:
         """Build a Kundali matching PDF report and return raw bytes."""
+        brand = self._get_brand(config.white_label)
+        styles = self._get_styles(config.white_label)
+
         buf = io.BytesIO()
         doc = SimpleDocTemplate(
             buf,
@@ -241,8 +326,8 @@ class ReportService:
             rightMargin=RIGHT_MARGIN,
             topMargin=TOP_MARGIN,
             bottomMargin=BOTTOM_MARGIN,
-            title="Kundali Matching Report",
-            author="Luck",
+            title=f"{brand.company_name} Kundali Matching Report",
+            author=brand.company_name,
         )
 
         elements: list[Any] = []
@@ -250,24 +335,66 @@ class ReportService:
         cd2 = config.chart_2_data
         match = config.match_result
 
-        elements.extend(self._match_cover_page(cd1, cd2, match))
+        elements.extend(self._match_cover_page(cd1, cd2, match, styles, brand))
         elements.append(PageBreak())
-        elements.extend(self._ashtakoot_table(match))
+        elements.extend(self._ashtakoot_table(match, styles, brand))
         if config.include_detailed_breakdown:
             elements.append(PageBreak())
-            elements.extend(self._nakshatra_details(match))
+            elements.extend(self._nakshatra_details(match, styles, brand))
         if config.include_manglik:
             elements.append(PageBreak())
-            elements.extend(self._manglik_section(match))
+            elements.extend(self._manglik_section(match, styles, brand))
         elements.append(PageBreak())
-        elements.extend(self._match_summary(match))
+        elements.extend(self._match_summary(match, styles, brand))
+
+        doc.build(elements)
+        return buf.getvalue()
+
+    def generate_yearly(self, config: YearlyPredictionConfig) -> bytes:
+        """Build a Yearly Prediction PDF report and return raw bytes."""
+        brand = self._get_brand(config.white_label)
+        styles = self._get_styles(config.white_label)
+
+        buf = io.BytesIO()
+        doc = SimpleDocTemplate(
+            buf,
+            pagesize=A4,
+            leftMargin=LEFT_MARGIN,
+            rightMargin=RIGHT_MARGIN,
+            topMargin=TOP_MARGIN,
+            bottomMargin=BOTTOM_MARGIN,
+            title=f"{brand.company_name} Yearly Prediction {config.year}",
+            author=brand.company_name,
+        )
+
+        elements: list[Any] = []
+        cd = config.chart_data
+        year = config.year
+
+        # Calculate yearly data
+        yearly_data = self._compute_yearly_data(cd, year)
+
+        elements.extend(self._yearly_cover_page(cd, year, yearly_data, styles, brand))
+        elements.append(PageBreak())
+        if config.include_dasha:
+            elements.extend(self._yearly_dasha_section(yearly_data, styles, brand))
+            elements.append(PageBreak())
+        if config.include_transits:
+            elements.extend(self._yearly_transits_section(yearly_data, styles, brand))
+            elements.append(PageBreak())
+        if config.include_monthly:
+            elements.extend(self._yearly_monthly_section(yearly_data, styles, brand))
+            elements.append(PageBreak())
+        if config.include_remedies:
+            elements.extend(self._yearly_remedies_section(yearly_data, styles, brand))
+            elements.append(PageBreak())
+        elements.extend(self._yearly_summary_section(yearly_data, styles, brand))
 
         doc.build(elements)
         return buf.getvalue()
 
     # ── cover page ──────────────────────────────────────────────────
-    def _cover_page(self, cd: dict) -> list[Any]:
-        st = self._styles
+    def _cover_page(self, cd: dict, styles: dict[str, ParagraphStyle], brand: _BrandColors) -> list[Any]:
         name = cd.get("name", "Birth Chart")
         birth_date = f"{cd.get('birth_day', '?')}/{cd.get('birth_month', '?')}/{cd.get('birth_year', '???')}"
         birth_time = f"{cd.get('birth_hour', 0):.0f}:{cd.get('birth_minute', 0):.0f}"
@@ -279,16 +406,16 @@ class ReportService:
         elements.append(Spacer(1, 2.5 * inch))
 
         # Branding
-        elements.append(Paragraph("LUCK", st["title"]))
+        elements.append(Paragraph(brand.company_name, styles["title"]))
         elements.append(Spacer(1, 12))
-        elements.append(Paragraph("Vedic Birth Chart Report", st["subtitle"]))
+        elements.append(Paragraph("Vedic Birth Chart Report", styles["subtitle"]))
 
         # Accent line
         elements.append(Table(
             [[""]],
             colWidths=[CONTENT_WIDTH],
             style=TableStyle([
-                ("BACKGROUND", (0, 0), (0, 0), ACCENT),
+                ("BACKGROUND", (0, 0), (0, 0), brand.accent),
                 ("VALIGN", (0, 0), (0, 0), "TOP"),
                 ("TOPPADDING", (0, 0), (0, 0), 1),
             ]),
@@ -305,22 +432,22 @@ class ReportService:
             ("Ayanamsa", cd.get("ayanamsa", "lahiri")),
             ("House System", cd.get("house_system", "placidus")),
         ]
-        detail_data = [[Paragraph(f"<b>{lbl}</b>", st["cell"]),
-                        Paragraph(str(val), st["cell"])] for lbl, val in details]
+        detail_data = [[Paragraph(f"<b>{lbl}</b>", styles["cell"]),
+                        Paragraph(str(val), styles["cell"])] for lbl, val in details]
         tbl = Table(detail_data, colWidths=[150, CONTENT_WIDTH - 150])
         tbl.setStyle(TableStyle([
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("TOPPADDING", (0, 0), (-1, -1), 6),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-            ("LINEBELOW", (0, 0), (-1, -1), 0.5, LIGHT_GRAY),
-            ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+            ("LINEBELOW", (0, 0), (-1, -1), 0.5, brand.light_gray),
+            ("FONTNAME", (0, 0), (0, -1), brand.font_bold),
         ]))
         elements.append(tbl)
 
         elements.append(Spacer(1, 12))
         elements.append(Paragraph(
             f"<i>Generated on {date.today().strftime('%d %B %Y')}</i>",
-            st["small"],
+            styles["small"],
         ))
         return elements
 
