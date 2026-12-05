@@ -10,6 +10,7 @@ from core.pii_encryption import EncryptedString, EncryptedText
 
 if TYPE_CHECKING:
     from apps.reports.models import ReportJob
+    from apps.ai_chat.models import ChatSession
 
 
 class Tenant(Base):
@@ -39,4 +40,7 @@ class Tenant(Base):
     # Relationships
     report_jobs: Mapped[list["ReportJob"]] = relationship(
         "ReportJob", back_populates="tenant", lazy="raise"
+    )
+    chat_sessions: Mapped[list["ChatSession"]] = relationship(
+        "ChatSession", back_populates="tenant", lazy="raise"
     )

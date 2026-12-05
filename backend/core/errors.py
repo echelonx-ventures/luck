@@ -53,6 +53,20 @@ class ForbiddenError(AppError):
         super().__init__(message, "forbidden", 403)
 
 
+class ValidationError(AppError):
+    """Raise when request data fails validation (HTTP 400)."""
+
+    def __init__(self, message: str = "Validation error"):
+        super().__init__(message, "validation_error", 400)
+
+
+class LimitExceededError(AppError):
+    """Raise when a rate limit or usage limit is exceeded (HTTP 429)."""
+
+    def __init__(self, message: str = "Limit exceeded"):
+        super().__init__(message, "limit_exceeded", 429)
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """Attach global exception handlers to a FastAPI application.
 

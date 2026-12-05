@@ -88,6 +88,9 @@ class User(Base):
     report_jobs: Mapped[list["ReportJob"]] = relationship(
         "ReportJob", back_populates="user", lazy="raise"
     )
+    chat_sessions: Mapped[list["ChatSession"]] = relationship(
+        "ChatSession", back_populates="user", lazy="raise"
+    )
 
 
 class RefreshToken(Base):

@@ -209,6 +209,8 @@ def create_application() -> FastAPI:
     app.include_router(matchmaking_router, prefix=settings.api_prefix)
     app.include_router(reports_router, prefix=settings.api_prefix)
     app.include_router(share_router, prefix=settings.api_prefix)
+    from apps.ai_chat.router import router as ai_chat_router
+    app.include_router(ai_chat_router, prefix=settings.api_prefix)
 
     # Rate limiting on auth endpoints (legacy in-memory)
     auth_path = f"{settings.api_prefix}/auth"
