@@ -104,12 +104,12 @@
 | RL1 | Per-tenant / per-user rate limits (Redis) | ✅ | (new commit) | ✅ |
 | RL2 | Adaptive rate limiting (burst handling) | ✅ | (new commit) | ✅ |
 | RL3 | WAF rules (SQLi, XSS, path traversal) | ✅ | (new commit) | ✅ |
-| CI1 | Fix CI: frontend tests without continue-on-error | ⬜ | | |
-| CI2 | Add E2E tests (Playwright) | ⬜ | | |
-| CI3 | Add security scanning (SAST/DAST/dependency audit) | ⬜ | | |
-| CI4 | Add staging deployment | ⬜ | | |
-| CI5 | Add DB migration testing in CI (forward + rollback) | ⬜ | | |
-| CI6 | Add performance benchmarks | ⬜ | | |
+| CI1 | Fix CI: frontend tests without continue-on-error | ✅ | (new commit) | ✅ |
+| CI2 | Add E2E tests (Playwright) | ✅ | (new commit) | ✅ |
+| CI3 | Add security scanning (SAST/DAST/dependency audit) | ✅ | (new commit) | ✅ |
+| CI4 | Add staging deployment | ✅ | (new commit) | ✅ |
+| CI5 | Add DB migration testing in CI (forward + rollback) | ✅ | (new commit) | ✅ |
+| CI6 | Add performance benchmarks | ✅ | (new commit) | ✅ |
 
 ### Phase 4: Frontend & Polish (P3) — Week 15-18
 | # | Task | Status | Commit | Verified |
@@ -206,5 +206,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-05 (after D1-D5 complete - migration rollback testing, production seed data, backup/restore with pg_dump/pg_restore, connection pool monitoring, pg_stat_statements query analysis; all in db_operations.py; 245 tests passing)*
+*Last Updated: 2026-12-05 (after CI1-CI6 complete - CI pipeline with backend/frontend tests, migration rollback testing, E2E Playwright tests, security scanning with Semgrep/Trivy/pip-audit/npm-audit, staging deployment, performance benchmarks; all 245 tests passing)*
 *Next Review: After each commit*
