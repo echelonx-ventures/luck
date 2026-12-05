@@ -86,10 +86,10 @@
 ### Phase 3: Operational Excellence (P2) — Week 9-14
 | # | Task | Status | Commit | Verified |
 |---|------|--------|--------|----------|
-| O1 | Structured JSON logging with tenant context | ✅ | (new commit) | ✅ |
-| O2 | Request tracing (OpenTelemetry) | ✅ | (new commit) | ✅ |
-| O3 | Prometheus metrics (latency, errors, cache hit rate) | ✅ | (new commit) | ✅ |
-| O4 | Health check with DB/Redis connectivity | ⬜ | | |
+| O1 | Structured JSON logging with tenant context | ✅ | ae96234 | ✅ |
+| O2 | Request tracing (OpenTelemetry) | ✅ | ae96234 | ✅ |
+| O3 | Prometheus metrics (latency, errors, cache hit rate) | ✅ | ae96234 | ✅ |
+| O4 | Health check with DB/Redis connectivity | ✅ | (new commit) | ✅ |
 | O5 | Sentry integration wired | ⬜ | | |
 | O6 | Alerting rules (PagerDuty/Slack) | ⬜ | | |
 | D1 | Migration rollback testing in CI | ⬜ | | |
@@ -206,5 +206,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-05 (after O1-O3 complete - structured JSON logging with tenant context, OpenTelemetry tracing, Prometheus metrics with /metrics endpoint; 245 tests passing)*
+*Last Updated: 2026-12-05 (after O4 complete - health check endpoints /health, /health/ready, /health/live with DB/Redis connectivity verification; 245 tests passing)*
 *Next Review: After each commit*

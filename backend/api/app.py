@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from starlette.middleware.base import BaseHTTPMiddleware
+from sqlalchemy import text
 
 from core.config import settings
 from core.database import _engine, init_db
@@ -166,12 +167,70 @@ def create_application() -> FastAPI:
     # ------------------------------------------------------------------
 
     @app.get("/health", include_in_schema=False)
-    async def health() -> JSONResponse:
+    async def health(request: Request) -> JSONResponse:
+        """Basic health check - always returns ok if app is running."""
         return JSONResponse(
             content={
                 "status": "ok",
                 "version": settings.app_version,
                 "environment": "development" if settings.debug else "production",
+            }
+        )
+
+    @app.get("/health/ready", include_in_schema=False)
+    async def health_ready(request: Request) -> JSONResponse:
+        """Readiness check - verifies DB and Redis connectivity."""
+        checks = {}
+        overall_status = "ok"
+
+        # Check database
+        try:
+            engine = getattr(request.app.state, "engine", None)
+            if engine:
+                async with engine.connect() as conn:
+                    await conn.execute(text("SELECT 1"))
+                checks["database"] = {"status": "ok", "type": engine.dialect.name}
+            else:
+                checks["database"] = {"status": "unknown", "error": "No engine configured"}
+                overall_status = "degraded"
+        except Exception as e:
+            checks["database"] = {"status": "error", "error": str(e)}
+            overall_status = "degraded"
+
+        # Check Redis (if configured)
+        try:
+            from core.cache import cache
+            if hasattr(settings, "REDIS_HOST") and settings.REDIS_HOST:
+                if cache.is_connected:
+                    await cache.ping()
+                    checks["redis"] = {"status": "ok"}
+                else:
+                    checks["redis"] = {"status": "disconnected"}
+                    overall_status = "degraded"
+            else:
+                checks["redis"] = {"status": "not_configured"}
+        except Exception as e:
+            checks["redis"] = {"status": "error", "error": str(e)}
+            overall_status = "degraded"
+
+        status_code = 200 if overall_status == "ok" else 503
+        return JSONResponse(
+            status_code=status_code,
+            content={
+                "status": overall_status,
+                "version": settings.app_version,
+                "environment": "development" if settings.debug else "production",
+                "checks": checks,
+            }
+        )
+
+    @app.get("/health/live", include_in_schema=False)
+    async def health_live() -> JSONResponse:
+        """Liveness check - minimal check for Kubernetes liveness probe."""
+        return JSONResponse(
+            content={
+                "status": "ok",
+                "version": settings.app_version,
             }
         )
 
