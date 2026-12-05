@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     cache_ttl: int = 300
 
+    # Redis HA (C4) - Sentinel/Cluster
+    redis_sentinel_hosts: str = ""  # Comma-separated "host:port,host:port"
+    redis_sentinel_service: str = "mymaster"
+    redis_cluster_nodes: str = ""  # Comma-separated "host:port,host:port"
+    redis_max_connections: int = 20
+
     # JWT
     jwt_secret: Annotated[str, Field(min_length=32)]  # Required: set via LUCK_JWT_SECRET env var (64+ chars for production)
     jwt_algorithm: str = "HS256"

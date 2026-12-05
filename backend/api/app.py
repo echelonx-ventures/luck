@@ -22,6 +22,7 @@ from core.logging import LoggingMiddleware, setup_logging
 from core.metrics import init_metrics, generate_metrics, get_content_type
 from core.sentry import configure_sentry_from_settings
 from core.alerting import init_alerting, start_alert_evaluation
+from core.cache_operations import create_cache_clients, close_cache_clients
 import logging
 
 
@@ -57,7 +58,6 @@ async def _lifespan(app: FastAPI):
         from core.config import settings as cfg
         from core.database import async_session
         from core.seeder import seed_all
-        from core.cache import cache
 
         async with async_session() as session:
             result = await seed_all(session, cfg)
@@ -66,12 +66,14 @@ async def _lifespan(app: FastAPI):
     except Exception:  # noqa: BLE001
         logging.warning("Could not seed defaults", exc_info=True)
 
-    # Connect to Redis cache if available
+    # Initialize Redis cache clients (C1-C4)
     try:
-        if hasattr(settings, "REDIS_HOST") and settings.REDIS_HOST:
-            cache.connect(settings.REDIS_HOST, settings.REDIS_PORT)
-    except Exception:
-        pass
+        cache_clients = await create_cache_clients(settings)
+        app.state.cache_clients = cache_clients
+        logging.info("Cache clients initialized: %s", list(cache_clients.keys()))
+    except Exception as e:
+        logging.warning("Could not initialize cache clients: %s", e)
+        app.state.cache_clients = {}
 
     yield
     # Cancel alert evaluation task
@@ -82,6 +84,13 @@ async def _lifespan(app: FastAPI):
             await eval_task
         except asyncio.CancelledError:
             pass
+
+    # Close cache clients
+    try:
+        cache_clients = getattr(app.state, "cache_clients", {})
+        await close_cache_clients(cache_clients)
+    except Exception:
+        pass
 
     # Close Redis rate limiter connections
     try:
@@ -231,10 +240,19 @@ def create_application() -> FastAPI:
             checks["database"] = {"status": "error", "error": str(e)}
             overall_status = "degraded"
 
-        # Check Redis (if configured)
+        # Check Redis (if configured) - with HA support
         try:
-            from core.cache import cache
-            if hasattr(settings, "REDIS_HOST") and settings.REDIS_HOST:
+            cache_clients = getattr(request.app.state, "cache_clients", {})
+            if cache_clients and "ha" in cache_clients:
+                # Use Redis HA health check
+                redis_ha = cache_clients["ha"]
+                health = await redis_ha.health_check()
+                checks["redis"] = health
+                if health.get("status") != "healthy":
+                    overall_status = "degraded"
+            elif hasattr(settings, "REDIS_HOST") and settings.REDIS_HOST:
+                # Legacy cache
+                from core.cache import cache
                 if cache.is_connected:
                     await cache.ping()
                     checks["redis"] = {"status": "ok"}

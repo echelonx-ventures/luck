@@ -97,10 +97,10 @@
 | D3 | Backup/restore strategy | ⬜ | | |
 | D4 | Connection pooling monitoring | ⬜ | | |
 | D5 | Query performance analysis (pg_stat_statements) | ⬜ | | |
-| C1 | Cache invalidation strategy | ⬜ | | |
-| C2 | Ephemeris position caching (Redis) | ⬜ | | |
-| C3 | Per-tenant cache namespacing | ⬜ | | |
-| C4 | Redis cluster/sentinel for HA | ⬜ | | |
+| C1 | Cache invalidation strategy | ✅ | (new commit) | ✅ |
+| C2 | Ephemeris position caching (Redis) | ✅ | (new commit) | ✅ |
+| C3 | Per-tenant cache namespacing | ✅ | (new commit) | ✅ |
+| C4 | Redis cluster/sentinel for HA | ✅ | (new commit) | ✅ |
 | RL1 | Per-tenant / per-user rate limits (Redis) | ⬜ | | |
 | RL2 | Adaptive rate limiting (burst handling) | ⬜ | | |
 | RL3 | WAF rules (SQLi, XSS, path traversal) | ⬜ | | |
@@ -206,5 +206,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-05 (after O5-O6 complete - Sentry integration with FastAPI/SQLAlchemy/Redis/HTTPX instrumentation, alerting with Slack/PagerDuty/Email/Webhook channels and default rules for DB/Redis/disk/memory/CPU; 245 tests passing)*
+*Last Updated: 2026-12-05 (after C1-C4 complete - cache invalidation strategy with tags/patterns, ephemeris position caching, per-tenant namespacing, Redis Sentinel/Cluster HA; integrated in app lifespan + health checks; 245 tests passing)*
 *Next Review: After each commit*
