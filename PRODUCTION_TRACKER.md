@@ -69,7 +69,7 @@
 | R2 | Birth chart report template | ✅ | (existing) | ✅ |
 | R3 | Kundali matching report | ✅ | (new commit) | ✅ |
 | R4 | Yearly prediction report | ✅ | (new commit) | ✅ |
-| R5 | White-label branding on reports | ⬜ | | |
+| R5 | White-label branding on reports | ✅ | 3b14b07 | ✅ |
 | R6 | Multi-language report generation | ⬜ | | |
 | R7 | Async report generation + notification | ⬜ | | |
 | AI1 | Local LLM inference (ONNX/llama.cpp) | ⬜ | | |
@@ -206,5 +206,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-05 (after R4 complete - Yearly prediction report implemented, 245 tests passing)*
+*Last Updated: 2026-12-05 (after R5 complete - White-label branding on reports implemented, 245 tests passing)*
 *Next Review: After each commit*
