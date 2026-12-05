@@ -457,6 +457,9 @@ export default function ProvidersSettingsPage() {
 
   const selectedDef = providers.find((p) => p.key === selectedProvider);
 
+  // When selectedDef exists, selectedProvider is guaranteed to be a string
+  const activeProviderKey = selectedDef ? selectedProvider! : null;
+
   return (
     <div className="max-w-4xl">
       <div className="mb-8">
@@ -470,7 +473,7 @@ export default function ProvidersSettingsPage() {
       {selectedDef ? (
         <ProviderForm
           provider={selectedDef}
-          config={configs[selectedProvider] || null}
+          config={configs[activeProviderKey!] || null}
           onSave={handleSave}
           onTest={handleTest}
           onBack={() => {

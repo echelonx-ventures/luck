@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import { useParams, notFound } from "next/navigation";
 import { api } from "@/lib/api";
-import { Loader2, MapPin, Calendar, Clock } from "lucide-react";
+import { Loader2, MapPin, Calendar, Clock, Download, FileText } from "lucide-react";
 import Link from "next/link";
+import { ChartVisualization } from "@/components/ChartVisualization";
 
 interface ChartDetail {
   id: string;
@@ -23,7 +24,7 @@ interface ChartDetail {
   created_at: string;
 }
 
-interface PlanetPosition {
+export interface PlanetPosition {
   name: string;
   longitude: number;
   house: number;
@@ -31,7 +32,7 @@ interface PlanetPosition {
   retrograde: boolean;
 }
 
-interface HouseData {
+export interface HouseData {
   house: number;
   cusp: number;
   sign: string;
@@ -156,10 +157,34 @@ export default function ChartDetailPage() {
         </div>
       </div>
 
-      {calcData.planets && calcData.planets.length > 0 && (
+      {/* Chart Visualization */}
+      {(calcData.planets && calcData.planets.length > 0) || (calcData.houses && calcData.houses.length > 0) ? (
         <div className="rounded-xl border p-4">
-          <h3 className="font-semibold mb-3">Planet Positions</h3>
-          <div className="overflow-x-auto">
+          <h3 className="font-semibold mb-3 flex items-center gap-2">
+            <FileText className="w-4 h-4" /> Birth Chart Visualization
+          </h3>
+          <div className="flex justify-center">
+            <ChartVisualization
+              planets={calcData.planets || []}
+              houses={calcData.houses || []}
+              size={500}
+            />
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-xl border p-6 text-center text-muted-foreground">
+          <p>No calculation data available yet.</p>
+        </div>
+      )}
+
+      {/* Detailed Tables (collapsible) */}
+      {calcData.planets && calcData.planets.length > 0 && (
+        <details className="rounded-xl border p-4">
+          <summary className="font-semibold cursor-pointer flex items-center justify-between">
+            <span>Planet Positions (Detailed)</span>
+            <span className="text-sm text-muted-foreground">Click to expand</span>
+          </summary>
+          <div className="mt-4 overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b bg-muted/50">
@@ -179,7 +204,7 @@ export default function ChartDetailPage() {
                     <td className="p-2 text-center">{p.house || "-"}</td>
                     <td className="p-2 text-center">
                       {p.retrograde ? (
-                        <span className="text-red-500">R</span>
+                        <span className="text-red-500 font-bold">R</span>
                       ) : (
                         <span className="text-muted-foreground">-</span>
                       )}
@@ -189,13 +214,16 @@ export default function ChartDetailPage() {
               </tbody>
             </table>
           </div>
-        </div>
+        </details>
       )}
 
       {calcData.houses && calcData.houses.length > 0 && (
-        <div className="rounded-xl border p-4">
-          <h3 className="font-semibold mb-3">House Cusps</h3>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+        <details className="rounded-xl border p-4">
+          <summary className="font-semibold cursor-pointer flex items-center justify-between">
+            <span>House Cusps (Detailed)</span>
+            <span className="text-sm text-muted-foreground">Click to expand</span>
+          </summary>
+          <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
             {calcData.houses.map((h) => (
               <div key={h.house} className="p-2 rounded-lg border text-sm">
                 <span className="text-muted-foreground">House {h.house}</span>
@@ -206,14 +234,24 @@ export default function ChartDetailPage() {
               </div>
             ))}
           </div>
-        </div>
+        </details>
       )}
 
-      {!calcData.planets && !calcData.houses && (
-        <div className="rounded-xl border p-6 text-center text-muted-foreground">
-          <p>No calculation data available yet.</p>
-        </div>
-      )}
+      {/* Actions */}
+      <div className="flex items-center justify-end gap-4 pt-4 border-t">
+        <button
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium hover:bg-muted/50 transition-colors"
+        >
+          <Download className="w-4 h-4" />
+          Download Chart Data
+        </button>
+        <button
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors"
+        >
+          <FileText className="w-4 h-4" />
+          Generate Report
+        </button>
+      </div>
     </div>
   );
 }
