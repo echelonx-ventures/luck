@@ -78,10 +78,10 @@
 | AI4 | WebSocket chat handler | ✅ | ee50689 | ✅ |
 | AI5 | Human astrologer booking system | ✅ | ee50689 | ✅ |
 | AI6 | Tier-gated chat limits | ✅ | ee50689 | ✅ |
-| M1 | MCP server implementation | ✅ | (new commit) | ✅ |
-| M2 | MCP tool definitions | ✅ | (new commit) | ✅ |
-| M3 | Vector store (pgvector) + embedding model | ⬜ | | |
-| M4 | Classical text indexing pipeline | ⬜ | | |
+| M1 | MCP server implementation | ✅ | 72b2e0c | ✅ |
+| M2 | MCP tool definitions | ✅ | 72b2e0c | ✅ |
+| M3 | Vector store (pgvector) + embedding model | ✅ | (new commit) | ✅ |
+| M4 | Classical text indexing pipeline | ✅ | (new commit) | ✅ |
 
 ### Phase 3: Operational Excellence (P2) — Week 9-14
 | # | Task | Status | Commit | Verified |
@@ -206,5 +206,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-05 (after M1-M2 complete - MCP server implementation with 7 tool definitions for marketplace; 245 tests passing)*
+*Last Updated: 2026-12-05 (after M3-M4 complete - pgvector vector store with sentence-transformers embeddings, classical text indexing pipeline with seed data for Parashara/Phaladeepika/Saravali/Jaimini/Naadi; 245 tests passing)*
 *Next Review: After each commit*

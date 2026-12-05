@@ -13,6 +13,14 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.database import Base
 
+# pgvector import (optional - requires pgvector extension)
+try:
+    from pgvector.sqlalchemy import Vector
+    _HAS_PGVECTOR = True
+except ImportError:
+    Vector = None
+    _HAS_PGVECTOR = False
+
 if TYPE_CHECKING:
     from apps.auth.models import User
     from apps.tenant.models import Tenant
@@ -212,3 +220,143 @@ class AstrologerReview(Base):
 
     def __repr__(self) -> str:
         return f"<AstrologerReview(astrologer_id={self.astrologer_id}, rating={self.rating})>"
+
+
+# ---------------------------------------------------------------------------
+# Vector Store Models (M3: pgvector + embedding model)
+# ---------------------------------------------------------------------------
+
+class AstrologerEmbedding(Base):
+    """Vector embedding for astrologer profile semantic search."""
+
+    __tablename__ = "astrologer_embeddings"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    astrologer_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("astrologers.id", ondelete="CASCADE"), nullable=False, unique=True, index=True
+    )
+    tenant_id: Mapped[int] = mapped_column(Integer, ForeignKey("tenants.id"), nullable=False, index=True)
+
+    # Embedding vector (768 dimensions for sentence-transformers models)
+    # Only available when pgvector is installed
+    if _HAS_PGVECTOR and Vector is not None:
+        embedding: Mapped[list[float]] = mapped_column(Vector(768), nullable=False)
+    else:
+        # Fallback: store as JSON array for SQLite/dev
+        embedding: Mapped[list] = mapped_column(JSON, nullable=False)
+
+    # Metadata
+    model_name: Mapped[str] = mapped_column(String(100), nullable=False)  # e.g., "sentence-transformers/all-MiniLM-L6-v2"
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)  # SHA256 of source content
+
+    # Timestamps
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False
+    )
+
+    def __repr__(self) -> str:
+        return f"<AstrologerEmbedding(astrologer_id={self.astrologer_id}, model={self.model_name})>"
+
+
+class ClassicalText(Base):
+    """Classical astrology texts for RAG (Parashara, Phaladeepika, Saravali, etc.)."""
+
+    __tablename__ = "classical_texts"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    tenant_id: Mapped[int] = mapped_column(Integer, ForeignKey("tenants.id"), nullable=False, index=True)
+
+    # Text identification
+    source: Mapped[str] = mapped_column(String(100), nullable=False, index=True)  # "parashara", "phaladeepika", "saravali", "brihat_parashara_hora_shastra", "jaimini_sutras"
+    book: Mapped[str] = mapped_column(String(100), nullable=True)  # Book/section name
+    chapter: Mapped[str] = mapped_column(String(100), nullable=True)  # Chapter/adhikara
+    verse: Mapped[str] = mapped_column(String(50), nullable=True)  # Verse/sutra number
+
+    # Content
+    title: Mapped[str] = mapped_column(String(500), nullable=True)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    language: Mapped[str] = mapped_column(String(10), default="sa", nullable=False)  # Sanskrit, English, Hindi, etc.
+
+    # Metadata
+    tags: Mapped[list] = mapped_column(JSON, default=list, nullable=False)  # ["dasha", "yoga", "planet", "house"]
+    is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    # Timestamps
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False
+    )
+
+    def __repr__(self) -> str:
+        return f"<ClassicalText(source={self.source}, chapter={self.chapter}, verse={self.verse})>"
+
+
+class ClassicalTextEmbedding(Base):
+    """Vector embedding for classical text chunks (RAG)."""
+
+    __tablename__ = "classical_text_embeddings"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    text_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("classical_texts.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    tenant_id: Mapped[int] = mapped_column(Integer, ForeignKey("tenants.id"), nullable=False, index=True)
+
+    # Chunk info
+    chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    chunk_content: Mapped[str] = mapped_column(Text, nullable=False)
+
+    # Embedding vector (768 dimensions)
+    if _HAS_PGVECTOR and Vector is not None:
+        embedding: Mapped[list[float]] = mapped_column(Vector(768), nullable=False)
+    else:
+        embedding: Mapped[list] = mapped_column(JSON, nullable=False)
+
+    # Metadata
+    model_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    # Timestamps
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False
+    )
+
+    def __repr__(self) -> str:
+        return f"<ClassicalTextEmbedding(text_id={self.text_id}, chunk={self.chunk_index})>"
+
+
+# Export pgvector availability
+__all__ = [
+    "Astrologer",
+    "AstrologerSchedule",
+    "AstrologerReview",
+    "AstrologerStatus",
+    "Specialization",
+    "AstrologerEmbedding",
+    "ClassicalText",
+    "ClassicalTextEmbedding",
+    "_HAS_PGVECTOR",
+]
