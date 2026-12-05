@@ -92,6 +92,20 @@ class Settings(BaseSettings):
     apns_private_key: str = ""
     apns_use_sandbox: bool = True
 
+    # Sentry
+    sentry_dsn: str = ""
+    sentry_sample_rate: float = 1.0
+    sentry_traces_sample_rate: float = 0.1
+    sentry_profiles_sample_rate: float = 0.1
+    sentry_enable_tracing: bool = True
+    sentry_debug: bool = False
+
+    # Alerting
+    slack_webhook_url: str = ""
+    pagerduty_integration_key: str = ""
+    alert_email_recipients_str: str = ""
+    alert_webhook_url: str = ""
+
     @property
     def cors_origins(self) -> list[str]:
         return [v.strip() for v in self.cors_origins_str.split(",") if v.strip()]
@@ -99,6 +113,10 @@ class Settings(BaseSettings):
     @property
     def supported_locales(self) -> list[str]:
         return [v.strip() for v in self.supported_locales_str.split(",") if v.strip()]
+
+    @property
+    def alert_email_recipients(self) -> list[str]:
+        return [v.strip() for v in self.alert_email_recipients_str.split(",") if v.strip()]
 
 
 settings = Settings()

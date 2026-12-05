@@ -89,9 +89,9 @@
 | O1 | Structured JSON logging with tenant context | ✅ | ae96234 | ✅ |
 | O2 | Request tracing (OpenTelemetry) | ✅ | ae96234 | ✅ |
 | O3 | Prometheus metrics (latency, errors, cache hit rate) | ✅ | ae96234 | ✅ |
-| O4 | Health check with DB/Redis connectivity | ✅ | (new commit) | ✅ |
-| O5 | Sentry integration wired | ⬜ | | |
-| O6 | Alerting rules (PagerDuty/Slack) | ⬜ | | |
+| O4 | Health check with DB/Redis connectivity | ✅ | 0064063 | ✅ |
+| O5 | Sentry integration wired | ✅ | (new commit) | ✅ |
+| O6 | Alerting rules (PagerDuty/Slack) | ✅ | (new commit) | ✅ |
 | D1 | Migration rollback testing in CI | ⬜ | | |
 | D2 | Production seed data (default tenant, roles, settings) | ⬜ | | |
 | D3 | Backup/restore strategy | ⬜ | | |
@@ -206,5 +206,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-05 (after O4 complete - health check endpoints /health, /health/ready, /health/live with DB/Redis connectivity verification; 245 tests passing)*
+*Last Updated: 2026-12-05 (after O5-O6 complete - Sentry integration with FastAPI/SQLAlchemy/Redis/HTTPX instrumentation, alerting with Slack/PagerDuty/Email/Webhook channels and default rules for DB/Redis/disk/memory/CPU; 245 tests passing)*
 *Next Review: After each commit*

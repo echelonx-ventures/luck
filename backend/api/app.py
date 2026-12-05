@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from contextlib import asynccontextmanager
 
@@ -19,6 +20,8 @@ from core.middleware import TenantMiddleware
 from core.security_headers import add_security_headers_middleware
 from core.logging import LoggingMiddleware, setup_logging
 from core.metrics import init_metrics, generate_metrics, get_content_type
+from core.sentry import configure_sentry_from_settings
+from core.alerting import init_alerting, start_alert_evaluation
 import logging
 
 
@@ -30,6 +33,22 @@ async def _lifespan(app: FastAPI):
 
     # Initialize metrics
     init_metrics()
+
+    # Initialize Sentry
+    configure_sentry_from_settings()
+
+    # Initialize Alerting
+    init_alerting(
+        slack_webhook=settings.slack_webhook_url or None,
+        pagerduty_key=settings.pagerduty_integration_key or None,
+        email_recipients=settings.alert_email_recipients or None,
+        webhook_url=settings.alert_webhook_url or None,
+    )
+
+    # Start alert evaluation task
+    import asyncio
+    eval_task = asyncio.create_task(start_alert_evaluation(interval_seconds=60))
+    app.state.alert_eval_task = eval_task
 
     await init_db()
     app.state.engine = _engine
@@ -55,6 +74,15 @@ async def _lifespan(app: FastAPI):
         pass
 
     yield
+    # Cancel alert evaluation task
+    eval_task = getattr(app.state, "alert_eval_task", None)
+    if eval_task:
+        eval_task.cancel()
+        try:
+            await eval_task
+        except asyncio.CancelledError:
+            pass
+
     # Close Redis rate limiter connections
     try:
         from core.redis_rate_limiter import close_redis_rate_limiter
@@ -105,6 +133,12 @@ def create_application() -> FastAPI:
     # Logging middleware (after RequestIdMiddleware so it can access request_id)
     # ------------------------------------------------------------------
     app.add_middleware(LoggingMiddleware)
+
+    # ------------------------------------------------------------------
+    # Sentry context middleware (after LoggingMiddleware)
+    # ------------------------------------------------------------------
+    from core.sentry import SentryContextMiddleware
+    app.add_middleware(SentryContextMiddleware)
 
     # ------------------------------------------------------------------
     # Security Headers (CSP, HSTS, etc.)
