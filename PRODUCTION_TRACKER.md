@@ -157,6 +157,7 @@
 | DEP8 | Automated DB backups (pg_dump loop, S3 upload; PITR requires WAL archiving — open) | ⚠️ | (new commit) | ⬜ |
 | DEP9 | Grafana dashboards for Prometheus metrics (Overview, Astrology, Billing, AI Chat) | ✅ | 63e1b11 | ✅ |
 | DEP10 | Prometheus scrape configs for all services + custom exporters | ✅ | 63e1b11 | ✅ |
+| DEP11 | Incident response runbooks (7 runbooks: incident-response, database-recovery, deployment-rollback, security-incident, service-degradation, data-breach, pitr-restore-test) | ✅ | 044e41d | ✅ |
 
 ---
 
@@ -217,5 +218,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-06 (DEP9/DEP10: Grafana dashboards + Prometheus monitoring stack added; 4 dashboards, custom exporters, postgres queries; T6, CI7-CI15 complete)*
+*Last Updated: 2026-12-06 (DEP11: 7 incident response runbooks added; DEP9/DEP10: Grafana + Prometheus; T6, CI7-CI15 complete)*
 *Next Review: After each commit*
