@@ -214,7 +214,8 @@ class TestPermissionAssignment:
         await self._setup(async_session)
         role = await get_role_by_name(async_session, "admin")
         perm = await get_perm_by_name(async_session, "user:read")
-        with pytest.raises(Exception):  # ConflictError
+        from core.errors import ConflictError
+        with pytest.raises(ConflictError):
             await assign_permission(async_session, str(role.id), str(perm.id))
 
     async def test_remove_permission(self, async_session):
@@ -230,7 +231,8 @@ class TestPermissionAssignment:
         await self._setup(async_session)
         role = await get_role_by_name(async_session, "user")
         perm = await get_perm_by_name(async_session, "chart:write")
-        with pytest.raises(Exception):  # NotFoundError
+        from core.errors import NotFoundError
+        with pytest.raises(NotFoundError):
             await remove_permission(async_session, str(role.id), str(perm.id))
 
 

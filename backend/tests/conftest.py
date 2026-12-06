@@ -9,6 +9,8 @@ from pathlib import Path
 import pytest_asyncio
 from fastapi import Request
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
+from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -100,7 +102,7 @@ async def _engine() -> AsyncIterator[AsyncEngine]:
 @pytest_asyncio.fixture(autouse=True)
 async def _truncate_tables(_engine: AsyncEngine) -> None:
     """Remove all data before each test so prior runs leave no residue."""
-    from sqlalchemy import select, text
+    from sqlalchemy import select
 
     from apps.settings.models import DEFAULT_SETTINGS, PlatformSetting
     from core.rate_limiter import reset_rate_limiter_cache
@@ -115,7 +117,7 @@ async def _truncate_tables(_engine: AsyncEngine) -> None:
             # sqlite_sequence may not exist on a fresh DB
             try:
                 await conn.execute(text('DELETE FROM sqlite_sequence'))
-            except Exception:
+            except (OperationalError, ProgrammingError):
                 pass
         else:
             for t in TABLES:

@@ -33,7 +33,7 @@ class TestSwissReferenceValues:
     @requires_swiss
     def test_sun_at_march_equinox_2000(self):
         # March equinox 2000: ~Mar 20 18:35 UT; at noon UT sun ≈ 359.9° tropical
-        pos, retro = planet_position_tropical("sun", _dt(2000, 3, 20, 12))
+        pos, _retro = planet_position_tropical("sun", _dt(2000, 3, 20, 12))
         assert pos is not None
         # Within 1.5° of the equinox point (noon vs 18:35 accounts for ~1°/day motion)
         assert 358.0 < pos < 360.0 or pos < 2.0, f"sun at equinox should be near 0°, got {pos}"
@@ -74,7 +74,7 @@ class TestSwissReferenceValues:
         # for Jupiter in Cancer/Leo region). We check any retrograde exists.
         retro_found = False
         for month in range(1, 13):
-            pos, retro = planet_position_tropical("jupiter", _dt(2001, month, 15, 12))
+            _pos, retro = planet_position_tropical("jupiter", _dt(2001, month, 15, 12))
             if retro:
                 retro_found = True
                 break
@@ -109,7 +109,7 @@ class TestSwissReferenceValues:
 class TestGetPlanetPositionUsesSwiss:
     """The public API must return the same dict shape from either backend."""
 
-    REQUIRED_KEYS = {
+    REQUIRED_KEYS: set[str] = {
         "planet",
         "tropical_longitude",
         "sidereal_longitude",

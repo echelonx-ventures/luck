@@ -26,6 +26,9 @@ from core.security_headers import add_security_headers_middleware
 from core.sentry import configure_sentry_from_settings
 from core.waf import create_waf_middleware
 
+# Module logger
+logger = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
@@ -65,17 +68,17 @@ async def _lifespan(app: FastAPI):
         async with async_session() as session:
             result = await seed_all(session, cfg)
             await session.commit()
-            logging.info("Seed complete: %s", result)
-    except Exception:
-        logging.warning("Could not seed defaults", exc_info=True)
+            logger.info("Seed complete: %s", result)
+    except (RuntimeError, ValueError, ImportError) as exc:
+        logger.warning("Could not seed defaults", exc_info=exc)
 
     # Initialize Redis cache clients (C1-C4)
     try:
         cache_clients = await create_cache_clients(settings)
         app.state.cache_clients = cache_clients
-        logging.info("Cache clients initialized: %s", list(cache_clients.keys()))
-    except Exception as e:
-        logging.warning("Could not initialize cache clients: %s", e)
+        logger.info("Cache clients initialized: %s", list(cache_clients.keys()))
+    except (RuntimeError, ConnectionError, ImportError) as exc:
+        logger.warning("Could not initialize cache clients: %s", exc)
         app.state.cache_clients = {}
 
     yield
@@ -92,15 +95,15 @@ async def _lifespan(app: FastAPI):
     try:
         cache_clients = getattr(app.state, "cache_clients", {})
         await close_cache_clients(cache_clients)
-    except Exception:
-        pass
+    except (RuntimeError, ConnectionError):
+        logger.debug("Error closing cache clients", exc_info=True)
 
     # Close Redis rate limiter connections
     try:
         from core.redis_rate_limiter import close_redis_rate_limiter
         await close_redis_rate_limiter()
-    except Exception:
-        pass
+    except (RuntimeError, ImportError):
+        logger.debug("Error closing redis rate limiter", exc_info=True)
     await app.state.engine.dispose()
 
 
@@ -209,11 +212,10 @@ def create_application() -> FastAPI:
 
     @app.exception_handler(Exception)
     async def generic_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-        import logging
         import traceback
 
         tb = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
-        logging.exception("Unhandled exception: %s\n%s", exc, tb)
+        logger.exception("Unhandled exception: %s\n%s", exc, tb)
         return JSONResponse(
             status_code=500,
             content={"detail": f"{type(exc).__name__}: {exc}"},
@@ -250,8 +252,8 @@ def create_application() -> FastAPI:
             else:
                 checks["database"] = {"status": "unknown", "error": "No engine configured"}
                 overall_status = "degraded"
-        except Exception as e:
-            checks["database"] = {"status": "error", "error": str(e)}
+        except (RuntimeError, ConnectionError, OSError) as exc:
+            checks["database"] = {"status": "error", "error": str(exc)}
             overall_status = "degraded"
 
         # Check Redis (if configured) - with HA support
@@ -275,8 +277,8 @@ def create_application() -> FastAPI:
                     overall_status = "degraded"
             else:
                 checks["redis"] = {"status": "not_configured"}
-        except Exception as e:
-            checks["redis"] = {"status": "error", "error": str(e)}
+        except (RuntimeError, ConnectionError, OSError) as exc:
+            checks["redis"] = {"status": "error", "error": str(exc)}
             overall_status = "degraded"
 
         status_code = 200 if overall_status == "ok" else 503

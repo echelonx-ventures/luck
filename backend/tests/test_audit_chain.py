@@ -105,7 +105,7 @@ class TestAuditLogHashChain:
         user = await _create_test_user(async_session, "admin@test.com", "admin")
 
         # Create entries
-        entry1 = await settings_service.log_audit(
+        _entry1 = await settings_service.log_audit(
             async_session, user_id=user.id, action="action_1", resource_type="test"
         )
         entry2 = await settings_service.log_audit(
