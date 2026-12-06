@@ -233,6 +233,9 @@ services:
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
       AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+      # S3 Server-Side Encryption (SSE-KMS)
+      AWS_S3_SSE: "aws:kms"
+      AWS_S3_KMS_KEY_ID: ${BACKUP_KMS_KEY_ID}
     volumes:
       - pgdata:/var/lib/postgresql/data:ro
       - ./backup:/backup
@@ -245,8 +248,12 @@ services:
           echo "Starting backup: $${FILE}"
           pg_dump -h db -U $${POSTGRES_USER} $${POSTGRES_DB} | gzip > /backup/$${FILE}
           if [ -n "$${AWS_S3_BUCKET}" ]; then
-            aws s3 cp /backup/$${FILE} s3://$${AWS_S3_BUCKET}/backups/$${FILE}
-            echo "Uploaded to S3"
+            if [ -n "$${AWS_S3_KMS_KEY_ID}" ]; then
+              aws s3 cp /backup/$${FILE} s3://$${AWS_S3_BUCKET}/backups/$${FILE} --sse aws:kms --sse-kms-key-id $${AWS_S3_KMS_KEY_ID}
+            else
+              aws s3 cp /backup/$${FILE} s3://$${AWS_S3_BUCKET}/backups/$${FILE} --sse aws:kms
+            fi
+            echo "Uploaded to S3 with SSE-KMS encryption"
           fi
           find /backup -name "luck_*.sql.gz" -mtime +$${BACKUP_RETENTION_DAYS} -delete
           if [ -n "$${AWS_S3_BUCKET}" ]; then
