@@ -7,9 +7,10 @@ FROM python:3.12-slim AS build
 
 WORKDIR /app
 
-# System dependencies for psycopg2 / bcrypt compilation
+# System dependencies for psycopg2, bcrypt, and pyswisseph (Swiss Ephemeris) compilation
+# pyswisseph needs build-essential (gcc, libc6-dev, make) for C extension
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends gcc libpq-dev && \
+    apt-get install -y --no-install-recommends gcc libpq-dev build-essential && \
     rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
