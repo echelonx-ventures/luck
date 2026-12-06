@@ -118,6 +118,7 @@
 | CI12 | Fix frontend healthcheck endpoint in docker-compose | ✅ | 07dcacb | ✅ |
 | CI13 | Use .env.test.example for CI environment configuration | ✅ | 347f134 | ✅ |
 | CI14 | Add BACKUP_KMS_KEY_ID to .env.example for SSE-KMS | ✅ | 9da364a | ✅ |
+| CI15 | Wire load-test.js into CI with manual trigger | ✅ | 5628424 | ✅ |
 
 ### Phase 4: Frontend & Polish (P3) — Week 15-18
 | # | Task | Status | Commit | Verified |
@@ -149,7 +150,7 @@
 | DEP1 | Production Dockerfiles (multi-stage, optimized, entrypoint runs migrations) | ✅ | (new commit) | ✅ |
 | DEP2 | Production docker-compose (SSL termination, envsubst nginx templates, certbot bootstrap) | ✅ | (new commit) | ✅ |
 | DEP3 | CI/CD pipeline (build+test; deploy jobs need STAGING_*/PROD_* secrets configured) | ⚠️ | (new commit) | ⬜ |
-| DEP4 | Load testing (k6 script at repo root `load-test.js` — not wired into CI; run manually) | ⚠️ | (new commit) | ⬜ |
+| DEP4 | Load testing (k6 script at repo root `load-test.js` — wired into CI with manual trigger) | ✅ | 5628424 | ✅ |
 | DEP5 | Security audit (bandit + pip-audit + npm audit in CI; run scan before launch) | ✅ | (new commit) | ⬜ |
 | DEP6 | Documentation (API docs, tenant setup, architecture) | ✅ | (existing) | ✅ |
 | DEP7 | Health checks (liveness + readiness probes hitting DB/Redis) | ✅ | (existing) | ✅ |
@@ -214,5 +215,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-06 (CI14: BACKUP_KMS_KEY_ID added to .env.example for SSE-KMS backup encryption; CI7-CI14 complete; all Phase 3 operational tasks complete)*
+*Last Updated: 2026-12-06 (CI15: load-test.js wired into CI with manual trigger; CI7-CI15 complete; all Phase 3 operational tasks complete)*
 *Next Review: After each commit*
