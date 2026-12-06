@@ -9,6 +9,18 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from core.database import Base
 from core.pii_encryption import EncryptedString, EncryptedText
 
+# Import dependent models at runtime to register them in SQLAlchemy's class registry
+# These imports are done in a function to avoid circular imports
+def _register_dependent_models() -> None:
+    """Register dependent models in SQLAlchemy's class registry.
+    Called at application startup to avoid circular import issues.
+    """
+    import apps.reports.models  # noqa: F401
+    import apps.ai_chat.models  # noqa: F401
+    import apps.dasha.models    # noqa: F401
+    import apps.transit.models  # noqa: F401
+    import apps.yoga.models     # noqa: F401
+
 
 class Permission(str, Enum):
     """Granular action-level permissions, checked at route level via JWT claims."""
@@ -84,7 +96,7 @@ class User(Base):
         onupdate=lambda: datetime.now(timezone.utc),
     )
 
-    # Relationships
+    # Relationships - use string references to avoid circular imports
     report_jobs: Mapped[list["ReportJob"]] = relationship(
         "ReportJob", back_populates="user", lazy="raise"
     )

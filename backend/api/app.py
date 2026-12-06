@@ -54,6 +54,9 @@ async def _lifespan(app: FastAPI):
 
     await init_db()
     app.state.engine = _engine
+    # Register dependent models in SQLAlchemy's class registry (for relationships)
+    from apps.auth.models import _register_dependent_models
+    _register_dependent_models()
     # Seed default platform settings, roles, tenant and admin user
     try:
         from core.config import settings as cfg
