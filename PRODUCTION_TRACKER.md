@@ -117,6 +117,7 @@
 | CI11 | Add frontend route protection middleware | ✅ | dac7c84 | ✅ |
 | CI12 | Fix frontend healthcheck endpoint in docker-compose | ✅ | 07dcacb | ✅ |
 | CI13 | Use .env.test.example for CI environment configuration | ✅ | 347f134 | ✅ |
+| CI14 | Add BACKUP_KMS_KEY_ID to .env.example for SSE-KMS | ✅ | 9da364a | ✅ |
 
 ### Phase 4: Frontend & Polish (P3) — Week 15-18
 | # | Task | Status | Commit | Verified |
@@ -213,5 +214,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-06 (CI7: ESLint v9 flat config added; DEP1-DEP8 complete - Production Dockerfiles, docker-compose with SSL/Nginx, CI/CD pipeline, load tests, security audit, API/architecture/tenant docs, health checks, automated backups; all Phase 4 & 5 tasks complete)*
+*Last Updated: 2026-12-06 (CI14: BACKUP_KMS_KEY_ID added to .env.example for SSE-KMS backup encryption; CI7-CI14 complete; all Phase 3 operational tasks complete)*
 *Next Review: After each commit*
