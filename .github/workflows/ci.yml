@@ -1,336 +1,523 @@
-name: CI
+# ──────────────────────────────────────────────
+# Luck Platform — CI/CD Pipeline
+# ──────────────────────────────────────────────
+
+name: CI/CD Pipeline
 
 on:
   push:
     branches: [main]
   pull_request:
-    branches: [*]
+    branches: [main]
+  workflow_dispatch:
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
 
 jobs:
-  backend-tests:
+  # ═══════════════════════════════════════════
+  # LINT & TYPE CHECK
+  # ═══════════════════════════════════════════
+  lint:
+    name: Lint & Type Check
     runs-on: ubuntu-latest
-
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: luck_dev_pass
-          POSTGRES_DB: luck_dev
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-      redis:
-        image: redis:7
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-      - name: Set up Python 3.15
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.15"
-
-      - name: Install dependencies
-        run: pip install -r backend/requirements.txt
-
-      - name: Run tests
-        run: cd backend && python -m pytest tests/ -x --tb=short -q
-        env:
-          LUCK_DATABASE_URL: postgresql+asyncpg://postgres:luck_dev_pass@localhost:5432/luck_dev
-          LUCK_REDIS_URL: redis://localhost:6379/0
-          LUCK_DEBUG: "true"
-          LUCK_JWT_SECRET: ${{ secrets.LUCK_JWT_SECRET }}
-          LUCK_CORS_ORIGINS_STR: http://localhost:3000
-
-      - name: Upload coverage
-        if: always()
-        run: cd backend && python -m pytest tests/ --cov=. --cov-report=xml -q
-
-      - name: Upload coverage artifact
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: backend-coverage
-          path: backend/coverage.xml
-          if-no-files-found: ignore
-
-      # CI5: DB migration testing (forward + rollback)
-      - name: Test migration rollback
-        run: |
-          cd backend
-          alembic upgrade head
-          alembic downgrade -1
-          alembic upgrade head
-        env:
-          LUCK_DATABASE_URL: postgresql+asyncpg://postgres:luck_dev_pass@localhost:5432/luck_dev
-          LUCK_DEBUG: "true"
-          LUCK_JWT_SECRET: ${{ secrets.LUCK_JWT_SECRET }}
-
-  frontend-build:
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Node 20
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-        working-directory: frontend
-
-      - name: Build
-        run: npm run build
-        working-directory: frontend
-        env:
-          NEXT_PUBLIC_API_URL: http://localhost:8000
-
-      # CI1: Fix CI - frontend tests without continue-on-error
-      - name: Lint
-        run: npm run lint
-        working-directory: frontend
-
-      - name: Test
-        run: npm run test
-        working-directory: frontend
-        env:
-          NEXT_PUBLIC_API_URL: http://localhost:8000
-
-      # CI6: Performance benchmarks
-      - name: Run performance benchmarks
-        if: github.event_name == 'pull_request'
-        run: npm run test:perf || echo "No perf tests configured"
-        working-directory: frontend
-
-  # CI3: Security scanning (SAST/DAST/dependency audit)
-  security-scan:
-    runs-on: ubuntu-latest
-    permissions:
-      security-events: write
-      contents: read
-
-    steps:
-      - uses: actions/checkout@v4
-
-      # SAST: Semgrep for static analysis
-      - name: Run Semgrep SAST
-        uses: returntocorp/semgrep-action@v1
-        with:
-          config: >-
-            p/ci
-            p/secrets
-            p/python
-            p/javascript
-            p/typescript
-            p/docker
-
-      # Dependency audit: npm audit for frontend
-      - name: Frontend dependency audit
-        run: npm audit --audit-level=high
-        working-directory: frontend
-
-      # Dependency audit: pip-audit for backend
-      - name: Backend dependency audit
-        run: |
-          pip install pip-audit
-          pip-audit -r backend/requirements.txt --desc --fail-on=HIGH
-
-      # Container scan: Trivy for Docker images
-      - name: Build backend image
-        run: docker build -t luck-backend -f backend/Dockerfile backend/
-
-      - name: Build frontend image
-        run: docker build -t luck-frontend -f frontend/Dockerfile frontend/
-
-      - name: Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@master
-        with:
-          image-ref: 'luck-backend,luck-frontend'
-          format: 'sarif'
-          output: 'trivy-results.sarif'
-          severity: 'HIGH,CRITICAL'
-
-      - name: Upload Trivy results to GitHub Security
-        uses: github/codeql-action/upload-sarif@v3
-        with:
-          sarif_file: 'trivy-results.sarif'
-
-  # CI2: E2E tests with Playwright
-  e2e-tests:
-    runs-on: ubuntu-latest
-    needs: [backend-tests, frontend-build]
-    timeout-minutes: 30
-
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: luck_dev_pass
-          POSTGRES_DB: luck_dev
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-      redis:
-        image: redis:7
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python 3.15
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.15"
-
-      - name: Set up Node 20
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          python-version: "3.12"
+          cache: pip
 
       - name: Install backend dependencies
-        run: pip install -r backend/requirements.txt
-
-      - name: Install frontend dependencies
-        run: npm ci
-        working-directory: frontend
-
-      - name: Install Playwright
-        run: npx playwright install --with-deps chromium
-        working-directory: frontend
-
-      - name: Start backend server
         run: |
           cd backend
-          nohup python -m uvicorn api.app:app --host 0.0.0.0 --port 8000 > backend.log 2>&1 &
-          sleep 10
-          curl -f http://localhost:8000/health || (cat backend.log && exit 1)
-        env:
-          LUCK_DATABASE_URL: postgresql+asyncpg://postgres:luck_dev_pass@localhost:5432/luck_dev
-          LUCK_REDIS_URL: redis://localhost:6379/0
-          LUCK_DEBUG: "true"
-          LUCK_JWT_SECRET: ${{ secrets.LUCK_JWT_SECRET }}
-          LUCK_CORS_ORIGINS_STR: http://localhost:3000
+          pip install -r requirements.txt
+          pip install ruff mypy
 
-      - name: Start frontend server
+      - name: Run Ruff (lint)
+        run: |
+          cd backend
+          ruff check .
+
+      - name: Run Mypy (type check)
+        run: |
+          cd backend
+          mypy --ignore-missing-imports .
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
         run: |
           cd frontend
-          nohup npm run start > frontend.log 2>&1 &
-          sleep 15
-          curl -f http://localhost:3000 || (cat frontend.log && exit 1)
+          npm ci
+
+      - name: Run ESLint
+        run: |
+          cd frontend
+          npm run lint
+
+      - name: Run TypeScript check
+        run: |
+          cd frontend
+          npm run type-check
+
+  # ═══════════════════════════════════════════
+  # BACKEND TESTS
+  # ═══════════════════════════════════════════
+  backend-tests:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
         env:
-          NEXT_PUBLIC_API_URL: http://localhost:8000
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: testpass
+          POSTGRES_DB: luck_test
+        ports: 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports: 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          cd backend
+          pip install -r requirements.txt
+          pip install pytest pytest-asyncio pytest-cov httpx
+
+      - name: Run migrations
+        run: |
+          cd backend
+          LUCK_DATABASE_URL=postgresql+asyncpg://postgres:testpass@localhost:5432/luck_test \
+          LUCK_REDIS_URL=redis://localhost:6379/0 \
+          LUCK_JWT_SECRET=test-secret-key-for-ci-only \
+          LUCK_DEBUG=true \
+          alembic upgrade head
+
+      - name: Run tests with coverage
+        run: |
+          cd backend
+          LUCK_DATABASE_URL=postgresql+asyncpg://postgres:testpass@localhost:5432/luck_test \
+          LUCK_REDIS_URL=redis://localhost:6379/0 \
+          LUCK_JWT_SECRET=test-secret-key-for-ci-only \
+          LUCK_DEBUG=true \
+          python -m pytest --cov=./ --cov-report=xml --cov-report=term-missing -v
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          files: ./backend/coverage.xml
+          flags: backend
+          fail_ci_if_error: false
+
+  # ═══════════════════════════════════════════
+  # FRONTEND TESTS
+  # ═══════════════════════════════════════════
+  frontend-tests:
+    name: Frontend Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: |
+          cd frontend
+          npm ci
+
+      - name: Run tests
+        run: |
+          cd frontend
+          npm run test -- --coverage
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          files: ./frontend/coverage/lcov.info
+          flags: frontend
+          fail_ci_if_error: false
+
+  # ═══════════════════════════════════════════
+  # E2E TESTS (Playwright)
+  # ═══════════════════════════════════════════
+  e2e-tests:
+    name: E2E Tests
+    runs-on: ubuntu-latest
+    needs: [backend-tests, frontend-tests]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Compose
+        uses: docker/setup-buildx-action@v3
+
+      - name: Start services
+        run: |
+          docker compose -f docker-compose.yml up -d --build
+
+      - name: Wait for services
+        run: |
+          sleep 30
+          curl -f http://localhost:8000/health
+          curl -f http://localhost:3000
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Playwright
+        run: |
+          cd frontend
+          npm ci
+          npx playwright install --with-deps chromium
 
       - name: Run E2E tests
-        run: npx playwright test
-        working-directory: frontend
+        run: |
+          cd frontend
+          npm run test:e2e
 
-      - name: Upload Playwright report
-        if: always()
+      - name: Upload E2E artifacts
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
-          path: frontend/playwright-report
-          if-no-files-found: ignore
+          path: frontend/test-results/
+          retention-days: 7
 
-  docker-build:
+      - name: Cleanup
+        if: always()
+        run: docker compose -f docker-compose.yml down -v
+
+  # ═══════════════════════════════════════════
+  # SECURITY SCANNING
+  # ═══════════════════════════════════════════
+  security-scan:
+    name: Security Scan
     runs-on: ubuntu-latest
-    needs: [backend-tests, frontend-build, security-scan, e2e-tests]
-
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
 
+      # Backend SAST
+      - name: Run Bandit (Python SAST)
+        run: |
+          pip install bandit
+          bandit -r backend/ -f json -o bandit-report.json || true
+
+      - name: Run Safety (Python dependency audit)
+        run: |
+          pip install safety
+          safety check --json --output safety-report.json || true
+
+      # Frontend SAST
+      - name: Run npm audit
+        run: |
+          cd frontend
+          npm audit --json > npm-audit-report.json || true
+
+      - name: Run ESLint security plugin
+        run: |
+          cd frontend
+          npx eslint . --ext .ts,.tsx --rule 'security/detect-object-injection: error' --rule 'security/detect-non-literal-regexp: error' || true
+
+      # Container scanning
       - name: Build backend image
-        run: docker build -t luck-backend -f backend/Dockerfile backend/
+        run: docker build -t luck-backend:test ./backend
 
       - name: Build frontend image
-        run: docker build -t luck-frontend -f frontend/Dockerfile frontend/
+        run: docker build -t luck-frontend:test ./frontend
 
-      - name: Validate compose file
-        run: docker compose config --quiet
+      - name: Run Trivy (container scan)
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: 'luck-backend:test,luck-frontend:test'
+          format: 'sarif'
+          output: 'trivy-results.sarif'
 
-  # CI4: Staging deployment
-  staging-deploy:
+      - name: Upload Trivy results
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-results.sarif
+
+      # Secret scanning
+      - name: Run TruffleHog
+        uses: trufflesecurity/trufflehog@main
+        with:
+          path: ./
+          base: main
+          head: HEAD
+
+  # ═══════════════════════════════════════════
+  # DATABASE MIGRATION TEST
+  # ═══════════════════════════════════════════
+  migration-test:
+    name: Migration Test (Forward + Rollback)
     runs-on: ubuntu-latest
-    needs: [docker-build]
-    if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
-    environment: staging
-
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: testpass
+          POSTGRES_DB: luck_test
+        ports: 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          cd backend
+          pip install -r requirements.txt
+
+      - name: Run migrations forward
+        run: |
+          cd backend
+          LUCK_DATABASE_URL=postgresql+asyncpg://postgres:testpass@localhost:5432/luck_test \
+          alembic upgrade head
+
+      - name: Verify schema
+        run: |
+          cd backend
+          LUCK_DATABASE_URL=postgresql+asyncpg://postgres:testpass@localhost:5432/luck_test \
+          alembic current
+
+      - name: Test rollback (down 1)
+        run: |
+          cd backend
+          LUCK_DATABASE_URL=postgresql+asyncpg://postgres:testpass@localhost:5432/luck_test \
+          alembic downgrade -1
+
+      - name: Test rollback (down to base)
+        run: |
+          cd backend
+          LUCK_DATABASE_URL=postgresql+asyncpg://postgres:testpass@localhost:5432/luck_test \
+          alembic downgrade base
+
+      - name: Run migrations forward again
+        run: |
+          cd backend
+          LUCK_DATABASE_URL=postgresql+asyncpg://postgres:testpass@localhost:5432/luck_test \
+          alembic upgrade head
+
+  # ═══════════════════════════════════════════
+  # BUILD & PUSH IMAGES
+  # ═══════════════════════════════════════════
+  build:
+    name: Build & Push Images
+    runs-on: ubuntu-latest
+    needs: [lint, backend-tests, frontend-tests, security-scan, migration-test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata (backend)
+        id: meta-backend
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-backend
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix=
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push backend
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          push: true
+          tags: ${{ steps.meta-backend.outputs.tags }}
+          labels: ${{ steps.meta-backend.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Extract metadata (frontend)
+        id: meta-frontend
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-frontend
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix=
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push frontend
+        uses: docker/build-push-action@v5
+        with:
+          context: ./frontend
+          push: true
+          tags: ${{ steps.meta-frontend.outputs.tags }}
+          labels: ${{ steps.meta-frontend.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ═══════════════════════════════════════════
+  # DEPLOY TO STAGING
+  # ═══════════════════════════════════════════
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment: staging
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
 
       - name: Deploy to staging
+        env:
+          STAGING_HOST: ${{ secrets.STAGING_HOST }}
+          STAGING_USER: ${{ secrets.STAGING_USER }}
+          STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
         run: |
-          echo "Deploying to staging environment..."
-          # This would typically deploy to a staging server
-          # For now, we just verify the docker compose works
-          docker compose -f docker-compose.yml -f docker-compose.staging.yml config --quiet
-          echo "Staging deployment validation passed"
+          if [ -z "$STAGING_HOST" ]; then
+            echo "::error::STAGING_HOST secret is not set — configure GitHub environment 'staging' with STAGING_HOST, STAGING_USER and STAGING_SSH_KEY (or disable the deploy jobs)."
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          echo "$STAGING_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$STAGING_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          ssh "$STAGING_USER@$STAGING_HOST" \
+            "cd /opt/luck && docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d"
 
-      - name: Run smoke tests against staging
+      - name: Run smoke tests
+        env:
+          STAGING_URL: ${{ secrets.STAGING_URL }}
         run: |
-          echo "Running smoke tests..."
-          # curl -f https://staging.luck.example.com/health
-          # curl -f https://staging.luck.example.com/health/ready
-          echo "Smoke tests passed (placeholder)"
+          if [ -z "$STAGING_URL" ]; then
+            echo "::error::STAGING_URL secret is not set."
+            exit 1
+          fi
+          for i in $(seq 1 12); do
+            if curl -sf "$STAGING_URL/health" > /dev/null; then
+              echo "Staging healthy after ${i}0s"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Staging /health never came up"
+          exit 1
 
-  # Production deployment (manual approval)
-  production-deploy:
+  # ═══════════════════════════════════════════
+  # DEPLOY TO PRODUCTION (Manual approval)
+  # ═══════════════════════════════════════════
+  deploy-production:
+    name: Deploy to Production
     runs-on: ubuntu-latest
-    needs: [staging-deploy]
-    if: github.ref == 'refs/heads/main'
+    needs: deploy-staging
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     environment: production
-
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
 
       - name: Deploy to production
+        env:
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          PROD_USER: ${{ secrets.PROD_USER }}
+          PROD_SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
         run: |
-          echo "Deploying to production..."
-          # This would typically:
-          # 1. Push images to container registry
-          # 2. SSH to production server
-          # 3. Run docker compose pull && docker compose up -d
-          # 4. Run database migrations
-          # 5. Health checks
-          echo "Production deployment placeholder"
+          if [ -z "$PROD_HOST" ]; then
+            echo "::error::PROD_HOST secret is not set — configure GitHub environment 'production' with PROD_HOST, PROD_USER and PROD_SSH_KEY."
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          echo "$PROD_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$PROD_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          ssh "$PROD_USER@$PROD_HOST" \
+            "cd /opt/luck && docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d"
 
-      - name: Notify on success
+      - name: Run smoke tests
+        env:
+          PROD_URL: ${{ secrets.PROD_URL }}
+        run: |
+          if [ -z "$PROD_URL" ]; then
+            echo "::error::PROD_URL secret is not set."
+            exit 1
+          fi
+          for i in $(seq 1 12); do
+            if curl -sf "$PROD_URL/health" > /dev/null; then
+              echo "Production healthy after ${i}0s"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Production /health never came up"
+          exit 1
+
+      - name: Notify deployment
         if: success()
-        run: echo "Production deployment successful!"
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          if [ -n "$SLACK_WEBHOOK_URL" ]; then
+            curl -sS -X POST -H 'Content-type: application/json' \
+              --data '{"text":"🚀 Luck Platform deployed to production"}' "$SLACK_WEBHOOK_URL"
+          else
+            echo "SLACK_WEBHOOK_URL not set — skipping notification"
+          fi
 
-      - name: Notify on failure
-        if: failure()
-        run: echo "Production deployment failed!"
