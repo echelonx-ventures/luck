@@ -11,7 +11,7 @@ export default defineConfig({
     alias: {
       "@": path.resolve(__dirname, "./"),
     },
-    pool: "forks",
-    singleThread: true,
+    // No pool config - let vitest choose the best default for the environment
+    // This avoids worker startup issues with undici in CI (Node 24)
   },
 });
