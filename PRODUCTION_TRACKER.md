@@ -112,6 +112,7 @@
 | CI6 | Add performance benchmarks | ✅ | (new commit) | ✅ |
 | CI7 | Fix ESLint v9 flat config for frontend | ✅ | f2c9521 | ✅ |
 | CI8 | Add frontend/.env.example with all NEXT_PUBLIC_* vars | ✅ | 5512a45 | ✅ |
+| CI9 | Pin Python version to 3.12 in Dockerfile and CI | ✅ | c24edd4 | ✅ |
 
 ### Phase 4: Frontend & Polish (P3) — Week 15-18
 | # | Task | Status | Commit | Verified |
