@@ -12,14 +12,10 @@ from __future__ import annotations
 
 import asyncio
 import gzip
-import json
 import logging
 import os
-import shutil
 import subprocess
-import tempfile
-from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -89,7 +85,7 @@ async def test_migration_rollback(engine: AsyncEngine, target_revision: str = "h
             results["errors"].append(f"Upgrade again failed: {result.stderr}")
 
     except Exception as e:
-        results["errors"].append(f"Exception: {str(e)}")
+        results["errors"].append(f"Exception: {e!s}")
 
     return results
 
@@ -257,11 +253,11 @@ DEFAULT_PERMISSIONS = [
 ]
 
 
-async def seed_production_data(session: AsyncSession, settings: "Settings") -> dict[str, Any]:
+async def seed_production_data(session: AsyncSession, settings: Settings) -> dict[str, Any]:
     """Seed production data: tenant, roles, permissions, admin user."""
     from apps.auth.models import User
+    from apps.rbac.models import Permission, Role, role_permissions
     from apps.tenant.models import Tenant
-    from apps.rbac.models import Role, Permission, role_permissions
     from core.security import get_password_hash
 
     result = {
@@ -405,7 +401,7 @@ async def create_backup(
         "error": None,
     }
 
-    start_time = datetime.now(timezone.utc)
+    start_time = datetime.now(UTC)
 
     try:
         # Parse database URL
@@ -437,7 +433,7 @@ async def create_backup(
             "--if-exists",
         ]
 
-        output_file = output_path / f"backup_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.sql"
+        output_file = output_path / f"backup_{datetime.now(UTC).strftime('%Y%m%d_%H%M%S')}.sql"
         if compress:
             output_file = output_file.with_suffix(".sql.gz")
 
@@ -476,7 +472,7 @@ async def create_backup(
         if result["success"]:
             result["path"] = str(output_file)
             result["size_bytes"] = output_file.stat().st_size
-            result["duration_seconds"] = (datetime.now(timezone.utc) - start_time).total_seconds()
+            result["duration_seconds"] = (datetime.now(UTC) - start_time).total_seconds()
 
     except Exception as e:
         result["error"] = str(e)
@@ -495,7 +491,7 @@ async def restore_backup(
         "error": None,
     }
 
-    start_time = datetime.now(timezone.utc)
+    start_time = datetime.now(UTC)
 
     try:
         import re
@@ -560,7 +556,7 @@ async def restore_backup(
                 result["error"] = stderr.decode()
 
         if result["success"]:
-            result["duration_seconds"] = (datetime.now(timezone.utc) - start_time).total_seconds()
+            result["duration_seconds"] = (datetime.now(UTC) - start_time).total_seconds()
 
     except Exception as e:
         result["error"] = str(e)
@@ -577,7 +573,7 @@ async def list_backups(backup_dir: Path) -> list[dict[str, Any]]:
             "name": f.name,
             "path": str(f),
             "size_bytes": stat.st_size,
-            "created_at": datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat(),
+            "created_at": datetime.fromtimestamp(stat.st_mtime, tz=UTC).isoformat(),
             "compressed": f.suffix == ".gz",
         })
     return backups
@@ -742,7 +738,7 @@ async def database_health_check(session: AsyncSession, engine: AsyncEngine) -> d
         "slow_queries": await get_slow_queries(session, min_duration_ms=500, limit=10),
         "table_stats": await get_table_stats(session),
         "index_stats": await get_index_usage(session),
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
     }
 
     # Overall health assessment

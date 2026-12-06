@@ -8,14 +8,14 @@ import json
 import logging
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import WebhookDelivery, WebhookEndpoint, WebhookEventType
+from .models import WebhookDelivery, WebhookEndpoint
 from .schemas import WebhookEndpointCreate, WebhookEndpointUpdate, WebhookPayload
 
 logger = logging.getLogger(__name__)
@@ -67,7 +67,7 @@ class WebhookService:
         """List webhook endpoints for a tenant."""
         query = select(WebhookEndpoint).where(WebhookEndpoint.tenant_id == tenant_id)
         if active_only:
-            query = query.where(WebhookEndpoint.is_active == True)  # noqa: E712
+            query = query.where(WebhookEndpoint.is_active == True)
         query = query.order_by(WebhookEndpoint.created_at.desc()).offset(offset).limit(limit)
         result = await self.session.execute(query)
         return list(result.scalars().all())
@@ -94,7 +94,7 @@ class WebhookService:
         for key, value in update_data.items():
             setattr(endpoint, key, value)
 
-        endpoint.updated_at = datetime.now(timezone.utc)
+        endpoint.updated_at = datetime.now(UTC)
         await self.session.flush()
         return endpoint
 
@@ -123,7 +123,7 @@ class WebhookService:
         # Find endpoints subscribed to this event
         query = select(WebhookEndpoint).where(
             WebhookEndpoint.tenant_id == tenant_id,
-            WebhookEndpoint.is_active == True,  # noqa: E712
+            WebhookEndpoint.is_active == True,
         )
         result = await self.session.execute(query)
         endpoints = list(result.scalars().all())
@@ -146,7 +146,7 @@ class WebhookService:
         for endpoint in matching_endpoints:
             payload = WebhookPayload(
                 event=event_type,
-                timestamp=datetime.now(timezone.utc),
+                timestamp=datetime.now(UTC),
                 tenant_id=tenant_id,
                 data=data,
             )
@@ -235,7 +235,7 @@ class WebhookService:
         delivery.success = result.success
         delivery.error_message = result.error_message
         delivery.duration_ms = result.duration_ms
-        delivery.completed_at = datetime.now(timezone.utc)
+        delivery.completed_at = datetime.now(UTC)
 
         if result.success:
             delivery.next_retry_at = None
@@ -243,7 +243,7 @@ class WebhookService:
             # Schedule retry with exponential backoff
             delay = endpoint.retry_delay_base * (2 ** (delivery.attempt - 1))
             from datetime import timedelta
-            delivery.next_retry_at = datetime.now(timezone.utc) + timedelta(seconds=delay)
+            delivery.next_retry_at = datetime.now(UTC) + timedelta(seconds=delay)
             delivery.attempt += 1
         else:
             delivery.next_retry_at = None  # Max retries exceeded
@@ -252,7 +252,7 @@ class WebhookService:
         endpoint.total_deliveries += 1
         if result.success:
             endpoint.successful_deliveries += 1
-            endpoint.last_triggered_at = datetime.now(timezone.utc)
+            endpoint.last_triggered_at = datetime.now(UTC)
         else:
             endpoint.failed_deliveries += 1
 
@@ -308,11 +308,11 @@ class WebhookService:
 
     async def get_pending_retries(self, limit: int = 100) -> list[WebhookDelivery]:
         """Get deliveries that are pending retry (for background worker)."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         query = (
             select(WebhookDelivery)
             .where(
-                WebhookDelivery.success == False,  # noqa: E712
+                WebhookDelivery.success == False,
                 WebhookDelivery.next_retry_at.is_not(None),
                 WebhookDelivery.next_retry_at <= now,
             )

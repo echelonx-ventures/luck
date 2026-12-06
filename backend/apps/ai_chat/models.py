@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import enum
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import String, Text, Integer, DateTime, Enum as SQLEnum, JSON, ForeignKey, Boolean
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -59,20 +60,20 @@ class ChatSession(Base):
 
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False
     )
     closed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Relationships
-    user: Mapped["User"] = relationship("User", back_populates="chat_sessions", lazy="raise")
-    tenant: Mapped["Tenant"] = relationship("Tenant", lazy="raise")
-    messages: Mapped[list["ChatMessage"]] = relationship(
+    user: Mapped[User] = relationship("User", back_populates="chat_sessions", lazy="raise")
+    tenant: Mapped[Tenant] = relationship("Tenant", lazy="raise")
+    messages: Mapped[list[ChatMessage]] = relationship(
         "ChatMessage", back_populates="session", lazy="dynamic", cascade="all, delete-orphan"
     )
 
@@ -104,11 +105,11 @@ class ChatMessage(Base):
 
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
 
     # Relationships
-    session: Mapped["ChatSession"] = relationship("ChatSession", back_populates="messages", lazy="raise")
+    session: Mapped[ChatSession] = relationship("ChatSession", back_populates="messages", lazy="raise")
 
     def __repr__(self) -> str:
         return f"<ChatMessage(id={self.id}, role={self.role}, session_id={self.session_id})>"
@@ -153,12 +154,12 @@ class AstrologerBooking(Base):
 
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False
     )
     confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)

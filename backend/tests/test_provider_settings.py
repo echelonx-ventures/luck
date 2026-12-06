@@ -1,6 +1,5 @@
 """Tests for provider configuration endpoints (Phase 0 F4)."""
 import pytest
-import pytest_asyncio
 from httpx import AsyncClient
 
 # ---------------------------------------------------------------------------

@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Optional
 
 from apps.tenant.models import Tenant
 
@@ -13,8 +12,8 @@ class TaxRate:
     rate: Decimal  # e.g., Decimal("0.18") for 18%
     tax_type: str  # gst, vat, sales_tax
     country: str   # ISO country code
-    region: Optional[str] = None  # State/province
-    description: Optional[str] = None
+    region: str | None = None  # State/province
+    description: str | None = None
 
 
 @dataclass
@@ -24,7 +23,7 @@ class TaxBreakdown:
     tax_amount: Decimal
     total: Decimal
     rates: list[TaxRate]
-    tax_number: Optional[str] = None
+    tax_number: str | None = None
 
 
 # Default tax rates by country (can be overridden by tenant settings)
@@ -103,8 +102,8 @@ class TaxService:
         self,
         subtotal: Decimal,
         tenant: Tenant,
-        tax_rate: Optional[Decimal] = None,
-        tax_type: Optional[str] = None,
+        tax_rate: Decimal | None = None,
+        tax_type: str | None = None,
     ) -> TaxBreakdown:
         """Calculate tax for an invoice subtotal."""
         rates = self.get_tax_rates_for_tenant(tenant)
@@ -119,7 +118,7 @@ class TaxService:
             )
         else:
             applied_rate = rates[0] if rates else TaxRate(
-                rate=Decimal("0"), tax_type="none", country="US"
+                rate=Decimal(0), tax_type="none", country="US"
             )
 
         tax_amount = (subtotal * applied_rate.rate).quantize(Decimal("0.01"))
@@ -209,11 +208,11 @@ class TaxService:
         self,
         subtotal: Decimal,
         tenant: Tenant,
-        vat_rate: Optional[Decimal] = None,
+        vat_rate: Decimal | None = None,
     ) -> TaxBreakdown:
         """Calculate EU VAT."""
         rates = self.get_tax_rates_for_tenant(tenant)
-        applied_rate = vat_rate or (rates[0].rate if rates else Decimal("0"))
+        applied_rate = vat_rate or (rates[0].rate if rates else Decimal(0))
 
         vat_amount = (subtotal * applied_rate).quantize(Decimal("0.01"))
         total = subtotal + vat_amount
@@ -242,7 +241,7 @@ class TaxService:
 
         invoice.tax = breakdown.tax_amount
         invoice.total = breakdown.total
-        invoice.tax_rate = breakdown.rates[0].rate if breakdown.rates else Decimal("0")
+        invoice.tax_rate = breakdown.rates[0].rate if breakdown.rates else Decimal(0)
         invoice.tax_type = breakdown.rates[0].tax_type if breakdown.rates else "none"
         invoice.tax_country = breakdown.rates[0].country if breakdown.rates else "US"
         invoice.tax_region = breakdown.rates[0].region

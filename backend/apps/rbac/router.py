@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import List
-
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,8 +15,8 @@ from .models import Permission, Role
 from .schemas import (
     AssignPermissionRequest,
     PermissionCreate,
-    PermissionResponse,
     PermissionRef,
+    PermissionResponse,
     RoleCreate,
     RoleResponse,
     RoleUpdate,
@@ -29,7 +27,6 @@ from .service import (
     create_permission,
     create_role,
     delete_role,
-    get_permission,
     get_role,
     get_user_permissions,
     list_permissions,
@@ -37,7 +34,6 @@ from .service import (
     remove_permission,
     update_role,
 )
-
 
 router = APIRouter()
 
@@ -150,8 +146,8 @@ async def delete_role_endpoint(
 # ---------------------------------------------------------------------------
 # Role permissions
 # ---------------------------------------------------------------------------
-@router.get("/roles/{role_id}/permissions", response_model=List[PermissionRef])
-async def get_role_permissions(role_id: str, db: AsyncSession = Depends(get_db)) -> List[PermissionRef]:
+@router.get("/roles/{role_id}/permissions", response_model=list[PermissionRef])
+async def get_role_permissions(role_id: str, db: AsyncSession = Depends(get_db)) -> list[PermissionRef]:
     role = await get_role(db, role_id)
     await db.refresh(role, ['permissions'])
     return [PermissionRef(id=str(p.id), name=p.name, description=p.description) for p in role.permissions]

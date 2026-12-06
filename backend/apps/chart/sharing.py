@@ -6,16 +6,15 @@ expiry, verifies the password (if set), increments the view counter and
 returns the chart ID.
 """
 
-import secrets
 import logging
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+import secrets
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
-
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.security import hash_password, verify_password
+
 from .share_models import ShareLink
 
 logger = logging.getLogger(__name__)
@@ -35,7 +34,7 @@ def generate_share_token() -> str:
 async def create_share_link(
     db: AsyncSession,
     chart_id: str,
-    password: Optional[str] = None,
+    password: str | None = None,
     expires_days: int = 30,
 ) -> dict:
     """Create a share link for a chart.
@@ -46,7 +45,7 @@ async def create_share_link(
         ``{token, url, expires_at, password_required}``
     """
     token = generate_share_token()
-    expires_at = datetime.now(timezone.utc) + timedelta(days=expires_days)
+    expires_at = datetime.now(UTC) + timedelta(days=expires_days)
 
     share_link = ShareLink(
         chart_id=chart_id,
@@ -69,8 +68,8 @@ async def create_share_link(
 async def validate_share_link(
     db: AsyncSession,
     token: str,
-    password: Optional[str] = None,
-) -> Optional[str]:
+    password: str | None = None,
+) -> str | None:
     """Validate a share link.
 
     Returns the ``chart_id`` if the link is valid, otherwise ``None``.
@@ -96,8 +95,8 @@ async def validate_share_link(
         return None
 
     # Expired link
-    now = datetime.now(timezone.utc)
-    if share_link.expires_at.replace(tzinfo=timezone.utc) < now:
+    now = datetime.now(UTC)
+    if share_link.expires_at.replace(tzinfo=UTC) < now:
         logger.info("Share link expired: %s", token[:8])
         return None
 

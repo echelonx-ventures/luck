@@ -3,17 +3,15 @@
 from __future__ import annotations
 
 from fastapi import Request
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
-from sqlalchemy import text
 
 from .config import settings
 
 
-
 class Base(DeclarativeBase):
     """Base class for all SQLAlchemy models."""
-    pass
 
 
 engine_kwargs: dict = {
@@ -39,7 +37,6 @@ async def get_db(request: Request) -> AsyncSession:
     Sets PostgreSQL session variables for RLS policies using the request state
     populated by TenantMiddleware.
     """
-    from sqlalchemy import text
     async with async_session() as session:
         # Set RLS session variables if on PostgreSQL and tenant info is available
         # The middleware runs before this dependency, so request.state should have tenant info

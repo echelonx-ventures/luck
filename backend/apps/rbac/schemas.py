@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import List, Optional
-
 from pydantic import BaseModel, Field, field_validator
 
 from core.xss import sanitize_plain_text
@@ -14,7 +12,7 @@ from core.xss import sanitize_plain_text
 # ---------------------------------------------------------------------------
 class RoleCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=50)
-    description: Optional[str] = None
+    description: str | None = None
 
     @field_validator("name")
     @classmethod
@@ -24,7 +22,7 @@ class RoleCreate(BaseModel):
 
     @field_validator("description")
     @classmethod
-    def sanitize_description(cls, v: Optional[str]) -> Optional[str]:
+    def sanitize_description(cls, v: str | None) -> str | None:
         """Sanitize description to prevent XSS."""
         if v is None:
             return v
@@ -32,13 +30,13 @@ class RoleCreate(BaseModel):
 
 
 class RoleUpdate(BaseModel):
-    name: Optional[str] = Field(None, min_length=1, max_length=50)
-    description: Optional[str] = None
-    is_active: Optional[bool] = None
+    name: str | None = Field(None, min_length=1, max_length=50)
+    description: str | None = None
+    is_active: bool | None = None
 
     @field_validator("name")
     @classmethod
-    def sanitize_name(cls, v: Optional[str]) -> Optional[str]:
+    def sanitize_name(cls, v: str | None) -> str | None:
         """Sanitize name to prevent XSS."""
         if v is None:
             return v
@@ -46,7 +44,7 @@ class RoleUpdate(BaseModel):
 
     @field_validator("description")
     @classmethod
-    def sanitize_description(cls, v: Optional[str]) -> Optional[str]:
+    def sanitize_description(cls, v: str | None) -> str | None:
         """Sanitize description to prevent XSS."""
         if v is None:
             return v
@@ -57,7 +55,7 @@ class PermissionRef(BaseModel):
     """A single permission referenced by a role."""
     id: str
     name: str
-    description: Optional[str] = None
+    description: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -65,10 +63,10 @@ class PermissionRef(BaseModel):
 class RoleResponse(BaseModel):
     id: str
     name: str
-    description: Optional[str] = None
+    description: str | None = None
     is_system: bool
     is_active: bool
-    permissions: List[PermissionRef] = []
+    permissions: list[PermissionRef] = []
 
     model_config = {"from_attributes": True}
 
@@ -78,7 +76,7 @@ class RoleResponse(BaseModel):
 # ---------------------------------------------------------------------------
 class PermissionCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
-    description: Optional[str] = None
+    description: str | None = None
 
     @field_validator("name")
     @classmethod
@@ -88,7 +86,7 @@ class PermissionCreate(BaseModel):
 
     @field_validator("description")
     @classmethod
-    def sanitize_description(cls, v: Optional[str]) -> Optional[str]:
+    def sanitize_description(cls, v: str | None) -> str | None:
         """Sanitize description to prevent XSS."""
         if v is None:
             return v
@@ -106,8 +104,8 @@ class RoleRef(BaseModel):
 class PermissionResponse(BaseModel):
     id: str
     name: str
-    description: Optional[str] = None
-    roles: List[RoleRef] = []
+    description: str | None = None
+    roles: list[RoleRef] = []
 
     model_config = {"from_attributes": True}
 

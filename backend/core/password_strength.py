@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass
-from typing import Optional
 
 import httpx
 
@@ -201,8 +200,8 @@ async def check_breached_password(password: str) -> bool:
 
 async def validate_password(
     password: str,
-    email: Optional[str] = None,
-    name: Optional[str] = None,
+    email: str | None = None,
+    name: str | None = None,
     check_breaches: bool = True,
 ) -> PasswordStrengthResult:
     """Complete password validation including complexity and breach check."""

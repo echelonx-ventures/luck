@@ -5,14 +5,25 @@ from __future__ import annotations
 import base64
 import json
 import os
-import uuid
-from datetime import datetime, timedelta, timezone
-from cryptography.fernet import Fernet
 from contextlib import contextmanager
-from sqlalchemy import select, delete, and_
+from datetime import UTC, datetime, timedelta
+
+from cryptography.fernet import Fernet
+from sqlalchemy import and_, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.settings.models import AuditLog, PlatformSetting, SettingCategory, DEFAULT_SETTINGS, DataRetentionPolicy, DataRetentionTarget, PurgeLog, UserConsent, ConsentType, ConsentStatus
+from apps.settings.models import (
+    DEFAULT_SETTINGS,
+    AuditLog,
+    ConsentStatus,
+    ConsentType,
+    DataRetentionPolicy,
+    DataRetentionTarget,
+    PlatformSetting,
+    PurgeLog,
+    SettingCategory,
+    UserConsent,
+)
 from core.database import async_session
 
 
@@ -84,7 +95,6 @@ class _SettingsService:
         user_agent: str | None = None,
     ) -> AuditLog:
         """Record an audit log entry with immutable hash chain."""
-        import json
 
         details_str = json.dumps(details) if details else None
         entry = AuditLog(
@@ -403,7 +413,7 @@ class _SettingsService:
         if not model:
             return 0
 
-        cutoff = datetime.now(timezone.utc) - timedelta(days=policy.retention_days)
+        cutoff = datetime.now(UTC) - timedelta(days=policy.retention_days)
 
         # Build query based on target
         if target == DataRetentionTarget.audit_logs:
@@ -491,14 +501,14 @@ class _SettingsService:
         )
 
         summary = {
-            "started_at": datetime.now(timezone.utc).isoformat(),
+            "started_at": datetime.now(UTC).isoformat(),
             "policies_checked": len(policies),
             "purges": [],
             "total_deleted": 0,
         }
 
         for policy in policies:
-            purge_start = datetime.now(timezone.utc)
+            purge_start = datetime.now(UTC)
 
             # Create purge log entry
             purge_log = PurgeLog(
@@ -520,7 +530,7 @@ class _SettingsService:
 
                 deleted = await self._purge_target(session, policy.target, purge_tenant_id, policy)
 
-                purge_end = datetime.now(timezone.utc)
+                purge_end = datetime.now(UTC)
 
                 # Update purge log
                 purge_log.records_deleted = deleted
@@ -538,7 +548,7 @@ class _SettingsService:
                 summary["total_deleted"] += deleted
 
             except Exception as e:
-                purge_end = datetime.now(timezone.utc)
+                purge_end = datetime.now(UTC)
                 purge_log.completed_at = purge_end
                 purge_log.status = "failed"
                 purge_log.error_message = str(e)
@@ -555,7 +565,7 @@ class _SettingsService:
 
             await session.flush()
 
-        summary["completed_at"] = datetime.now(timezone.utc).isoformat()
+        summary["completed_at"] = datetime.now(UTC).isoformat()
         return summary
 
     async def list_purge_logs(
@@ -610,7 +620,7 @@ class _SettingsService:
                 consent.ip_address = ip_address
             if user_agent:
                 consent.user_agent = user_agent
-            consent.updated_at = datetime.now(timezone.utc)
+            consent.updated_at = datetime.now(UTC)
         else:
             # Create new
             consent = UserConsent(

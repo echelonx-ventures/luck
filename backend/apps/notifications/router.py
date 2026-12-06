@@ -9,9 +9,9 @@ from apps.auth.dependencies import get_current_user
 from apps.auth.models import User
 from core.database import get_db
 
+from .push_router import router as push_router
 from .schemas import NotificationList, NotificationOut
 from .service import NotificationService
-from .push_router import router as push_router
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 

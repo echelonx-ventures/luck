@@ -5,15 +5,15 @@ from __future__ import annotations
 import logging
 
 from fastapi import APIRouter, Depends
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.email.service import EmailService
 from core.config import Settings
 from core.database import get_db
-from apps.email.service import EmailService
 
 from .dependencies import get_current_user
 from .models import User
-from sqlalchemy import select
 from .schemas import (
     AuthResponse,
     ChangePassword,

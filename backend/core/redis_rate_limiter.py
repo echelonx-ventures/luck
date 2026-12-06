@@ -8,8 +8,6 @@ Supports adaptive rate limiting with burst handling.
 from __future__ import annotations
 
 import time
-import re
-from typing import Optional
 from dataclasses import dataclass, field
 from enum import Enum
 

@@ -1,24 +1,28 @@
 """Pydantic schemas for platform settings."""
 
 from datetime import datetime
-from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-from apps.settings.models import SettingCategory, DataRetentionTarget, ConsentType, ConsentStatus
+from apps.settings.models import (
+    ConsentStatus,
+    ConsentType,
+    DataRetentionTarget,
+    SettingCategory,
+)
 from core.xss import sanitize_plain_text
 
 
 class SettingCreate(BaseModel):
     key: str = Field(min_length=1, max_length=255)
-    value: Optional[str] = None
+    value: str | None = None
     category: SettingCategory
     is_secret: bool = False
-    description: Optional[str] = Field(None, max_length=500)
+    description: str | None = Field(None, max_length=500)
 
     @field_validator("description")
     @classmethod
-    def sanitize_description(cls, v: Optional[str]) -> Optional[str]:
+    def sanitize_description(cls, v: str | None) -> str | None:
         """Sanitize description to prevent XSS."""
         if v is None:
             return v
@@ -26,13 +30,13 @@ class SettingCreate(BaseModel):
 
 
 class SettingUpdate(BaseModel):
-    value: Optional[str] = None
-    is_secret: Optional[bool] = None
-    description: Optional[str] = Field(None, max_length=500)
+    value: str | None = None
+    is_secret: bool | None = None
+    description: str | None = Field(None, max_length=500)
 
     @field_validator("description")
     @classmethod
-    def sanitize_description(cls, v: Optional[str]) -> Optional[str]:
+    def sanitize_description(cls, v: str | None) -> str | None:
         """Sanitize description to prevent XSS."""
         if v is None:
             return v
@@ -42,10 +46,10 @@ class SettingUpdate(BaseModel):
 class SettingResponse(BaseModel):
     id: int
     key: str
-    value: Optional[str] = None
+    value: str | None = None
     category: SettingCategory
     is_secret: bool
-    description: Optional[str] = None
+    description: str | None = None
     updated_at: datetime
     created_at: datetime
 
@@ -71,7 +75,7 @@ class EffectiveSettingsResponse(BaseModel):
 class RetentionPolicyCreate(BaseModel):
     """Create a data retention policy."""
 
-    tenant_id: Optional[int] = Field(None, description="Optional tenant ID (null = global policy)")
+    tenant_id: int | None = Field(None, description="Optional tenant ID (null = global policy)")
     target: DataRetentionTarget
     retention_days: int = Field(..., ge=1, le=3650, description="Days to retain data (1-3650)")
     is_active: bool = True
@@ -80,15 +84,15 @@ class RetentionPolicyCreate(BaseModel):
 class RetentionPolicyUpdate(BaseModel):
     """Update a data retention policy."""
 
-    retention_days: Optional[int] = Field(None, ge=1, le=3650)
-    is_active: Optional[bool] = None
+    retention_days: int | None = Field(None, ge=1, le=3650)
+    is_active: bool | None = None
 
 
 class RetentionPolicyResponse(BaseModel):
     """Response for a retention policy."""
 
     id: int
-    tenant_id: Optional[int] = None
+    tenant_id: int | None = None
     target: DataRetentionTarget
     retention_days: int
     is_active: bool
@@ -111,14 +115,14 @@ class PurgeLogResponse(BaseModel):
     """Response for a purge log entry."""
 
     id: int
-    tenant_id: Optional[int] = None
+    tenant_id: int | None = None
     target: DataRetentionTarget
-    policy_id: Optional[int] = None
+    policy_id: int | None = None
     records_deleted: int
     started_at: datetime
-    completed_at: Optional[datetime] = None
+    completed_at: datetime | None = None
     status: str
-    error_message: Optional[str] = None
+    error_message: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -135,8 +139,8 @@ class PurgeLogListResponse(BaseModel):
 class PurgeTriggerRequest(BaseModel):
     """Request to manually trigger a purge."""
 
-    target: Optional[DataRetentionTarget] = Field(None, description="Specific target to purge (null = all)")
-    tenant_id: Optional[int] = Field(None, description="Specific tenant (null = all active policies)")
+    target: DataRetentionTarget | None = Field(None, description="Specific target to purge (null = all)")
+    tenant_id: int | None = Field(None, description="Specific tenant (null = all active policies)")
 
 
 # ── Audit Log with Hash Chain ────────────────────────────────────────────────
@@ -145,17 +149,17 @@ class AuditLogResponse(BaseModel):
     """Response for an audit log entry with hash chain fields."""
 
     id: int
-    tenant_id: Optional[int] = None
-    user_id: Optional[int] = None
+    tenant_id: int | None = None
+    user_id: int | None = None
     action: str
     resource_type: str
-    resource_id: Optional[str] = None
-    details: Optional[str] = None
-    ip_address: Optional[str] = None
-    user_agent: Optional[str] = None
+    resource_id: str | None = None
+    details: str | None = None
+    ip_address: str | None = None
+    user_agent: str | None = None
     created_at: datetime
-    previous_hash: Optional[str] = None
-    current_hash: Optional[str] = None
+    previous_hash: str | None = None
+    current_hash: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -173,7 +177,7 @@ class AuditChainVerificationResponse(BaseModel):
     total_entries: int
     verified: int
     broken: int
-    first_broken_id: Optional[int] = None
+    first_broken_id: int | None = None
     details: list[dict] = []
     chain_intact: bool
 
@@ -186,8 +190,8 @@ class ConsentRecordCreate(BaseModel):
     consent_type: ConsentType
     status: ConsentStatus
     version: str = Field(..., min_length=1, max_length=50)
-    ip_address: Optional[str] = Field(None, max_length=45)
-    user_agent: Optional[str] = Field(None, max_length=1024)
+    ip_address: str | None = Field(None, max_length=45)
+    user_agent: str | None = Field(None, max_length=1024)
 
 
 class ConsentRecordResponse(BaseModel):
@@ -195,12 +199,12 @@ class ConsentRecordResponse(BaseModel):
 
     id: int
     user_id: int
-    tenant_id: Optional[int] = None
+    tenant_id: int | None = None
     consent_type: ConsentType
     status: ConsentStatus
     version: str
-    ip_address: Optional[str] = None
-    user_agent: Optional[str] = None
+    ip_address: str | None = None
+    user_agent: str | None = None
     decided_at: datetime
     updated_at: datetime
 
@@ -225,4 +229,4 @@ class ConsentConfigResponse(BaseModel):
         ConsentType.third_party,
     ]
     current_version: str = "1.0"
-    policy_url: Optional[str] = None
+    policy_url: str | None = None

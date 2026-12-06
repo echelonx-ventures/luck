@@ -1,7 +1,7 @@
 """Pydantic schemas for webhooks."""
 
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
@@ -15,7 +15,7 @@ class WebhookEndpointCreate(BaseModel):
     secret: str
     events: list[str]
     is_active: bool = True
-    description: Optional[str] = None
+    description: str | None = None
     max_retries: int = 5
     retry_delay_base: int = 60
     timeout: int = 30
@@ -71,27 +71,27 @@ class WebhookEndpointCreate(BaseModel):
 
 class WebhookEndpointUpdate(BaseModel):
     """Update webhook endpoint."""
-    name: Optional[str] = None
-    url: Optional[str] = None
-    secret: Optional[str] = None
-    events: Optional[list[str]] = None
-    is_active: Optional[bool] = None
-    description: Optional[str] = None
-    max_retries: Optional[int] = None
-    retry_delay_base: Optional[int] = None
-    timeout: Optional[int] = None
-    custom_headers: Optional[dict[str, str]] = None
+    name: str | None = None
+    url: str | None = None
+    secret: str | None = None
+    events: list[str] | None = None
+    is_active: bool | None = None
+    description: str | None = None
+    max_retries: int | None = None
+    retry_delay_base: int | None = None
+    timeout: int | None = None
+    custom_headers: dict[str, str] | None = None
 
     @field_validator("name")
     @classmethod
-    def sanitize_name(cls, v: Optional[str]) -> Optional[str]:
+    def sanitize_name(cls, v: str | None) -> str | None:
         if v is None:
             return v
         return sanitize_plain_text(v)
 
     @field_validator("url")
     @classmethod
-    def validate_url(cls, v: Optional[str]) -> Optional[str]:
+    def validate_url(cls, v: str | None) -> str | None:
         if v is None:
             return v
         if not v.startswith(("http://", "https://")):
@@ -100,7 +100,7 @@ class WebhookEndpointUpdate(BaseModel):
 
     @field_validator("secret")
     @classmethod
-    def validate_secret(cls, v: Optional[str]) -> Optional[str]:
+    def validate_secret(cls, v: str | None) -> str | None:
         if v is None:
             return v
         if len(v) < 16:
@@ -116,7 +116,7 @@ class WebhookEndpointOut(BaseModel):
     url: str
     events: list[str]
     is_active: bool
-    description: Optional[str] = None
+    description: str | None = None
     max_retries: int
     retry_delay_base: int
     timeout: int
@@ -124,7 +124,7 @@ class WebhookEndpointOut(BaseModel):
     total_deliveries: int
     successful_deliveries: int
     failed_deliveries: int
-    last_triggered_at: Optional[datetime] = None
+    last_triggered_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -137,14 +137,14 @@ class WebhookDeliveryOut(BaseModel):
     endpoint_id: int
     event_type: str
     payload: dict[str, Any]
-    response_status: Optional[int] = None
+    response_status: int | None = None
     success: bool
-    error_message: Optional[str] = None
+    error_message: str | None = None
     attempt: int
-    next_retry_at: Optional[datetime] = None
-    duration_ms: Optional[int] = None
+    next_retry_at: datetime | None = None
+    duration_ms: int | None = None
     created_at: datetime
-    completed_at: Optional[datetime] = None
+    completed_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -155,7 +155,7 @@ class WebhookPayload(BaseModel):
     timestamp: datetime
     tenant_id: int
     data: dict[str, Any]
-    signature: Optional[str] = None  # Added by sender
+    signature: str | None = None  # Added by sender
 
 
 class WebhookTestRequest(BaseModel):

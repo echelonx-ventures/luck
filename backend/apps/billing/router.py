@@ -1,71 +1,60 @@
 """Billing API router."""
 
-from datetime import datetime, timezone
-from typing import Dict, Optional
+from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from core.config import settings
-from core.database import get_db
 from apps.auth.dependencies import get_current_user, require_admin
 from apps.auth.models import User
-from apps.tenant.models import Tenant
+from apps.billing.dependencies import get_billing_service
+from apps.billing.dunning import DunningService
 from apps.billing.models import (
     BillingPlan,
-    Subscription,
-    Invoice,
-    Payment,
-    UsageRecord,
-    WebhookEvent,
-    BillingInterval,
     Currency,
+    Invoice,
     InvoiceStatus,
+    Payment,
     PaymentStatus,
+    Subscription,
     SubscriptionStatus,
+    WebhookEvent,
 )
+from apps.billing.pdf import pdf_generator
 from apps.billing.schemas import (
     BillingPlanCreate,
-    BillingPlanUpdate,
-    BillingPlanResponse,
     BillingPlanListResponse,
-    SubscriptionCreate,
-    SubscriptionUpdate,
-    SubscriptionResponse,
-    SubscriptionDetailResponse,
-    SubscriptionCancelRequest,
-    SubscriptionPauseRequest,
-    SubscriptionResumeRequest,
-    InvoiceCreate,
-    InvoiceUpdate,
-    InvoiceResponse,
-    InvoiceDetailResponse,
-    PaymentResponse,
-    UsageRecordCreate,
-    UsageRecordResponse,
-    UsageSummaryResponse,
-    CheckoutSessionCreate,
-    CheckoutSessionResponse,
+    BillingPlanResponse,
+    BillingPlanUpdate,
     BillingPortalCreate,
     BillingPortalResponse,
-    WebhookEventResponse,
-    TaxCalculationRequest,
-    TaxCalculationResponse,
-    TaxBreakdownResponse,
-    TaxRateResponse,
-    ExchangeRateCreate,
-    ExchangeRateResponse,
+    CheckoutSessionCreate,
+    CheckoutSessionResponse,
     ConversionRequest,
     ConversionResponse,
+    ExchangeRateCreate,
+    ExchangeRateResponse,
     InvoiceConversionResponse,
+    InvoiceDetailResponse,
+    InvoiceResponse,
+    SubscriptionCancelRequest,
+    SubscriptionDetailResponse,
+    SubscriptionPauseRequest,
+    SubscriptionResponse,
+    TaxCalculationRequest,
+    TaxCalculationResponse,
+    TaxRateResponse,
+    UsageRecordCreate,
+    UsageRecordResponse,
+    WebhookEventResponse,
 )
 from apps.billing.service import StripeBillingService
-from apps.billing.dependencies import get_billing_service
-from apps.billing.pdf import pdf_generator
-from apps.billing.dunning import DunningService, DunningStage
 from apps.billing.tax import tax_service
+from apps.tenant.models import Tenant
+from core.config import settings
+from core.database import get_db
 
 
 async def get_dunning_service(
@@ -326,7 +315,7 @@ async def create_checkout_session(
     return CheckoutSessionResponse(
         session_id=stripe_session.id,
         url=stripe_session.url,
-        expires_at=datetime.fromtimestamp(stripe_session.expires_at, tz=timezone.utc),
+        expires_at=datetime.fromtimestamp(stripe_session.expires_at, tz=UTC),
     )
 
 
@@ -425,7 +414,7 @@ async def change_subscription_plan(
 async def list_invoices(
     limit: int = 50,
     offset: int = 0,
-    status_filter: Optional[InvoiceStatus] = None,
+    status_filter: InvoiceStatus | None = None,
     subscription: Subscription = Depends(get_tenant_subscription),
     session: AsyncSession = Depends(get_db),
 ):
@@ -534,7 +523,8 @@ async def list_dunning_invoices(
     current_user: User = Depends(require_admin),
 ):
     """List all invoices currently in dunning (admin only)."""
-    from sqlalchemy import select, and_
+    from sqlalchemy import and_, select
+
     from apps.billing.models import Invoice, InvoiceStatus
 
     result = await session.execute(
@@ -587,6 +577,7 @@ async def retry_invoice_payment(
 ):
     """Manually retry payment for an invoice in dunning (admin only)."""
     from sqlalchemy import select
+
     from apps.billing.models import Invoice, InvoiceStatus
 
     result = await session.execute(
@@ -606,7 +597,7 @@ async def retry_invoice_payment(
         )
 
     # Reset next attempt to now
-    invoice.next_payment_attempt = datetime.now(timezone.utc)
+    invoice.next_payment_attempt = datetime.now(UTC)
     await session.flush()
 
     return {
@@ -625,6 +616,7 @@ async def resolve_dunning_manually(
 ):
     """Manually resolve dunning for an invoice (mark as paid) (admin only)."""
     from sqlalchemy import select
+
     from apps.billing.models import Invoice
 
     result = await session.execute(
@@ -670,21 +662,20 @@ async def record_usage(
     return UsageRecordResponse.model_validate(usage)
 
 
-from typing import Dict
 
-@router.get("/usage/summary", response_model=Dict[str, int])
+@router.get("/usage/summary", response_model=dict[str, int])
 async def get_usage_summary(
-    period_start: Optional[datetime] = None,
-    period_end: Optional[datetime] = None,
+    period_start: datetime | None = None,
+    period_end: datetime | None = None,
     subscription: Subscription = Depends(get_tenant_active_subscription),
     billing_service: StripeBillingService = Depends(get_billing_service),
 ):
     """Get usage summary for current billing period."""
     # Default to current period
     if not period_start:
-        period_start = subscription.current_period_start or datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        period_start = subscription.current_period_start or datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     if not period_end:
-        period_end = subscription.current_period_end or datetime.now(timezone.utc)
+        period_end = subscription.current_period_end or datetime.now(UTC)
 
     return await billing_service.get_usage_summary(subscription, period_start, period_end)
 
@@ -734,7 +725,7 @@ async def calculate_tax(
 @router.get("/tax/rates/{country_code}", response_model=list[TaxRateResponse])
 async def get_tax_rates(
     country_code: str,
-    region: Optional[str] = None,
+    region: str | None = None,
     current_user: User = Depends(require_admin),
 ):
     """Get default tax rates for a country (admin only)."""
@@ -789,7 +780,7 @@ async def convert_currency(
 async def convert_invoice_currency(
     invoice_id: int,
     target_currency: Currency,
-    date: Optional[datetime] = None,
+    date: datetime | None = None,
     subscription: Subscription = Depends(get_tenant_subscription),
     session: AsyncSession = Depends(get_db),
     billing_service: StripeBillingService = Depends(get_billing_service),
@@ -849,8 +840,8 @@ async def set_exchange_rate(
         source=result["source"],
         date=datetime.fromisoformat(result["date"]),
         is_active=result["is_active"],
-        created_at=datetime.now(timezone.utc),  # Will be set by DB
-        updated_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),  # Will be set by DB
+        updated_at=datetime.now(UTC),
     )
 
 
@@ -873,8 +864,8 @@ async def get_latest_exchange_rates(
             source=r["source"],
             date=datetime.fromisoformat(r["date"]),
             is_active=r["is_active"],
-            created_at=datetime.now(timezone.utc),  # Placeholder
-            updated_at=datetime.now(timezone.utc),
+            created_at=datetime.now(UTC),  # Placeholder
+            updated_at=datetime.now(UTC),
         )
         for r in rates
     ]
@@ -927,7 +918,7 @@ async def stripe_webhook(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Webhook error: {str(e)}",
+            detail=f"Webhook error: {e!s}",
         )
 
     # Log the event
@@ -951,8 +942,8 @@ async def stripe_webhook(
 async def list_webhook_events(
     limit: int = 100,
     offset: int = 0,
-    processed: Optional[bool] = None,
-    event_type: Optional[str] = None,
+    processed: bool | None = None,
+    event_type: str | None = None,
     session: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_admin),
 ):
@@ -1004,8 +995,8 @@ async def retry_webhook_event(
 
 @router.get("/admin/subscriptions", response_model=list[SubscriptionDetailResponse])
 async def list_all_subscriptions(
-    status_filter: Optional[SubscriptionStatus] = None,
-    tenant_id: Optional[int] = None,
+    status_filter: SubscriptionStatus | None = None,
+    tenant_id: int | None = None,
     limit: int = 50,
     offset: int = 0,
     session: AsyncSession = Depends(get_db),
@@ -1053,8 +1044,8 @@ async def get_admin_subscription(
 
 @router.get("/admin/invoices", response_model=list[InvoiceResponse])
 async def list_all_invoices(
-    status_filter: Optional[InvoiceStatus] = None,
-    tenant_id: Optional[int] = None,
+    status_filter: InvoiceStatus | None = None,
+    tenant_id: int | None = None,
     limit: int = 100,
     offset: int = 0,
     session: AsyncSession = Depends(get_db),
@@ -1115,7 +1106,7 @@ async def list_refunds(
 async def list_disputes(
     limit: int = 50,
     offset: int = 0,
-    status_filter: Optional[str] = None,
+    status_filter: str | None = None,
     session: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_admin),
 ):
@@ -1177,7 +1168,7 @@ async def submit_dispute_evidence(
     # This would require integrating with Stripe's dispute evidence API
     # For now, just mark as submitted locally
     payment.dispute_evidence_submitted = True
-    payment.meta_data = {**(payment.meta_data or {}), "evidence_submitted_at": datetime.now(timezone.utc).isoformat(), "evidence_files": evidence_files}
+    payment.meta_data = {**(payment.meta_data or {}), "evidence_submitted_at": datetime.now(UTC).isoformat(), "evidence_files": evidence_files}
     await session.flush()
 
     return {
@@ -1190,8 +1181,8 @@ async def submit_dispute_evidence(
 @router.post("/admin/refunds/{payment_id}/process")
 async def process_refund(
     payment_id: int,
-    amount: Optional[int] = None,  # Amount in cents, None = full refund
-    reason: Optional[str] = None,
+    amount: int | None = None,  # Amount in cents, None = full refund
+    reason: str | None = None,
     session: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_admin),
     billing_service: StripeBillingService = Depends(get_billing_service),
@@ -1231,7 +1222,7 @@ async def process_refund(
         refund = billing_service.stripe.refunds.create(**refund_params)
 
         # Update local payment record
-        payment.refunded_at = datetime.now(timezone.utc)
+        payment.refunded_at = datetime.now(UTC)
         payment.refund_amount = Decimal(refund.amount) / 100
         payment.refund_reason = reason
         payment.stripe_refund_id = refund.id
@@ -1249,7 +1240,7 @@ async def process_refund(
     except stripe.error.StripeError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Stripe error: {str(e)}",
+            detail=f"Stripe error: {e!s}",
         )
 
 

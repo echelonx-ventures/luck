@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import bleach
 from bleach.css_sanitizer import CSSSanitizer
-from typing import Optional
 
 # Default allowed tags for rich text (e.g., chat messages, descriptions)
 RICH_TEXT_TAGS = [
@@ -58,8 +57,8 @@ LINK_POLICY = {
 def sanitize_html(
     text: str,
     policy: str = "strict",
-    custom_tags: Optional[list[str]] = None,
-    custom_attributes: Optional[dict[str, list[str]]] = None,
+    custom_tags: list[str] | None = None,
+    custom_attributes: dict[str, list[str]] | None = None,
 ) -> str:
     """Sanitize HTML input based on specified policy.
 

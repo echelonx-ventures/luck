@@ -1,7 +1,6 @@
 """Pydantic schemas for notifications."""
 
 from datetime import datetime
-from typing import Optional
 
 from pydantic import BaseModel, field_validator
 
@@ -13,11 +12,11 @@ class NotificationOut(BaseModel):
     user_id: int
     type: str
     title: str
-    message: Optional[str] = None
-    link: Optional[str] = None
+    message: str | None = None
+    link: str | None = None
     is_read: bool = False
     created_at: datetime
-    read_at: Optional[datetime] = None
+    read_at: datetime | None = None
 
     model_config = {"from_attributes": True}
 
@@ -32,8 +31,8 @@ class NotificationCreate(BaseModel):
     user_id: int
     type: str
     title: str
-    message: Optional[str] = None
-    link: Optional[str] = None
+    message: str | None = None
+    link: str | None = None
 
     @field_validator("title")
     @classmethod
@@ -43,7 +42,7 @@ class NotificationCreate(BaseModel):
 
     @field_validator("message")
     @classmethod
-    def sanitize_message(cls, v: Optional[str]) -> Optional[str]:
+    def sanitize_message(cls, v: str | None) -> str | None:
         """Sanitize message to prevent XSS."""
         if v is None:
             return v
@@ -51,7 +50,7 @@ class NotificationCreate(BaseModel):
 
     @field_validator("link")
     @classmethod
-    def sanitize_link(cls, v: Optional[str]) -> Optional[str]:
+    def sanitize_link(cls, v: str | None) -> str | None:
         """Sanitize link to prevent XSS."""
         if v is None:
             return v

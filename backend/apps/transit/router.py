@@ -1,7 +1,5 @@
 """Router for Transit readings."""
 
-from datetime import datetime, timezone
-from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,8 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.auth.dependencies import get_current_user
 from apps.auth.models import User
 from apps.transit.schemas import TransitQuery, TransitReadingResponse, TransitResponse
-from apps.transit.service import calculate_transits, get_transit_readings, store_transit_readings
-
+from apps.transit.service import (
+    calculate_transits,
+    get_transit_readings,
+    store_transit_readings,
+)
 from core.database import get_db
 
 

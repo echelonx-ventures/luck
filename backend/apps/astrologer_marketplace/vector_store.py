@@ -11,23 +11,17 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.astrologer_marketplace.models import (
+    _HAS_PGVECTOR,
     Astrologer,
     AstrologerEmbedding,
     ClassicalText,
     ClassicalTextEmbedding,
-    _HAS_PGVECTOR,
 )
-
-if TYPE_CHECKING:
-    from apps.auth.models import User
-    from apps.tenant.models import Tenant
-
 
 # ---------------------------------------------------------------------------
 # Embedding Model (Lazy Loading)

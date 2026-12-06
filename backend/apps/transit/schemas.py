@@ -1,9 +1,8 @@
 """Pydantic schemas for the Transit module."""
 
 from datetime import datetime
-from typing import Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, field_validator
 
 from core.xss import sanitize_plain_text
 
@@ -26,10 +25,10 @@ class TransitReadingResponse(BaseModel):
     transiting_planet: str
     transiting_sign: str
     transiting_longitude: int
-    affected_house: Optional[int] = None
-    affected_planet: Optional[str] = None
-    aspect_type: Optional[str] = None
-    interpretation: Optional[str] = None
+    affected_house: int | None = None
+    affected_planet: str | None = None
+    aspect_type: str | None = None
+    interpretation: str | None = None
 
     class Config:
         from_attributes = True
@@ -41,11 +40,11 @@ class TransitResponse(BaseModel):
     chart_id: str
     transit_date: str
     transits: list[TransitReadingResponse] = []
-    summary: Optional[str] = None
+    summary: str | None = None
 
     @field_validator("summary")
     @classmethod
-    def sanitize_summary(cls, v: Optional[str]) -> Optional[str]:
+    def sanitize_summary(cls, v: str | None) -> str | None:
         """Sanitize summary to prevent XSS."""
         if v is None:
             return v

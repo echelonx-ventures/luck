@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import uuid
 from contextlib import asynccontextmanager
 
@@ -11,20 +12,19 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
-from starlette.middleware.base import BaseHTTPMiddleware
 from sqlalchemy import text
+from starlette.middleware.base import BaseHTTPMiddleware
 
+from core.alerting import init_alerting, start_alert_evaluation
+from core.cache_operations import close_cache_clients, create_cache_clients
 from core.config import settings
 from core.database import _engine, init_db
+from core.logging import LoggingMiddleware, setup_logging
+from core.metrics import generate_metrics, get_content_type, init_metrics
 from core.middleware import TenantMiddleware
 from core.security_headers import add_security_headers_middleware
-from core.logging import LoggingMiddleware, setup_logging
-from core.metrics import init_metrics, generate_metrics, get_content_type
 from core.sentry import configure_sentry_from_settings
-from core.alerting import init_alerting, start_alert_evaluation
-from core.cache_operations import create_cache_clients, close_cache_clients
 from core.waf import create_waf_middleware
-import logging
 
 
 @asynccontextmanager
@@ -48,7 +48,6 @@ async def _lifespan(app: FastAPI):
     )
 
     # Start alert evaluation task
-    import asyncio
     eval_task = asyncio.create_task(start_alert_evaluation(interval_seconds=60))
     app.state.alert_eval_task = eval_task
 
@@ -67,7 +66,7 @@ async def _lifespan(app: FastAPI):
             result = await seed_all(session, cfg)
             await session.commit()
             logging.info("Seed complete: %s", result)
-    except Exception:  # noqa: BLE001
+    except Exception:
         logging.warning("Could not seed defaults", exc_info=True)
 
     # Initialize Redis cache clients (C1-C4)
@@ -174,14 +173,14 @@ def create_application() -> FastAPI:
     # ------------------------------------------------------------------
 
     @app.exception_handler(HTTPException)
-    async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:  # noqa: ARG001
+    async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
         return JSONResponse(
             status_code=exc.status_code,
             content={"detail": exc.detail},
         )
 
     @app.exception_handler(RequestValidationError)
-    async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:  # noqa: ARG001
+    async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
         errors = []
         for error in exc.errors():
             errors.append({
@@ -195,7 +194,7 @@ def create_application() -> FastAPI:
         )
 
     @app.exception_handler(ValidationError)
-    async def pydantic_validation_handler(request: Request, exc: ValidationError) -> JSONResponse:  # noqa: ARG001
+    async def pydantic_validation_handler(request: Request, exc: ValidationError) -> JSONResponse:
         errors = []
         for error in exc.errors():
             errors.append({
@@ -209,7 +208,7 @@ def create_application() -> FastAPI:
         )
 
     @app.exception_handler(Exception)
-    async def generic_exception_handler(request: Request, exc: Exception) -> JSONResponse:  # noqa: ARG001
+    async def generic_exception_handler(request: Request, exc: Exception) -> JSONResponse:
         import logging
         import traceback
 
@@ -315,29 +314,29 @@ def create_application() -> FastAPI:
     # ------------------------------------------------------------------
     # Router mounting
     # ------------------------------------------------------------------
+    from apps.astrology.matchmaking_router import router as matchmaking_router
+    from apps.astrology.router import router as astrology_router
     from apps.auth.router import router as auth_router
+    from apps.chart.router import router as chart_router
+    from apps.chart.share_router import router as share_router
+    from apps.dasha.router import router as dasha_router
+    from apps.rbac.router import router as rbac_router
+    from apps.reports.router import router as reports_router
     from apps.settings.router import router as settings_router
     from apps.tenant.router import router as tenant_router
-    from apps.rbac.router import router as rbac_router
-    from apps.astrology.router import router as astrology_router
-    from apps.astrology.matchmaking_router import router as matchmaking_router
-    from apps.reports.router import router as reports_router
-    from apps.chart.share_router import router as share_router
-    from apps.chart.router import router as chart_router
-    from apps.dasha.router import router as dasha_router
     from apps.transit.router import get_transit_router
     transit_router = get_transit_router()
     from apps.yoga.router import get_yoga_router
     yoga_router = get_yoga_router()
     from apps.auth.admin_router import router as admin_users_router
-    from apps.notifications.router import router as notifications_router
     from apps.email.router import router as email_router
-    from core.rate_limiter import RateLimitMiddleware
-    from core.tenant_rate_limit_middleware import TenantRateLimitMiddleware
-    from core.redis_rate_limiter import RateLimitConfig
+    from apps.notifications.router import router as notifications_router
 
     # Register exception handlers so custom AppErrors become HTTP responses
     from core.errors import register_exception_handlers
+    from core.rate_limiter import RateLimitMiddleware
+    from core.redis_rate_limiter import RateLimitConfig
+    from core.tenant_rate_limit_middleware import TenantRateLimitMiddleware
     register_exception_handlers(app)
 
     app.include_router(settings_router, prefix=settings.api_prefix)

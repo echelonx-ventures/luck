@@ -2,42 +2,39 @@
 
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Optional
 
 import stripe
+from sqlalchemy import and_, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from stripe import Event as StripeEvent
 from stripe import Invoice as StripeInvoice
 from stripe import PaymentIntent as StripePaymentIntent
 from stripe import Subscription as StripeSubscription
-from stripe import Event as StripeEvent
-from stripe.checkout import Session as StripeCheckoutSession
 from stripe.billing_portal import Session as StripePortalSession
-from sqlalchemy import select, func, and_
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from stripe.checkout import Session as StripeCheckoutSession
 
-from core.config import settings
-from apps.settings.service import settings_service
+from apps.auth.models import User
+from apps.billing.currency import CurrencyService
+from apps.billing.dunning import DunningService
 from apps.billing.models import (
+    BillingInterval,
     BillingPlan,
-    Subscription,
+    Currency,
     Invoice,
+    InvoiceStatus,
     Payment,
+    PaymentStatus,
+    Subscription,
+    SubscriptionStatus,
     UsageRecord,
     WebhookEvent,
-    BillingInterval,
-    Currency,
-    InvoiceStatus,
-    PaymentStatus,
-    SubscriptionStatus,
 )
-from apps.tenant.models import Tenant
-from apps.auth.models import User
-from apps.billing.dunning import DunningService
-from apps.billing.tax import tax_service, DEFAULT_TAX_RATES
-from apps.billing.currency import CurrencyService
+from apps.billing.tax import DEFAULT_TAX_RATES, tax_service
 from apps.email.service import EmailService
+from apps.tenant.models import Tenant
+from core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +44,7 @@ class StripeBillingService:
 
     def __init__(self, session: AsyncSession):
         self.session = session
-        self._stripe_client: Optional[stripe.StripeClient] = None
+        self._stripe_client: stripe.StripeClient | None = None
 
     @property
     def stripe(self) -> stripe.StripeClient:
@@ -152,8 +149,8 @@ class StripeBillingService:
         tenant: Tenant,
         user: User,
         plan: BillingPlan,
-        trial_days: Optional[int] = None,
-        metadata: Optional[dict] = None,
+        trial_days: int | None = None,
+        metadata: dict | None = None,
     ) -> Subscription:
         """Create a new subscription via Stripe."""
         stripe_customer_id = await self.get_or_create_stripe_customer(tenant, user)
@@ -182,16 +179,16 @@ class StripeBillingService:
             stripe_price_id=plan.stripe_price_id,
             status=SubscriptionStatus(stripe_subscription.status),
             current_period_start=datetime.fromtimestamp(
-                stripe_subscription.current_period_start, tz=timezone.utc
+                stripe_subscription.current_period_start, tz=UTC
             ),
             current_period_end=datetime.fromtimestamp(
-                stripe_subscription.current_period_end, tz=timezone.utc
+                stripe_subscription.current_period_end, tz=UTC
             ),
             trial_start=datetime.fromtimestamp(
-                stripe_subscription.trial_start, tz=timezone.utc
+                stripe_subscription.trial_start, tz=UTC
             ) if stripe_subscription.trial_start else None,
             trial_end=datetime.fromtimestamp(
-                stripe_subscription.trial_end, tz=timezone.utc
+                stripe_subscription.trial_end, tz=UTC
             ) if stripe_subscription.trial_end else None,
             cancel_at_period_end=stripe_subscription.cancel_at_period_end,
             meta_data=dict(stripe_subscription.metadata) if stripe_subscription.metadata else {},
@@ -209,7 +206,7 @@ class StripeBillingService:
     async def cancel_subscription(
         self,
         subscription: Subscription,
-        reason: Optional[str] = None,
+        reason: str | None = None,
         cancel_at_period_end: bool = True,
     ) -> Subscription:
         """Cancel a subscription."""
@@ -230,7 +227,7 @@ class StripeBillingService:
                     cancellation_details={"reason": reason} if reason else None,
                 )
                 subscription.status = SubscriptionStatus.canceled
-                subscription.canceled_at = datetime.now(timezone.utc)
+                subscription.canceled_at = datetime.now(UTC)
                 subscription.cancellation_reason = reason
 
         await self.session.flush()
@@ -248,7 +245,7 @@ class StripeBillingService:
                 pause_collection={"behavior": behavior},
             )
             subscription.status = SubscriptionStatus.paused
-            subscription.paused_at = datetime.now(timezone.utc)
+            subscription.paused_at = datetime.now(UTC)
             subscription.pause_collection_behavior = behavior
 
         await self.session.flush()
@@ -320,28 +317,28 @@ class StripeBillingService:
         invoice.total = Decimal(stripe_invoice.total or 0) / 100
         invoice.currency = Currency(stripe_invoice.currency.upper())
         invoice.period_start = datetime.fromtimestamp(
-            stripe_invoice.period_start, tz=timezone.utc
+            stripe_invoice.period_start, tz=UTC
         )
         invoice.period_end = datetime.fromtimestamp(
-            stripe_invoice.period_end, tz=timezone.utc
+            stripe_invoice.period_end, tz=UTC
         )
         invoice.invoice_date = datetime.fromtimestamp(
-            stripe_invoice.created, tz=timezone.utc
+            stripe_invoice.created, tz=UTC
         )
         invoice.due_date = datetime.fromtimestamp(
-            stripe_invoice.due_date, tz=timezone.utc
+            stripe_invoice.due_date, tz=UTC
         ) if stripe_invoice.due_date else None
         invoice.paid_at = datetime.fromtimestamp(
-            stripe_invoice.status_transitions.paid_at, tz=timezone.utc
+            stripe_invoice.status_transitions.paid_at, tz=UTC
         ) if stripe_invoice.status_transitions and stripe_invoice.status_transitions.paid_at else None
         invoice.voided_at = datetime.fromtimestamp(
-            stripe_invoice.status_transitions.voided_at, tz=timezone.utc
+            stripe_invoice.status_transitions.voided_at, tz=UTC
         ) if stripe_invoice.status_transitions and stripe_invoice.status_transitions.voided_at else None
         invoice.hosted_invoice_url = stripe_invoice.hosted_invoice_url
         invoice.invoice_pdf = stripe_invoice.invoice_pdf
         invoice.attempt_count = stripe_invoice.attempt_count or 0
         invoice.next_payment_attempt = datetime.fromtimestamp(
-            stripe_invoice.next_payment_attempt, tz=timezone.utc
+            stripe_invoice.next_payment_attempt, tz=UTC
         ) if stripe_invoice.next_payment_attempt else None
         invoice.meta_data = dict(stripe_invoice.metadata) if stripe_invoice.metadata else {}
 
@@ -353,7 +350,7 @@ class StripeBillingService:
         subscription: Subscription,
         period_start: datetime,
         period_end: datetime,
-        description: Optional[str] = None,
+        description: str | None = None,
     ) -> Invoice:
         """Create an invoice manually (for metered billing)."""
         invoice = Invoice(
@@ -363,7 +360,7 @@ class StripeBillingService:
             status=InvoiceStatus.draft,
             period_start=period_start,
             period_end=period_end,
-            invoice_date=datetime.now(timezone.utc),
+            invoice_date=datetime.now(UTC),
             currency=Currency.usd,
         )
         self.session.add(invoice)
@@ -399,7 +396,7 @@ class StripeBillingService:
         payment.payment_method_details = stripe_payment_intent.payment_method_details or {}
         payment.receipt_url = stripe_payment_intent.charges.data[0].receipt_url if stripe_payment_intent.charges.data else None
         payment.processed_at = datetime.fromtimestamp(
-            stripe_payment_intent.created, tz=timezone.utc
+            stripe_payment_intent.created, tz=UTC
         )
         payment.failure_code = stripe_payment_intent.last_payment_error.code if stripe_payment_intent.last_payment_error else None
         payment.failure_message = stripe_payment_intent.last_payment_error.message if stripe_payment_intent.last_payment_error else None
@@ -416,12 +413,12 @@ class StripeBillingService:
         subscription: Subscription,
         metric_name: str,
         quantity: int,
-        timestamp: Optional[datetime] = None,
-        reference_id: Optional[str] = None,
-        reference_type: Optional[str] = None,
+        timestamp: datetime | None = None,
+        reference_id: str | None = None,
+        reference_type: str | None = None,
     ) -> UsageRecord:
         """Record usage for metered billing."""
-        timestamp = timestamp or datetime.now(timezone.utc)
+        timestamp = timestamp or datetime.now(UTC)
 
         # Determine billing period
         period_start = subscription.current_period_start or timestamp.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -494,8 +491,8 @@ class StripeBillingService:
         self,
         subtotal: Decimal,
         tenant: Tenant,
-        tax_rate: Optional[Decimal] = None,
-        tax_type: Optional[str] = None,
+        tax_rate: Decimal | None = None,
+        tax_type: str | None = None,
         is_interstate: bool = False,
     ) -> dict:
         """Calculate tax for an invoice subtotal based on tenant location."""
@@ -578,7 +575,7 @@ class StripeBillingService:
         amount: Decimal,
         from_currency: Currency,
         to_currency: Currency,
-        date: Optional[datetime] = None,
+        date: datetime | None = None,
     ) -> dict:
         """Convert amount from one currency to another."""
         currency_service = CurrencyService(self.session)
@@ -598,7 +595,7 @@ class StripeBillingService:
         self,
         invoice: Invoice,
         target_currency: Currency,
-        date: Optional[datetime] = None,
+        date: datetime | None = None,
     ) -> dict:
         """Convert all invoice amounts to target currency."""
         currency_service = CurrencyService(self.session)
@@ -609,7 +606,7 @@ class StripeBillingService:
         base_currency: Currency,
         target_currency: Currency,
         rate: Decimal,
-        date: Optional[datetime] = None,
+        date: datetime | None = None,
         source: str = "manual",
     ) -> dict:
         """Set or update an exchange rate."""
@@ -900,7 +897,7 @@ class StripeBillingService:
         plan: BillingPlan,
         success_url: str,
         cancel_url: str,
-        metadata: Optional[dict] = None,
+        metadata: dict | None = None,
     ) -> StripeCheckoutSession:
         """Create a Stripe checkout session for subscription."""
         stripe_customer_id = await self.get_or_create_stripe_customer(tenant, user)
@@ -959,8 +956,8 @@ class StripeBillingService:
     async def log_webhook_event(
         self,
         event: StripeEvent,
-        request_ip: Optional[str] = None,
-        request_signature: Optional[str] = None,
+        request_ip: str | None = None,
+        request_signature: str | None = None,
     ) -> WebhookEvent:
         """Log a webhook event for audit and replay."""
         webhook_event = WebhookEvent(
@@ -1012,7 +1009,7 @@ class StripeBillingService:
                 logger.info(f"Unhandled webhook event type: {event_type}")
 
             webhook_event.processed = True
-            webhook_event.processed_at = datetime.now(timezone.utc)
+            webhook_event.processed_at = datetime.now(UTC)
             await self.session.flush()
             return True
 
@@ -1084,7 +1081,7 @@ class StripeBillingService:
 
         if subscription:
             subscription.status = SubscriptionStatus.canceled
-            subscription.canceled_at = datetime.now(timezone.utc)
+            subscription.canceled_at = datetime.now(UTC)
             await self.session.flush()
 
             # Send subscription canceled email
@@ -1121,14 +1118,14 @@ class StripeBillingService:
             subscription.stripe_subscription_id = stripe_sub_id
             subscription.status = SubscriptionStatus(stripe_sub["status"])
             subscription.current_period_start = datetime.fromtimestamp(
-                stripe_sub["current_period_start"], tz=timezone.utc
+                stripe_sub["current_period_start"], tz=UTC
             )
             subscription.current_period_end = datetime.fromtimestamp(
-                stripe_sub["current_period_end"], tz=timezone.utc
+                stripe_sub["current_period_end"], tz=UTC
             )
             subscription.cancel_at_period_end = stripe_sub.get("cancel_at_period_end", False)
             subscription.canceled_at = datetime.fromtimestamp(
-                stripe_sub["canceled_at"], tz=timezone.utc
+                stripe_sub["canceled_at"], tz=UTC
             ) if stripe_sub.get("canceled_at") else None
             subscription.meta_data = dict(stripe_sub.get("metadata", {}))
             await self.session.flush()
@@ -1185,10 +1182,10 @@ class StripeBillingService:
             # Send payment failed email
             failure_reason = inv_data.get("last_payment_error", {}).get("message", "Payment failed")
             next_retry = inv_data.get("next_payment_attempt")
-            next_retry_date = datetime.fromtimestamp(next_retry, tz=timezone.utc).strftime("%B %d, %Y") if next_retry else "Soon"
+            next_retry_date = datetime.fromtimestamp(next_retry, tz=UTC).strftime("%B %d, %Y") if next_retry else "Soon"
             await self._send_payment_failed_email(invoice, failure_reason, next_retry_date)
 
-    async def _sync_invoice_from_stripe_data(self, stripe_inv: dict) -> Optional[Invoice]:
+    async def _sync_invoice_from_stripe_data(self, stripe_inv: dict) -> Invoice | None:
         """Sync invoice from Stripe data."""
         stripe_inv_id = stripe_inv["id"]
         subscription_id = stripe_inv.get("subscription")
@@ -1257,7 +1254,7 @@ class StripeBillingService:
             payment = result.scalar_one_or_none()
 
             if payment:
-                payment.refunded_at = datetime.now(timezone.utc)
+                payment.refunded_at = datetime.now(UTC)
                 payment.refund_amount = Decimal(charge_data.get("amount_refunded", 0)) / 100
                 payment.refund_reason = charge_data.get("refund_reason")
                 payment.stripe_refund_id = charge_data.get("refunds", {}).get("data", [{}])[0].get("id") if charge_data.get("refunds") else None
@@ -1282,10 +1279,10 @@ class StripeBillingService:
                 payment.dispute_amount = Decimal(dispute_data.get("amount", 0)) / 100
                 payment.dispute_currency = Currency(dispute_data.get("currency", "usd").upper())
                 payment.dispute_initiated_at = datetime.fromtimestamp(
-                    dispute_data.get("created", 0), tz=timezone.utc
+                    dispute_data.get("created", 0), tz=UTC
                 )
                 payment.dispute_evidence_due_by = datetime.fromtimestamp(
-                    dispute_data.get("evidence_details", {}).get("due_by", 0), tz=timezone.utc
+                    dispute_data.get("evidence_details", {}).get("due_by", 0), tz=UTC
                 ) if dispute_data.get("evidence_details", {}).get("due_by") else None
                 payment.dispute_evidence_submitted = dispute_data.get("evidence_details", {}).get("has_evidence", False)
                 await self.session.flush()
@@ -1305,7 +1302,7 @@ class StripeBillingService:
                 payment.dispute_status = dispute_data.get("status")
                 payment.dispute_evidence_submitted = dispute_data.get("evidence_details", {}).get("has_evidence", False)
                 payment.dispute_evidence_due_by = datetime.fromtimestamp(
-                    dispute_data.get("evidence_details", {}).get("due_by", 0), tz=timezone.utc
+                    dispute_data.get("evidence_details", {}).get("due_by", 0), tz=UTC
                 ) if dispute_data.get("evidence_details", {}).get("due_by") else None
                 await self.session.flush()
 
@@ -1322,5 +1319,5 @@ class StripeBillingService:
 
             if payment:
                 payment.dispute_status = dispute_data.get("status")
-                payment.dispute_closed_at = datetime.now(timezone.utc)
+                payment.dispute_closed_at = datetime.now(UTC)
                 await self.session.flush()

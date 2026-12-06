@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import pytest
 import httpx
+import pytest
 from sqlalchemy import select
 
 from apps.auth.models import User
@@ -298,8 +298,8 @@ class TestRBACAPI:
     @pytest.fixture
     async def app(self, async_session):
         """Build a FastAPI app with the RBAC router for testing."""
-        from fastapi import FastAPI, Depends, Request
-        from fastapi.security import OAuth2PasswordBearer
+        from fastapi import FastAPI
+
         from apps.rbac.router import router as rbac_router
         from apps.rbac.service import create_default_roles
         from core.database import get_db
@@ -324,8 +324,9 @@ class TestRBACAPI:
     @pytest.fixture
     async def admin_headers(self, async_session):
         """Create an admin user and return Bearer token headers."""
-        from core.security import create_access_token
         from datetime import timedelta
+
+        from core.security import create_access_token
 
         user = await _create_test_user(async_session, "admin")
         await async_session.commit()
@@ -335,8 +336,9 @@ class TestRBACAPI:
     @pytest.fixture
     async def user_headers(self, async_session):
         """Create a regular user and return Bearer token headers."""
-        from core.security import create_access_token
         from datetime import timedelta
+
+        from core.security import create_access_token
 
         user = await _create_test_user(async_session, "user")
         await async_session.commit()

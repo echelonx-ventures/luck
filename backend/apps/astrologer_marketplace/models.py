@@ -4,10 +4,21 @@ from __future__ import annotations
 
 import enum
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import String, Text, Integer, DateTime, Enum as SQLEnum, JSON, ForeignKey, Boolean, Float, Time
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    Time,
+)
+from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -104,24 +115,24 @@ class Astrologer(Base):
 
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False
     )
     verified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
     suspended_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Relationships
-    user: Mapped["User"] = relationship("User", backref="astrologer_profile", lazy="raise")
-    tenant: Mapped["Tenant"] = relationship("Tenant", lazy="raise")
-    schedules: Mapped[list["AstrologerSchedule"]] = relationship(
+    user: Mapped[User] = relationship("User", backref="astrologer_profile", lazy="raise")
+    tenant: Mapped[Tenant] = relationship("Tenant", lazy="raise")
+    schedules: Mapped[list[AstrologerSchedule]] = relationship(
         "AstrologerSchedule", back_populates="astrologer", lazy="dynamic", cascade="all, delete-orphan"
     )
-    reviews: Mapped[list["AstrologerReview"]] = relationship(
+    reviews: Mapped[list[AstrologerReview]] = relationship(
         "AstrologerReview", back_populates="astrologer", lazy="dynamic", cascade="all, delete-orphan"
     )
 
@@ -155,17 +166,17 @@ class AstrologerSchedule(Base):
 
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False
     )
 
     # Relationships
-    astrologer: Mapped["Astrologer"] = relationship("Astrologer", back_populates="schedules", lazy="raise")
+    astrologer: Mapped[Astrologer] = relationship("Astrologer", back_populates="schedules", lazy="raise")
 
     def __repr__(self) -> str:
         return f"<AstrologerSchedule(astrologer_id={self.astrologer_id}, day={self.day_of_week}, {self.start_time}-{self.end_time})>"
@@ -205,18 +216,18 @@ class AstrologerReview(Base):
 
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False
     )
 
     # Relationships
-    astrologer: Mapped["Astrologer"] = relationship("Astrologer", back_populates="reviews", lazy="raise")
-    user: Mapped["User"] = relationship("User", lazy="raise")
+    astrologer: Mapped[Astrologer] = relationship("Astrologer", back_populates="reviews", lazy="raise")
+    user: Mapped[User] = relationship("User", lazy="raise")
 
     def __repr__(self) -> str:
         return f"<AstrologerReview(astrologer_id={self.astrologer_id}, rating={self.rating})>"
@@ -253,12 +264,12 @@ class AstrologerEmbedding(Base):
 
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False
     )
 
@@ -293,12 +304,12 @@ class ClassicalText(Base):
 
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False
     )
 
@@ -335,12 +346,12 @@ class ClassicalTextEmbedding(Base):
 
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False
     )
 
@@ -350,13 +361,13 @@ class ClassicalTextEmbedding(Base):
 
 # Export pgvector availability
 __all__ = [
+    "_HAS_PGVECTOR",
     "Astrologer",
-    "AstrologerSchedule",
-    "AstrologerReview",
-    "AstrologerStatus",
-    "Specialization",
     "AstrologerEmbedding",
+    "AstrologerReview",
+    "AstrologerSchedule",
+    "AstrologerStatus",
     "ClassicalText",
     "ClassicalTextEmbedding",
-    "_HAS_PGVECTOR",
+    "Specialization",
 ]

@@ -1,16 +1,16 @@
 """Tenant model for multi-tenancy."""
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, Column, DateTime, Integer, JSON, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.database import Base
-from core.pii_encryption import EncryptedString, EncryptedText
+from core.pii_encryption import EncryptedString
 
 if TYPE_CHECKING:
-    from apps.reports.models import ReportJob
     from apps.ai_chat.models import ChatSession
+    from apps.reports.models import ReportJob
 
 
 class Tenant(Base):
@@ -29,12 +29,12 @@ class Tenant(Base):
     # settings may contain PII - encrypt
     settings: Mapped[dict] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc),
+        DateTime(timezone=True), default=lambda: datetime.now(UTC),
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
     )
 
     # Relationships

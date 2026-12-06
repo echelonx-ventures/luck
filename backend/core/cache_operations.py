@@ -14,10 +14,9 @@ import hashlib
 import json
 import logging
 import time
-from contextlib import asynccontextmanager
-from datetime import datetime, timezone, timedelta
+from collections.abc import Callable
 from functools import wraps
-from typing import TYPE_CHECKING, Any, Callable, Optional
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     import redis.asyncio as redis
@@ -32,7 +31,7 @@ logger = logging.getLogger(__name__)
 class CacheInvalidator:
     """Manages cache invalidation with tags and patterns."""
 
-    def __init__(self, redis_client: "redis.Redis"):
+    def __init__(self, redis_client: redis.Redis):
         self.redis = redis_client
         self._tag_prefix = "cache:tag:"
         self._key_prefix = "cache:"
@@ -123,7 +122,7 @@ class CacheInvalidator:
 class EphemerisCache:
     """Specialized cache for ephemeris calculations."""
 
-    def __init__(self, redis_client: "redis.Redis", default_ttl: int = 3600):
+    def __init__(self, redis_client: redis.Redis, default_ttl: int = 3600):
         self.redis = redis_client
         self.default_ttl = default_ttl
         self._prefix = "ephemeris:"
@@ -270,7 +269,7 @@ class EphemerisCache:
 class TenantCache:
     """Cache with automatic tenant namespacing."""
 
-    def __init__(self, redis_client: "redis.Redis", default_ttl: int = 300):
+    def __init__(self, redis_client: redis.Redis, default_ttl: int = 300):
         self.redis = redis_client
         self.default_ttl = default_ttl
         self.invalidator = CacheInvalidator(redis_client)
@@ -350,10 +349,10 @@ class RedisHA:
         self.cluster_nodes = cluster_nodes
         self.single_url = single_url
         self.redis_kwargs = redis_kwargs
-        self._client: "redis.Redis | None" = None
+        self._client: redis.Redis | None = None
         self._sentinel = None
 
-    async def connect(self) -> "redis.Redis":
+    async def connect(self) -> redis.Redis:
         """Initialize connection based on configuration."""
         import redis.asyncio as redis
 
@@ -392,7 +391,7 @@ class RedisHA:
         return self._client
 
     @property
-    def client(self) -> "redis.Redis":
+    def client(self) -> redis.Redis:
         """Get Redis client."""
         if self._client is None:
             raise RuntimeError("Redis client not initialized. Call connect() first.")
@@ -439,10 +438,9 @@ class RedisHA:
 # ---------------------------------------------------------------------------
 
 async def create_cache_clients(
-    settings: "Settings",
+    settings: Settings,
 ) -> dict[str, Any]:
     """Create all cache clients from settings."""
-    import redis.asyncio as redis
 
     clients = {}
 

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Generic, TypeVar, Sequence
+from collections.abc import Sequence
+from typing import Generic, TypeVar
+
 from pydantic import BaseModel, Field
 
 T = TypeVar("T")
@@ -24,7 +26,7 @@ class PaginatedResponse(BaseModel, Generic[T]):
         total: int,
         page: int,
         per_page: int,
-    ) -> "PaginatedResponse[T]":
+    ) -> PaginatedResponse[T]:
         total_pages = (total + per_page - 1) // per_page if total > 0 else 1
         return cls(
             items=items,

@@ -3,11 +3,9 @@ import logging
 
 from fastapi import APIRouter, Depends, Query
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from core.database import async_session
-from core.errors import NotFoundError
 from apps.auth.dependencies import requires_permission
+from core.errors import NotFoundError
+
 from .dependencies import get_tenant_service
 from .schemas import TenantCreate, TenantList, TenantOut, TenantUpdate
 from .service import TenantService

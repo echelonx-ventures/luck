@@ -3,26 +3,25 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from celery import shared_task
 from sqlalchemy import select
 
-from core.celery_app import celery_app
-from core.database import async_session
-from apps.reports.service import ReportService
-from apps.reports.schemas import (
-    ReportConfig,
-    MatchReportConfig,
-    YearlyPredictionConfig,
-    WhiteLabelConfig,
-)
-from apps.reports.models import ReportJob, ReportJobStatus, ReportType
-from apps.notifications.service import NotificationService
 from apps.notifications.models import NotificationType
 from apps.notifications.schemas import NotificationCreate
+from apps.notifications.service import NotificationService
+from apps.reports.models import ReportJob, ReportJobStatus, ReportType
+from apps.reports.schemas import (
+    MatchReportConfig,
+    ReportConfig,
+    WhiteLabelConfig,
+    YearlyPredictionConfig,
+)
+from apps.reports.service import ReportService
+from core.database import async_session
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=60)
@@ -75,7 +74,7 @@ def _generate_report_sync(
 
             # Update status to processing
             job.status = ReportJobStatus.PROCESSING
-            job.started_at = datetime.now(timezone.utc)
+            job.started_at = datetime.now(UTC)
             await session.flush()
 
             try:
@@ -91,7 +90,7 @@ def _generate_report_sync(
 
                 # Update job with success
                 job.status = ReportJobStatus.COMPLETED
-                job.completed_at = datetime.now(timezone.utc)
+                job.completed_at = datetime.now(UTC)
                 job.file_path = filename
                 job.file_size = len(pdf_bytes)
                 job.page_count = _estimate_pages(pdf_bytes)
@@ -109,7 +108,7 @@ def _generate_report_sync(
             except Exception as e:
                 # Update job with failure
                 job.status = ReportJobStatus.FAILED
-                job.completed_at = datetime.now(timezone.utc)
+                job.completed_at = datetime.now(UTC)
                 job.error_message = str(e)
 
                 # Send failure notification
@@ -223,11 +222,12 @@ def cleanup_old_reports() -> dict[str, int]:
 
     async def _run():
         from datetime import timedelta
+
         from sqlalchemy import delete
 
         async with async_session_maker() as session:
             # Delete job records older than 30 days
-            cutoff = datetime.now(timezone.utc) - timedelta(days=30)
+            cutoff = datetime.now(UTC) - timedelta(days=30)
 
             # Get old jobs to clean up files
             result = await session.execute(

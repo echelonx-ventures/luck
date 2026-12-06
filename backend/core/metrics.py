@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 from core.config import settings
 
 if TYPE_CHECKING:
-    from prometheus_client import Counter, Histogram, Gauge, CollectorRegistry
+    from prometheus_client import CollectorRegistry
 
 
 # Global metrics registry
@@ -26,7 +26,7 @@ _registry = None
 _metrics_initialized = False
 
 
-def init_metrics() -> "CollectorRegistry | None":
+def init_metrics() -> CollectorRegistry | None:
     """Initialize Prometheus metrics."""
     global _registry, _metrics_initialized
 
@@ -34,9 +34,16 @@ def init_metrics() -> "CollectorRegistry | None":
         return _registry
 
     try:
-        from prometheus_client import CollectorRegistry, Counter, Histogram, Gauge, Info
-        from prometheus_client import multiprocess
         import os
+
+        from prometheus_client import (
+            CollectorRegistry,
+            Counter,
+            Gauge,
+            Histogram,
+            Info,
+            multiprocess,
+        )
 
         # Use multiprocess registry for gunicorn workers
         if os.environ.get("PROMETHEUS_MULTIPROC_DIR"):
@@ -300,7 +307,7 @@ def init_metrics() -> "CollectorRegistry | None":
         return None
 
 
-def get_registry() -> "CollectorRegistry | None":
+def get_registry() -> CollectorRegistry | None:
     """Get the metrics registry."""
     return _registry
 

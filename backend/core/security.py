@@ -8,13 +8,12 @@ Password hashing: Uses Argon2id (primary) with bcrypt fallback for migration.
 """
 import hashlib
 import secrets
-import bcrypt
-import argon2
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import argon2
+import bcrypt
 from jose import JWTError, jwt
-
 
 # Argon2 password hasher configuration (OWASP recommended parameters)
 _argon2_hasher = argon2.PasswordHasher(
@@ -70,7 +69,7 @@ def create_access_token(
         The encoded JWT string.
     """
     to_encode = {"sub": subject} | (token_data or {})
-    expire = datetime.now(timezone.utc) + expires_delta
+    expire = datetime.now(UTC) + expires_delta
     to_encode["exp"] = expire
     return jwt.encode(to_encode, get_jwt_secret(), algorithm=get_jwt_algorithm())
 
@@ -80,7 +79,7 @@ def create_refresh_token(
     expires_delta: timedelta,
 ) -> str:
     """Create a long-lived JWT refresh token."""
-    expire = datetime.now(timezone.utc) + expires_delta
+    expire = datetime.now(UTC) + expires_delta
     return jwt.encode(
         {"sub": subject, "exp": expire, "type": "refresh"},
         get_jwt_secret(),
@@ -170,7 +169,7 @@ def create_access_token(
         The encoded JWT string.
     """
     to_encode = {"sub": subject} | (token_data or {})
-    expire = datetime.now(timezone.utc) + expires_delta
+    expire = datetime.now(UTC) + expires_delta
     to_encode["exp"] = expire
     return jwt.encode(to_encode, get_current_jwt_secret(), algorithm=get_jwt_algorithm())
 
@@ -180,7 +179,7 @@ def create_refresh_token(
     expires_delta: timedelta,
 ) -> str:
     """Create a long-lived JWT refresh token."""
-    expire = datetime.now(timezone.utc) + expires_delta
+    expire = datetime.now(UTC) + expires_delta
     return jwt.encode(
         {"sub": subject, "exp": expire, "type": "refresh"},
         get_current_jwt_secret(),

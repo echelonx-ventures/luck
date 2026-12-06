@@ -1,19 +1,15 @@
 """Service layer for Dasha period calculations (Vimshopaka, Yogini, etc.)."""
 
-import json
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+from datetime import UTC, datetime, timedelta
 
+from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.chart.models import BirthChart
 from apps.chart.service import calculate_chart_data
 from apps.dasha.models import DashaPeriod
-from apps.dasha.schemas import DashaPeriodResponse, DashaResponse, DashaQuery
-
-from fastapi import HTTPException, status
-
+from apps.dasha.schemas import DashaPeriodResponse, DashaResponse
 
 # ---------------------------------------------------------------------------
 # Vimshopaka constants
@@ -228,10 +224,10 @@ def calculate_antardasha(
     return antardasha_periods
 
 
-def get_current_dasha(periods: list[dict], query_date: Optional[datetime] = None) -> Optional[dict]:
+def get_current_dasha(periods: list[dict], query_date: datetime | None = None) -> dict | None:
     """Find the current mahadasha from a list of periods."""
     if query_date is None:
-        query_date = datetime.now(timezone.utc)
+        query_date = datetime.now(UTC)
 
     for period in periods:
         if period["start_date"] <= query_date <= period["end_date"]:
@@ -279,7 +275,7 @@ async def get_dasha_periods(
     db: AsyncSession,
     chart_id: str,
     dasha_type: str = "vimsopaka",
-    query_date: Optional[datetime] = None,
+    query_date: datetime | None = None,
 ) -> DashaResponse:
     """Get or compute dasha periods for a chart."""
     # Fetch existing

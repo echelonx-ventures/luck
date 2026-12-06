@@ -1,17 +1,16 @@
 """Billing feature access middleware for plan-gated features."""
 
-from typing import Optional
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from core.database import get_db
 from apps.auth.dependencies import get_current_user
 from apps.auth.models import User
+from apps.billing.models import Subscription, SubscriptionStatus
 from apps.tenant.models import Tenant
-from apps.billing.models import Subscription, BillingPlan, SubscriptionStatus
+from core.database import get_db
 
 
 class FeatureAccess:
@@ -186,7 +185,7 @@ async def check_feature_access(
     tenant: Tenant,
     feature: str,
     session: AsyncSession,
-) -> tuple[bool, Optional[int]]:
+) -> tuple[bool, int | None]:
     """
     Check if tenant has access to a feature.
 

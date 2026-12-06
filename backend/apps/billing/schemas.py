@@ -2,7 +2,6 @@
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -13,7 +12,6 @@ from apps.billing.models import (
     PaymentStatus,
     SubscriptionStatus,
 )
-
 
 # =============================================================================
 # Billing Plan Schemas
@@ -26,7 +24,7 @@ class BillingPlanBase(BaseModel):
     stripe_product_id: str = Field(..., min_length=1, max_length=100)
     stripe_price_id: str = Field(..., min_length=1, max_length=100)
     name: str = Field(..., min_length=1, max_length=100)
-    description: Optional[str] = None
+    description: str | None = None
     amount: Decimal = Field(..., ge=0, decimal_places=2)
     currency: Currency = Currency.usd
     interval: BillingInterval
@@ -35,29 +33,28 @@ class BillingPlanBase(BaseModel):
     is_active: bool = True
     is_public: bool = True
     sort_order: int = 0
-    trial_period_days: Optional[int] = Field(default=None, ge=0)
+    trial_period_days: int | None = Field(default=None, ge=0)
 
 
 class BillingPlanCreate(BillingPlanBase):
     """Schema for creating a billing plan."""
 
-    pass
 
 
 class BillingPlanUpdate(BaseModel):
     """Schema for updating a billing plan."""
 
-    name: Optional[str] = Field(default=None, min_length=1, max_length=100)
-    description: Optional[str] = None
-    amount: Optional[Decimal] = Field(default=None, ge=0, decimal_places=2)
-    currency: Optional[Currency] = None
-    interval: Optional[BillingInterval] = None
-    interval_count: Optional[int] = Field(default=None, ge=1)
-    features: Optional[dict] = None
-    is_active: Optional[bool] = None
-    is_public: Optional[bool] = None
-    sort_order: Optional[int] = None
-    trial_period_days: Optional[int] = Field(default=None, ge=0)
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    description: str | None = None
+    amount: Decimal | None = Field(default=None, ge=0, decimal_places=2)
+    currency: Currency | None = None
+    interval: BillingInterval | None = None
+    interval_count: int | None = Field(default=None, ge=1)
+    features: dict | None = None
+    is_active: bool | None = None
+    is_public: bool | None = None
+    sort_order: int | None = None
+    trial_period_days: int | None = Field(default=None, ge=0)
 
 
 class BillingPlanResponse(BillingPlanBase):
@@ -86,41 +83,40 @@ class SubscriptionBase(BaseModel):
     """Base schema for subscription."""
 
     plan_id: int
-    stripe_subscription_id: Optional[str] = None
-    stripe_customer_id: Optional[str] = None
-    stripe_price_id: Optional[str] = None
+    stripe_subscription_id: str | None = None
+    stripe_customer_id: str | None = None
+    stripe_price_id: str | None = None
     status: SubscriptionStatus = SubscriptionStatus.incomplete
-    current_period_start: Optional[datetime] = None
-    current_period_end: Optional[datetime] = None
-    trial_start: Optional[datetime] = None
-    trial_end: Optional[datetime] = None
+    current_period_start: datetime | None = None
+    current_period_end: datetime | None = None
+    trial_start: datetime | None = None
+    trial_end: datetime | None = None
     cancel_at_period_end: bool = False
-    cancellation_reason: Optional[str] = None
-    paused_at: Optional[datetime] = None
-    pause_collection_behavior: Optional[str] = None
+    cancellation_reason: str | None = None
+    paused_at: datetime | None = None
+    pause_collection_behavior: str | None = None
     metadata: dict = Field(default_factory=dict, alias="meta_data")
 
 
 class SubscriptionCreate(SubscriptionBase):
     """Schema for creating a subscription."""
 
-    pass
 
 
 class SubscriptionUpdate(BaseModel):
     """Schema for updating a subscription."""
 
-    plan_id: Optional[int] = None
-    status: Optional[SubscriptionStatus] = None
-    current_period_start: Optional[datetime] = None
-    current_period_end: Optional[datetime] = None
-    trial_start: Optional[datetime] = None
-    trial_end: Optional[datetime] = None
-    cancel_at_period_end: Optional[bool] = None
-    cancellation_reason: Optional[str] = None
-    paused_at: Optional[datetime] = None
-    pause_collection_behavior: Optional[str] = None
-    metadata: Optional[dict] = Field(default=None, alias="meta_data")
+    plan_id: int | None = None
+    status: SubscriptionStatus | None = None
+    current_period_start: datetime | None = None
+    current_period_end: datetime | None = None
+    trial_start: datetime | None = None
+    trial_end: datetime | None = None
+    cancel_at_period_end: bool | None = None
+    cancellation_reason: str | None = None
+    paused_at: datetime | None = None
+    pause_collection_behavior: str | None = None
+    metadata: dict | None = Field(default=None, alias="meta_data")
 
 
 class SubscriptionResponse(SubscriptionBase):
@@ -135,7 +131,7 @@ class SubscriptionResponse(SubscriptionBase):
     is_active: bool = False
     is_trialing: bool = False
     is_past_due: bool = False
-    days_until_renewal: Optional[int] = None
+    days_until_renewal: int | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -159,7 +155,7 @@ class SubscriptionResponse(SubscriptionBase):
 class SubscriptionDetailResponse(SubscriptionResponse):
     """Schema for detailed subscription response with plan info."""
 
-    plan: Optional[BillingPlanResponse] = None
+    plan: BillingPlanResponse | None = None
     invoices: list["InvoiceResponse"] = []
 
 
@@ -173,8 +169,8 @@ class InvoiceBase(BaseModel):
 
     subscription_id: int
     tenant_id: int
-    stripe_invoice_id: Optional[str] = None
-    stripe_payment_intent_id: Optional[str] = None
+    stripe_invoice_id: str | None = None
+    stripe_payment_intent_id: str | None = None
     number: str = Field(..., min_length=1, max_length=50)
     status: InvoiceStatus = InvoiceStatus.draft
     subtotal: Decimal = Field(default=0, ge=0, decimal_places=2)
@@ -184,19 +180,19 @@ class InvoiceBase(BaseModel):
     period_start: datetime
     period_end: datetime
     invoice_date: datetime
-    due_date: Optional[datetime] = None
-    paid_at: Optional[datetime] = None
-    voided_at: Optional[datetime] = None
-    pdf_url: Optional[str] = None
-    hosted_invoice_url: Optional[str] = None
+    due_date: datetime | None = None
+    paid_at: datetime | None = None
+    voided_at: datetime | None = None
+    pdf_url: str | None = None
+    hosted_invoice_url: str | None = None
     attempt_count: int = 0
-    next_payment_attempt: Optional[datetime] = None
+    next_payment_attempt: datetime | None = None
     # Tax fields
-    tax_rate: Optional[Decimal] = Field(default=None, ge=0, decimal_places=4)
-    tax_type: Optional[str] = None
-    tax_number: Optional[str] = None
-    tax_country: Optional[str] = None
-    tax_region: Optional[str] = None
+    tax_rate: Decimal | None = Field(default=None, ge=0, decimal_places=4)
+    tax_type: str | None = None
+    tax_number: str | None = None
+    tax_country: str | None = None
+    tax_region: str | None = None
     tax_breakdown: dict = Field(default_factory=dict)
     metadata: dict = Field(default_factory=dict, alias="meta_data")
 
@@ -204,31 +200,30 @@ class InvoiceBase(BaseModel):
 class InvoiceCreate(InvoiceBase):
     """Schema for creating an invoice."""
 
-    pass
 
 
 class InvoiceUpdate(BaseModel):
     """Schema for updating an invoice."""
 
-    status: Optional[InvoiceStatus] = None
-    subtotal: Optional[Decimal] = Field(default=None, ge=0, decimal_places=2)
-    tax: Optional[Decimal] = Field(default=None, ge=0, decimal_places=2)
-    total: Optional[Decimal] = Field(default=None, ge=0, decimal_places=2)
-    due_date: Optional[datetime] = None
-    paid_at: Optional[datetime] = None
-    voided_at: Optional[datetime] = None
-    pdf_url: Optional[str] = None
-    hosted_invoice_url: Optional[str] = None
-    attempt_count: Optional[int] = None
-    next_payment_attempt: Optional[datetime] = None
+    status: InvoiceStatus | None = None
+    subtotal: Decimal | None = Field(default=None, ge=0, decimal_places=2)
+    tax: Decimal | None = Field(default=None, ge=0, decimal_places=2)
+    total: Decimal | None = Field(default=None, ge=0, decimal_places=2)
+    due_date: datetime | None = None
+    paid_at: datetime | None = None
+    voided_at: datetime | None = None
+    pdf_url: str | None = None
+    hosted_invoice_url: str | None = None
+    attempt_count: int | None = None
+    next_payment_attempt: datetime | None = None
     # Tax fields
-    tax_rate: Optional[Decimal] = Field(default=None, ge=0, decimal_places=4)
-    tax_type: Optional[str] = None
-    tax_number: Optional[str] = None
-    tax_country: Optional[str] = None
-    tax_region: Optional[str] = None
-    tax_breakdown: Optional[dict] = None
-    metadata: Optional[dict] = Field(default=None, alias="meta_data")
+    tax_rate: Decimal | None = Field(default=None, ge=0, decimal_places=4)
+    tax_type: str | None = None
+    tax_number: str | None = None
+    tax_country: str | None = None
+    tax_region: str | None = None
+    tax_breakdown: dict | None = None
+    metadata: dict | None = Field(default=None, alias="meta_data")
 
 
 class InvoiceResponse(InvoiceBase):
@@ -258,67 +253,66 @@ class PaymentBase(BaseModel):
     invoice_id: int
     tenant_id: int
     stripe_payment_intent_id: str
-    stripe_charge_id: Optional[str] = None
+    stripe_charge_id: str | None = None
     amount: Decimal = Field(..., gt=0, decimal_places=2)
     currency: Currency = Currency.usd
     status: PaymentStatus = PaymentStatus.pending
-    payment_method_type: Optional[str] = None
+    payment_method_type: str | None = None
     payment_method_details: dict = Field(default_factory=dict)
-    receipt_url: Optional[str] = None
-    receipt_number: Optional[str] = None
-    failure_code: Optional[str] = None
-    failure_message: Optional[str] = None
+    receipt_url: str | None = None
+    receipt_number: str | None = None
+    failure_code: str | None = None
+    failure_message: str | None = None
     # Refund
-    refunded_at: Optional[datetime] = None
-    refund_amount: Optional[Decimal] = Field(default=None, ge=0, decimal_places=2)
-    refund_reason: Optional[str] = None
-    stripe_refund_id: Optional[str] = None
+    refunded_at: datetime | None = None
+    refund_amount: Decimal | None = Field(default=None, ge=0, decimal_places=2)
+    refund_reason: str | None = None
+    stripe_refund_id: str | None = None
     # Dispute / Chargeback
-    dispute_id: Optional[str] = None
-    dispute_status: Optional[str] = None  # warning_needs_response, warning_under_review, warning_closed, needs_response, under_review, charge_refunded, won, lost
-    dispute_reason: Optional[str] = None  # fraudulent, unrecognized, duplicate, subscription_canceled, product_unacceptable, product_not_received, credit_not_processed, general
-    dispute_amount: Optional[Decimal] = Field(default=None, ge=0, decimal_places=2)
-    dispute_currency: Optional[Currency] = None
-    dispute_initiated_at: Optional[datetime] = None
-    dispute_closed_at: Optional[datetime] = None
-    dispute_evidence_due_by: Optional[datetime] = None
+    dispute_id: str | None = None
+    dispute_status: str | None = None  # warning_needs_response, warning_under_review, warning_closed, needs_response, under_review, charge_refunded, won, lost
+    dispute_reason: str | None = None  # fraudulent, unrecognized, duplicate, subscription_canceled, product_unacceptable, product_not_received, credit_not_processed, general
+    dispute_amount: Decimal | None = Field(default=None, ge=0, decimal_places=2)
+    dispute_currency: Currency | None = None
+    dispute_initiated_at: datetime | None = None
+    dispute_closed_at: datetime | None = None
+    dispute_evidence_due_by: datetime | None = None
     dispute_evidence_submitted: bool = False
-    processed_at: Optional[datetime] = None
+    processed_at: datetime | None = None
 
 
 class PaymentCreate(PaymentBase):
     """Schema for creating a payment."""
 
-    pass
 
 
 class PaymentUpdate(BaseModel):
     """Schema for updating a payment."""
 
-    status: Optional[PaymentStatus] = None
-    stripe_charge_id: Optional[str] = None
-    payment_method_type: Optional[str] = None
-    payment_method_details: Optional[dict] = None
-    receipt_url: Optional[str] = None
-    receipt_number: Optional[str] = None
-    failure_code: Optional[str] = None
-    failure_message: Optional[str] = None
+    status: PaymentStatus | None = None
+    stripe_charge_id: str | None = None
+    payment_method_type: str | None = None
+    payment_method_details: dict | None = None
+    receipt_url: str | None = None
+    receipt_number: str | None = None
+    failure_code: str | None = None
+    failure_message: str | None = None
     # Refund
-    refunded_at: Optional[datetime] = None
-    refund_amount: Optional[Decimal] = Field(default=None, ge=0, decimal_places=2)
-    refund_reason: Optional[str] = None
-    stripe_refund_id: Optional[str] = None
+    refunded_at: datetime | None = None
+    refund_amount: Decimal | None = Field(default=None, ge=0, decimal_places=2)
+    refund_reason: str | None = None
+    stripe_refund_id: str | None = None
     # Dispute / Chargeback
-    dispute_id: Optional[str] = None
-    dispute_status: Optional[str] = None
-    dispute_reason: Optional[str] = None
-    dispute_amount: Optional[Decimal] = Field(default=None, ge=0, decimal_places=2)
-    dispute_currency: Optional[Currency] = None
-    dispute_initiated_at: Optional[datetime] = None
-    dispute_closed_at: Optional[datetime] = None
-    dispute_evidence_due_by: Optional[datetime] = None
-    dispute_evidence_submitted: Optional[bool] = None
-    processed_at: Optional[datetime] = None
+    dispute_id: str | None = None
+    dispute_status: str | None = None
+    dispute_reason: str | None = None
+    dispute_amount: Decimal | None = Field(default=None, ge=0, decimal_places=2)
+    dispute_currency: Currency | None = None
+    dispute_initiated_at: datetime | None = None
+    dispute_closed_at: datetime | None = None
+    dispute_evidence_due_by: datetime | None = None
+    dispute_evidence_submitted: bool | None = None
+    processed_at: datetime | None = None
 
 
 class PaymentResponse(PaymentBase):
@@ -341,20 +335,19 @@ class UsageRecordBase(BaseModel):
 
     subscription_id: int
     tenant_id: int
-    stripe_subscription_item_id: Optional[str] = None
+    stripe_subscription_item_id: str | None = None
     metric_name: str = Field(..., min_length=1, max_length=100)
     quantity: int = Field(default=0, ge=0)
     timestamp: datetime
     period_start: datetime
     period_end: datetime
-    reference_id: Optional[str] = None
-    reference_type: Optional[str] = None
+    reference_id: str | None = None
+    reference_type: str | None = None
 
 
 class UsageRecordCreate(UsageRecordBase):
     """Schema for creating a usage record."""
 
-    pass
 
 
 class UsageRecordResponse(UsageRecordBase):
@@ -387,8 +380,8 @@ class TaxRateResponse(BaseModel):
     rate: Decimal
     tax_type: str
     country: str
-    region: Optional[str] = None
-    description: Optional[str] = None
+    region: str | None = None
+    description: str | None = None
 
 
 class TaxBreakdownResponse(BaseModel):
@@ -398,7 +391,7 @@ class TaxBreakdownResponse(BaseModel):
     tax_amount: Decimal
     total: Decimal
     rates: list[TaxRateResponse]
-    tax_number: Optional[str] = None
+    tax_number: str | None = None
 
 
 class TaxCalculationRequest(BaseModel):
@@ -406,8 +399,8 @@ class TaxCalculationRequest(BaseModel):
 
     subtotal: Decimal = Field(..., gt=0, decimal_places=2)
     tenant_id: int
-    tax_rate: Optional[Decimal] = Field(default=None, ge=0, decimal_places=4)
-    tax_type: Optional[str] = None
+    tax_rate: Decimal | None = Field(default=None, ge=0, decimal_places=4)
+    tax_type: str | None = None
     is_interstate: bool = False  # For Indian GST
 
 
@@ -420,8 +413,8 @@ class TaxCalculationResponse(BaseModel):
     tax_rate: Decimal
     tax_type: str
     tax_country: str
-    tax_region: Optional[str] = None
-    tax_number: Optional[str] = None
+    tax_region: str | None = None
+    tax_number: str | None = None
     breakdown: dict
 
 
@@ -452,7 +445,7 @@ class ExchangeRateCreate(BaseModel):
     base_currency: Currency
     target_currency: Currency
     rate: Decimal = Field(..., gt=0, decimal_places=8)
-    date: Optional[datetime] = None
+    date: datetime | None = None
     source: str = "manual"
 
 
@@ -462,7 +455,7 @@ class ConversionRequest(BaseModel):
     amount: Decimal = Field(..., gt=0, decimal_places=2)
     from_currency: Currency
     to_currency: Currency
-    date: Optional[datetime] = None
+    date: datetime | None = None
 
 
 class ConversionResponse(BaseModel):
@@ -501,7 +494,7 @@ class CheckoutSessionCreate(BaseModel):
     plan_id: int
     success_url: str
     cancel_url: str
-    customer_email: Optional[str] = None
+    customer_email: str | None = None
     metadata: dict = Field(default_factory=dict)
 
 
@@ -536,10 +529,10 @@ class WebhookEventResponse(BaseModel):
     id: int
     stripe_event_id: str
     event_type: str
-    api_version: Optional[str] = None
+    api_version: str | None = None
     processed: bool
-    processed_at: Optional[datetime] = None
-    processing_error: Optional[str] = None
+    processed_at: datetime | None = None
+    processing_error: str | None = None
     retry_count: int
     created_at: datetime
 
@@ -554,8 +547,8 @@ class WebhookEventResponse(BaseModel):
 class SubscriptionActionRequest(BaseModel):
     """Schema for subscription action requests (cancel, pause, resume)."""
 
-    reason: Optional[str] = None
-    pause_behavior: Optional[str] = None  # "void" | "keep_as_draft" | "mark_uncollectible"
+    reason: str | None = None
+    pause_behavior: str | None = None  # "void" | "keep_as_draft" | "mark_uncollectible"
 
 
 class SubscriptionCancelRequest(SubscriptionActionRequest):
@@ -573,7 +566,6 @@ class SubscriptionPauseRequest(SubscriptionActionRequest):
 class SubscriptionResumeRequest(BaseModel):
     """Schema for subscription resume."""
 
-    pass
 
 
 # =============================================================================

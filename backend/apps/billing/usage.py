@@ -1,13 +1,17 @@
 """Usage tracking and limit enforcement for billing plans."""
 
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
-from sqlalchemy import select, func, and_
+from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.billing.models import Subscription, UsageRecord, SubscriptionStatus, BillingInterval
 from apps.billing.middleware import check_feature_access
+from apps.billing.models import (
+    BillingInterval,
+    Subscription,
+    SubscriptionStatus,
+    UsageRecord,
+)
 from apps.tenant.models import Tenant
 
 
@@ -30,9 +34,9 @@ class UsageTracker:
         tenant: Tenant,
         metric_name: str,
         quantity: int = 1,
-        timestamp: Optional[datetime] = None,
-        reference_id: Optional[str] = None,
-        reference_type: Optional[str] = None,
+        timestamp: datetime | None = None,
+        reference_id: str | None = None,
+        reference_type: str | None = None,
     ) -> UsageRecord:
         """
         Record usage for a tenant's active subscription.
@@ -64,7 +68,7 @@ class UsageTracker:
             # For now, we'll skip if no subscription
             return None
 
-        timestamp = timestamp or datetime.now(timezone.utc)
+        timestamp = timestamp or datetime.now(UTC)
 
         # Determine billing period
         period_start = subscription.current_period_start or timestamp.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -97,8 +101,8 @@ class UsageTracker:
         self,
         tenant: Tenant,
         metric_name: str,
-        period_start: Optional[datetime] = None,
-        period_end: Optional[datetime] = None,
+        period_start: datetime | None = None,
+        period_end: datetime | None = None,
     ) -> int:
         """
         Get current usage for a metric in the current billing period.
@@ -117,9 +121,9 @@ class UsageTracker:
 
         # Default to current period
         if not period_start:
-            period_start = subscription.current_period_start or datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            period_start = subscription.current_period_start or datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         if not period_end:
-            period_end = subscription.current_period_end or datetime.now(timezone.utc)
+            period_end = subscription.current_period_end or datetime.now(UTC)
 
         result = await self.session.execute(
             select(func.sum(UsageRecord.quantity)).where(
@@ -137,7 +141,7 @@ class UsageTracker:
         self,
         tenant: Tenant,
         metric_name: str,
-    ) -> tuple[bool, Optional[int], Optional[int]]:
+    ) -> tuple[bool, int | None, int | None]:
         """
         Check if tenant has exceeded limit for a metric.
 
@@ -162,8 +166,8 @@ class UsageTracker:
         tenant: Tenant,
         metric_name: str,
         quantity: int = 1,
-        reference_id: Optional[str] = None,
-        reference_type: Optional[str] = None,
+        reference_id: str | None = None,
+        reference_type: str | None = None,
     ) -> tuple[bool, UsageRecord]:
         """
         Increment usage and check if within limits.
@@ -193,7 +197,7 @@ async def track_chart_creation(
     session: AsyncSession,
     tenant: Tenant,
     chart_id: str,
-) -> tuple[bool, Optional[UsageRecord]]:
+) -> tuple[bool, UsageRecord | None]:
     """Track a chart creation event."""
     tracker = UsageTracker(session)
     return await tracker.increment_and_check(
@@ -208,7 +212,7 @@ async def track_report_generation(
     session: AsyncSession,
     tenant: Tenant,
     report_id: str,
-) -> tuple[bool, Optional[UsageRecord]]:
+) -> tuple[bool, UsageRecord | None]:
     """Track a report generation event."""
     tracker = UsageTracker(session)
     return await tracker.increment_and_check(
@@ -223,7 +227,7 @@ async def track_api_call(
     session: AsyncSession,
     tenant: Tenant,
     endpoint: str,
-) -> tuple[bool, Optional[UsageRecord]]:
+) -> tuple[bool, UsageRecord | None]:
     """Track an API call."""
     tracker = UsageTracker(session)
     return await tracker.increment_and_check(
@@ -238,7 +242,7 @@ async def track_ai_chat_message(
     session: AsyncSession,
     tenant: Tenant,
     conversation_id: str,
-) -> tuple[bool, Optional[UsageRecord]]:
+) -> tuple[bool, UsageRecord | None]:
     """Track an AI chat message."""
     tracker = UsageTracker(session)
     return await tracker.increment_and_check(
@@ -253,7 +257,7 @@ async def track_matchmaking_request(
     session: AsyncSession,
     tenant: Tenant,
     match_id: str,
-) -> tuple[bool, Optional[UsageRecord]]:
+) -> tuple[bool, UsageRecord | None]:
     """Track a matchmaking request."""
     tracker = UsageTracker(session)
     return await tracker.increment_and_check(
@@ -268,7 +272,7 @@ async def track_prediction_request(
     session: AsyncSession,
     tenant: Tenant,
     prediction_id: str,
-) -> tuple[bool, Optional[UsageRecord]]:
+) -> tuple[bool, UsageRecord | None]:
     """Track a prediction request."""
     tracker = UsageTracker(session)
     return await tracker.increment_and_check(

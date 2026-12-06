@@ -6,14 +6,12 @@ Extends the basic rate limiter with tenant context from the request.
 from __future__ import annotations
 
 import time
-from typing import Optional
 
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from core.redis_rate_limiter import (
-    RedisRateLimiter,
     RateLimitConfig,
     get_redis_rate_limiter,
 )
@@ -31,9 +29,9 @@ class TenantRateLimitMiddleware(BaseHTTPMiddleware):
     def __init__(
         self,
         app,
-        paths: Optional[list[str]] = None,
-        default_config: Optional[RateLimitConfig] = None,
-        path_configs: Optional[dict[str, RateLimitConfig]] = None,
+        paths: list[str] | None = None,
+        default_config: RateLimitConfig | None = None,
+        path_configs: dict[str, RateLimitConfig] | None = None,
     ) -> None:
         super().__init__(app)
         self.paths = paths or [
@@ -136,7 +134,7 @@ class TenantRateLimitMiddleware(BaseHTTPMiddleware):
 
 def create_tenant_rate_limit_middleware(
     app,
-    paths: Optional[list[str]] = None,
+    paths: list[str] | None = None,
     default_limit: int = 60,
     default_window: int = 60,
     default_scope: str = "tenant",

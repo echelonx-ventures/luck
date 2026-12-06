@@ -1,27 +1,23 @@
 """Authentication business logic."""
 
-import json
 import logging
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import select, delete
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import Settings
+from core.password_strength import PasswordStrengthResult, validate_password
 from core.security import (
     create_access_token,
-    create_refresh_token,
-    decode_token,
-    hash_password,
-    verify_password,
     generate_refresh_token,
+    hash_password,
     hash_refresh_token,
-    verify_refresh_token,
+    verify_password,
 )
-from core.password_strength import validate_password, PasswordStrengthResult
-from .models import User, RefreshToken, permissions_for_role
+
+from .models import RefreshToken, User, permissions_for_role
 
 logger = logging.getLogger(__name__)
 
@@ -79,7 +75,7 @@ class AuthService:
         rt = RefreshToken(
             user_id=user.id,
             token_hash=refresh_hash,
-            expires_at=datetime.now(timezone.utc) + _refresh_exp(),
+            expires_at=datetime.now(UTC) + _refresh_exp(),
         )
         self.session.add(rt)
         await self.session.flush()
@@ -106,7 +102,7 @@ class AuthService:
         rt = RefreshToken(
             user_id=user.id,
             token_hash=refresh_hash,
-            expires_at=datetime.now(timezone.utc) + _refresh_exp(),
+            expires_at=datetime.now(UTC) + _refresh_exp(),
         )
         self.session.add(rt)
         await self.session.flush()
@@ -115,7 +111,7 @@ class AuthService:
 
     # ── lookup ───────────────────────────────────────────────────────────────
 
-    async def get_user(self, email: str) -> Optional[User]:
+    async def get_user(self, email: str) -> User | None:
         result = await self.session.execute(select(User).where(User.email == email))
         return result.scalar_one_or_none()
 
@@ -143,7 +139,7 @@ class AuthService:
 
     # ── forgot password ────────────────────────────────────────────────────
 
-    async def create_reset_token(self, email: str) -> Optional[str]:
+    async def create_reset_token(self, email: str) -> str | None:
         """Create a password-reset token for the given email.
 
         Returns the token (plaintext) or ``None`` if the user doesn't exist
@@ -158,7 +154,7 @@ class AuthService:
         token = secrets.token_urlsafe(48)
         user.reset_token = token
         # Token expires in 1 hour
-        user.reset_token_expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
+        user.reset_token_expires_at = datetime.now(UTC) + timedelta(hours=1)
         await self.session.flush()
         return token
 
@@ -172,7 +168,7 @@ class AuthService:
 
         if (
             not user.reset_token_expires_at
-            or user.reset_token_expires_at < datetime.now(timezone.utc)
+            or user.reset_token_expires_at < datetime.now(UTC)
         ):
             raise HTTPException(status_code=400, detail="Reset token has expired")
 
@@ -223,7 +219,7 @@ class AuthService:
             select(RefreshToken).where(
                 RefreshToken.token_hash == token_hash,
                 RefreshToken.revoked_at.is_(None),
-                RefreshToken.expires_at > datetime.now(timezone.utc),
+                RefreshToken.expires_at > datetime.now(UTC),
             )
         )
         stored_token = result.scalar_one_or_none()
@@ -236,7 +232,7 @@ class AuthService:
             raise HTTPException(status_code=401, detail="User not found or inactive")
 
         # Rotate: revoke old token
-        stored_token.revoked_at = datetime.now(timezone.utc)
+        stored_token.revoked_at = datetime.now(UTC)
 
         # Create new access + refresh tokens
         access = create_access_token(
@@ -248,7 +244,7 @@ class AuthService:
         new_rt = RefreshToken(
             user_id=user.id,
             token_hash=new_refresh_hash,
-            expires_at=datetime.now(timezone.utc) + _refresh_exp(),
+            expires_at=datetime.now(UTC) + _refresh_exp(),
         )
         self.session.add(new_rt)
         await self.session.flush()
@@ -268,7 +264,7 @@ class AuthService:
         tokens = result.scalars().all()
         count = 0
         for t in tokens:
-            t.revoked_at = datetime.now(timezone.utc)
+            t.revoked_at = datetime.now(UTC)
             count += 1
         return count
 
@@ -283,7 +279,7 @@ class AuthService:
         )
         stored_token = result.scalar_one_or_none()
         if stored_token:
-            stored_token.revoked_at = datetime.now(timezone.utc)
+            stored_token.revoked_at = datetime.now(UTC)
             return True
         return False
 
@@ -291,7 +287,7 @@ class AuthService:
         """Delete expired and revoked refresh tokens. Returns count deleted."""
         result = await self.session.execute(
             delete(RefreshToken).where(
-                (RefreshToken.expires_at < datetime.now(timezone.utc)) |
+                (RefreshToken.expires_at < datetime.now(UTC)) |
                 (RefreshToken.revoked_at.is_not(None))
             )
         )
@@ -307,9 +303,9 @@ class AuthService:
         # Import models here to avoid circular imports
         from apps.chart.models import BirthChart
         from apps.dasha.models import DashaPeriod
+        from apps.notifications.models import Notification
         from apps.transit.models import TransitReading
         from apps.yoga.models import YogaReading
-        from apps.notifications.models import Notification
 
         # Get user's birth charts
         charts_result = await self.session.execute(
@@ -457,7 +453,7 @@ class AuthService:
                 }
                 for rt in refresh_tokens
             ],
-            "exported_at": datetime.now(timezone.utc).isoformat(),
+            "exported_at": datetime.now(UTC).isoformat(),
         }
 
         return export_data
@@ -477,9 +473,9 @@ class AuthService:
         # Import models here to avoid circular imports
         from apps.chart.models import BirthChart
         from apps.dasha.models import DashaPeriod
+        from apps.notifications.models import Notification
         from apps.transit.models import TransitReading
         from apps.yoga.models import YogaReading
-        from apps.notifications.models import Notification
 
         user_id = user.id
 
@@ -552,6 +548,6 @@ class AuthService:
         return {
             "detail": "All user data has been permanently deleted",
             "deleted_user_id": user_id,
-            "deleted_at": datetime.now(timezone.utc).isoformat(),
+            "deleted_at": datetime.now(UTC).isoformat(),
             "deleted_counts": counts,
         }

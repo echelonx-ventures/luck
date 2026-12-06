@@ -9,47 +9,46 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_db
-from apps.auth.dependencies import get_current_user
-from apps.auth.models import User
 from apps.ai_chat.schemas import (
-    ChatSessionCreate,
-    ChatSessionUpdate,
-    ChatSessionRead,
-    ChatSessionList,
-    ChatMessageCreate,
-    ChatMessageRead,
-    ChatMessageList,
+    AIModelList,
+    AstrologerBookingCreate,
+    AstrologerBookingList,
+    AstrologerBookingRead,
+    AstrologerBookingUpdate,
     ChatCompletionRequest,
     ChatCompletionResponse,
-    StreamingChatChunk,
-    AstrologerBookingCreate,
-    AstrologerBookingUpdate,
-    AstrologerBookingRead,
-    AstrologerBookingList,
+    ChatMessageCreate,
+    ChatMessageList,
+    ChatMessageRead,
+    ChatSessionCreate,
+    ChatSessionList,
+    ChatSessionRead,
+    ChatSessionUpdate,
     ChatUsageRead,
-    AIModelList,
 )
 from apps.ai_chat.service import (
-    create_chat_session,
-    get_chat_session,
-    list_chat_sessions,
-    update_chat_session,
-    delete_chat_session,
     add_message,
-    get_messages,
-    delete_message,
+    cancel_booking,
     chat_completion,
     chat_completion_stream,
-    get_chat_usage,
-    get_available_models,
     create_booking,
-    get_booking,
-    list_bookings,
-    update_booking,
-    cancel_booking,
+    create_chat_session,
+    delete_chat_session,
+    delete_message,
+    get_available_models,
     get_available_slots,
+    get_booking,
+    get_chat_session,
+    get_chat_usage,
+    get_messages,
+    list_bookings,
+    list_chat_sessions,
+    update_booking,
+    update_chat_session,
 )
+from apps.auth.dependencies import get_current_user
+from apps.auth.models import User
+from core.database import get_db
 
 router = APIRouter(prefix="/ai-chat", tags=["AI Chat"])
 

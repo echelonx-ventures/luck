@@ -3,17 +3,15 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
-from typing import List, Optional
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.auth.models import User
-from core.errors import AppError, ConflictError, ForbiddenError, NotFoundError
+from core.errors import AppError, ConflictError, NotFoundError
 
 from .models import Permission, Role, role_permissions
-
 
 # ---------------------------------------------------------------------------
 # Well-known permission names
@@ -39,7 +37,7 @@ DEFAULT_PERMISSIONS = [
 ]
 
 # Permission sets per default role
-ROLE_PERMISSION_MAP: dict[str, List[str]] = {
+ROLE_PERMISSION_MAP: dict[str, list[str]] = {
     "admin": list(DEFAULT_PERMISSIONS),  # all permissions
     "user": [
         "tenant:read",
@@ -135,13 +133,13 @@ async def get_role(db: AsyncSession, role_id: str) -> Role:
     return role
 
 
-async def list_roles(db: AsyncSession) -> List[Role]:
+async def list_roles(db: AsyncSession) -> list[Role]:
     stmt = select(Role).order_by(Role.name)
     result = await db.execute(stmt)
     return list(result.scalars().all())
 
 
-async def create_role(db: AsyncSession, name: str, description: Optional[str] = None) -> Role:
+async def create_role(db: AsyncSession, name: str, description: str | None = None) -> Role:
     # Check uniqueness
     stmt = select(Role).where(Role.name == name)
     result = await db.execute(stmt)
@@ -155,7 +153,7 @@ async def create_role(db: AsyncSession, name: str, description: Optional[str] = 
 
 
 async def update_role(
-    db: AsyncSession, role_id: str, *, name: Optional[str] = None, description: Optional[str] = None, is_active: Optional[bool] = None
+    db: AsyncSession, role_id: str, *, name: str | None = None, description: str | None = None, is_active: bool | None = None
 ) -> Role:
     role = await get_role(db, role_id)
 
@@ -173,7 +171,7 @@ async def update_role(
     if is_active is not None:
         role.is_active = is_active
 
-    role.updated_at = datetime.now(timezone.utc)
+    role.updated_at = datetime.now(UTC)
     return role
 
 
@@ -183,7 +181,7 @@ async def delete_role(db: AsyncSession, role_id: str) -> None:
         raise AppError("System roles cannot be deleted", code="protected_role", status_code=403)
     # Soft delete
     role.is_active = False
-    role.updated_at = datetime.now(timezone.utc)
+    role.updated_at = datetime.now(UTC)
 
 
 # ---------------------------------------------------------------------------
@@ -198,13 +196,13 @@ async def get_permission(db: AsyncSession, perm_id: str) -> Permission:
     return perm
 
 
-async def list_permissions(db: AsyncSession) -> List[Permission]:
+async def list_permissions(db: AsyncSession) -> list[Permission]:
     stmt = select(Permission).order_by(Permission.name)
     result = await db.execute(stmt)
     return list(result.scalars().all())
 
 
-async def create_permission(db: AsyncSession, name: str, description: Optional[str] = None) -> Permission:
+async def create_permission(db: AsyncSession, name: str, description: str | None = None) -> Permission:
     stmt = select(Permission).where(Permission.name == name)
     result = await db.execute(stmt)
     if result.scalar_one_or_none() is not None:
@@ -242,7 +240,7 @@ async def remove_permission(db: AsyncSession, role_id: str, permission_id: str) 
 # ---------------------------------------------------------------------------
 # User permission helpers
 # ---------------------------------------------------------------------------
-async def get_user_permissions(db: AsyncSession, user_id: int) -> List[Permission]:
+async def get_user_permissions(db: AsyncSession, user_id: int) -> list[Permission]:
     """Return all permissions for a user's role (by role name string)."""
     stmt = select(User).where(User.id == user_id)
     result = await db.execute(stmt)
@@ -269,7 +267,7 @@ async def check_permission(db: AsyncSession, user_id: int, permission_name: str)
     return any(p.name == permission_name for p in perms)
 
 
-async def get_current_user_permissions(db: AsyncSession, user_id: int) -> List[str]:
+async def get_current_user_permissions(db: AsyncSession, user_id: int) -> list[str]:
     """Return permission names for the current user (for /me/permissions)."""
     perms = await get_user_permissions(db, user_id)
     return [p.name for p in perms]

@@ -14,7 +14,6 @@ to the same ratio within the parent's duration.
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 

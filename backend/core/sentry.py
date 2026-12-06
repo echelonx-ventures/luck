@@ -17,12 +17,6 @@ from core.config import settings
 
 if TYPE_CHECKING:
     import sentry_sdk
-    from sentry_sdk.integrations.fastapi import FastApiIntegration
-    from sentry_sdk.integrations.starlette import StarletteIntegration
-    from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
-    from sentry_sdk.integrations.logging import LoggingIntegration
-    from sentry_sdk.integrations.redis import RedisIntegration
-    from sentry_sdk.integrations.httpx import HttpxIntegration
 
 
 _sentry_initialized = False
@@ -65,11 +59,11 @@ def init_sentry(
     try:
         import sentry_sdk
         from sentry_sdk.integrations.fastapi import FastApiIntegration
-        from sentry_sdk.integrations.starlette import StarletteIntegration
-        from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
+        from sentry_sdk.integrations.httpx import HttpxIntegration
         from sentry_sdk.integrations.logging import LoggingIntegration
         from sentry_sdk.integrations.redis import RedisIntegration
-        from sentry_sdk.integrations.httpx import HttpxIntegration
+        from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
+        from sentry_sdk.integrations.starlette import StarletteIntegration
     except ImportError:
         logging.warning("sentry-sdk not installed, skipping initialization")
         return False
@@ -261,7 +255,7 @@ def start_transaction(
     op: str = "task",
     tenant_id: int | None = None,
     user_id: int | None = None,
-) -> "sentry_sdk.Transaction | None":
+) -> sentry_sdk.Transaction | None:
     """Start a Sentry transaction for custom operations."""
     if not _sentry_initialized:
         return None

@@ -12,16 +12,16 @@ for the astrologer marketplace, exposing tools for:
 from __future__ import annotations
 
 from typing import Any
+
 from mcp.server import Server
 from mcp.types import (
-    Tool,
-    ListToolsRequest,
     CallToolRequest,
-    ListToolsResult,
     CallToolResult,
+    ListToolsRequest,
+    ListToolsResult,
     TextContent,
+    Tool,
 )
-
 
 # Create MCP server instance
 mcp_server = Server("astrologer-marketplace")

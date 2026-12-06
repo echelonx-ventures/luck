@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from celery import shared_task
-from sqlalchemy import select
+from datetime import UTC
 
-from core.celery_app import celery_app
-from core.database import async_session_maker
-from apps.notifications.service import NotificationService
+from celery import shared_task
+
 from apps.notifications.models import NotificationType
 from apps.notifications.schemas import NotificationCreate
+from apps.notifications.service import NotificationService
+from core.database import async_session_maker
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=30)
@@ -63,12 +63,13 @@ def send_bulk_notifications(user_ids: list[int], type: str, title: str, message:
 def cleanup_old_notifications(days: int = 90) -> dict:
     """Clean up old read notifications."""
     import asyncio
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
+
     from sqlalchemy import delete
 
     async def _run():
         async with async_session_maker() as session:
-            cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+            cutoff = datetime.now(UTC) - timedelta(days=days)
 
             result = await session.execute(
                 delete(Notification).where(

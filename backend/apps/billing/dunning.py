@@ -1,14 +1,12 @@
 """Dunning management for failed payments and grace periods."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from enum import Enum as PyEnum
-from typing import Optional
 
-from sqlalchemy import select, and_
+from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.billing.models import Invoice, InvoiceStatus, Subscription, SubscriptionStatus
-from apps.tenant.models import Tenant
 
 
 class DunningStage(PyEnum):
@@ -61,8 +59,8 @@ class DunningService:
             return invoice
 
         invoice.dunning_stage = DunningStage.STAGE_1
-        invoice.dunning_started_at = datetime.now(timezone.utc)
-        invoice.grace_period_ends_at = datetime.now(timezone.utc) + timedelta(days=DEFAULT_GRACE_PERIOD_DAYS)
+        invoice.dunning_started_at = datetime.now(UTC)
+        invoice.grace_period_ends_at = datetime.now(UTC) + timedelta(days=DEFAULT_GRACE_PERIOD_DAYS)
 
         # Schedule first retry
         invoice.next_payment_attempt = self._calculate_next_attempt(DunningStage.STAGE_1)
@@ -118,7 +116,7 @@ class DunningService:
         invoice.grace_period_ends_at = None
         invoice.next_payment_attempt = None
         invoice.status = InvoiceStatus.paid
-        invoice.paid_at = datetime.now(timezone.utc)
+        invoice.paid_at = datetime.now(UTC)
 
         await self.session.flush()
 
@@ -129,7 +127,7 @@ class DunningService:
     async def void_invoice(self, invoice: Invoice, reason: str = "Dunning exhausted") -> Invoice:
         """Void an invoice after dunning is exhausted."""
         invoice.status = InvoiceStatus.void
-        invoice.voided_at = datetime.now(timezone.utc)
+        invoice.voided_at = datetime.now(UTC)
         invoice.meta_data = {**(invoice.meta_data or {}), "void_reason": reason}
 
         await self.session.flush()
@@ -141,7 +139,7 @@ class DunningService:
         subscription = result.scalar_one_or_none()
         if subscription and subscription.status not in (SubscriptionStatus.canceled, SubscriptionStatus.paused):
             subscription.status = SubscriptionStatus.canceled
-            subscription.canceled_at = datetime.now(timezone.utc)
+            subscription.canceled_at = datetime.now(UTC)
             subscription.cancellation_reason = f"Payment failed after dunning: {reason}"
             await self.session.flush()
 
@@ -151,7 +149,7 @@ class DunningService:
         """Calculate next payment attempt time for a dunning stage."""
         config = DUNNING_CONFIG.get(stage, {})
         delay_days = config.get("delay_days", 0)
-        return datetime.now(timezone.utc) + timedelta(days=delay_days)
+        return datetime.now(UTC) + timedelta(days=delay_days)
 
     async def _suspend_subscription(self, invoice: Invoice) -> Invoice:
         """Suspend subscription after final dunning failure."""
@@ -162,7 +160,7 @@ class DunningService:
 
         if subscription:
             subscription.status = SubscriptionStatus.past_due
-            subscription.canceled_at = datetime.now(timezone.utc)
+            subscription.canceled_at = datetime.now(UTC)
             subscription.cancellation_reason = "Payment failed after all dunning attempts"
             await self.session.flush()
 
@@ -170,7 +168,7 @@ class DunningService:
 
     async def get_invoices_in_dunning(self) -> list[Invoice]:
         """Get all invoices currently in dunning that need retry."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         result = await self.session.execute(
             select(Invoice).where(
                 and_(
@@ -185,7 +183,7 @@ class DunningService:
 
     async def get_overdue_invoices(self, days_overdue: int = 1) -> list[Invoice]:
         """Get invoices that are overdue and not in dunning."""
-        cutoff = datetime.now(timezone.utc) - timedelta(days=days_overdue)
+        cutoff = datetime.now(UTC) - timedelta(days=days_overdue)
         result = await self.session.execute(
             select(Invoice).where(
                 and_(
@@ -217,7 +215,7 @@ class DunningService:
                 await self.start_dunning(invoice)
                 results["started_dunning"] += 1
             except Exception as e:
-                results["errors"].append(f"Invoice {invoice.id}: {str(e)}")
+                results["errors"].append(f"Invoice {invoice.id}: {e!s}")
 
         # Advance dunning for invoices due for retry
         in_dunning = await self.get_invoices_in_dunning()
@@ -226,10 +224,10 @@ class DunningService:
                 await self.advance_dunning(invoice)
                 results["advanced_dunning"] += 1
             except Exception as e:
-                results["errors"].append(f"Invoice {invoice.id}: {str(e)}")
+                results["errors"].append(f"Invoice {invoice.id}: {e!s}")
 
         # Check for final stage invoices that have passed their grace period
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         result = await self.session.execute(
             select(Invoice).where(
                 and_(
@@ -246,7 +244,7 @@ class DunningService:
                 await self.void_invoice(invoice)
                 results["voided_invoices"] += 1
             except Exception as e:
-                results["errors"].append(f"Invoice {invoice.id}: {str(e)}")
+                results["errors"].append(f"Invoice {invoice.id}: {e!s}")
 
         await self.session.flush()
         return results

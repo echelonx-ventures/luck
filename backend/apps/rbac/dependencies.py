@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.auth.dependencies import get_current_user
 from apps.auth.models import User
 from core.database import get_db
-from core.security import hash_password as get_password_hash
 
 from .service import check_permission
 

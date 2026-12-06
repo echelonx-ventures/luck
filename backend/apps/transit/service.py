@@ -1,19 +1,14 @@
 """Service layer for Transit calculations and interpretations."""
 
 import json
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
+from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.chart.models import BirthChart
-from apps.chart.service import calculate_chart_data
 from apps.transit.models import TransitReading
-from apps.transit.schemas import TransitQuery, TransitReadingResponse, TransitResponse
-
-from fastapi import HTTPException, status
-
 
 # ---------------------------------------------------------------------------
 # Transit aspect interpretations
@@ -53,7 +48,7 @@ def _sign_from_longitude(lon: float) -> str:
     return signs[int(lon // 30) % 12]
 
 
-def _calculate_aspect(lon1: float, lon2: float) -> Optional[str]:
+def _calculate_aspect(lon1: float, lon2: float) -> str | None:
     diff = abs(lon1 - lon2)
     if diff > 180:
         diff = 360 - diff
@@ -71,8 +66,8 @@ def _calculate_aspect(lon1: float, lon2: float) -> Optional[str]:
     return None
 
 
-def _interpret_transit(transiting_planet: str, aspect: Optional[str],
-                       affected_planet: Optional[str]) -> str:
+def _interpret_transit(transiting_planet: str, aspect: str | None,
+                       affected_planet: str | None) -> str:
     parts = [f"{PLANET_MEANINGS.get(transiting_planet, transiting_planet)}"]
     if aspect and aspect in ASPECT_INTERPRETATIONS:
         parts.append(ASPECT_INTERPRETATIONS[aspect])
@@ -83,7 +78,6 @@ def _interpret_transit(transiting_planet: str, aspect: Optional[str],
 
 def _calculate_transit_positions(transit_date: datetime) -> dict:
     """Simplified transit planet positions for a given date."""
-    import math
 
     year = transit_date.year
     month = transit_date.month
@@ -143,7 +137,7 @@ async def calculate_transits(chart_id: str, transit_date_str: str, db: AsyncSess
         )
 
     chart_data = json.loads(birth_chart.calculated_data)
-    transit_date = datetime.strptime(transit_date_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    transit_date = datetime.strptime(transit_date_str, "%Y-%m-%d").replace(tzinfo=UTC)
 
     transit_positions = _calculate_transit_positions(transit_date)
     natal_planets = {p["name"]: p for p in chart_data.get("planets", [])}
@@ -195,7 +189,7 @@ async def calculate_transits(chart_id: str, transit_date_str: str, db: AsyncSess
 async def store_transit_readings(chart_id: str, transit_date_str: str,
                                  transits: list[dict], db: AsyncSession) -> list[TransitReading]:
     """Store transit readings in the database."""
-    transit_date = datetime.strptime(transit_date_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    transit_date = datetime.strptime(transit_date_str, "%Y-%m-%d").replace(tzinfo=UTC)
 
     readings = []
     for t in transits:
@@ -223,7 +217,7 @@ async def store_transit_readings(chart_id: str, transit_date_str: str,
 async def get_transit_readings(chart_id: str, transit_date_str: str,
                                db: AsyncSession) -> list[TransitReading]:
     """Get transit readings for a chart and date, computing if needed."""
-    transit_date = datetime.strptime(transit_date_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    transit_date = datetime.strptime(transit_date_str, "%Y-%m-%d").replace(tzinfo=UTC)
 
     result = await db.execute(
         select(TransitReading).where(

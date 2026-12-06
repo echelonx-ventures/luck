@@ -1,25 +1,23 @@
 """API router for Birth Chart endpoints."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 
-from apps.auth.schemas import UserOut as UserResponse
+from apps.auth.dependencies import get_current_user
+from apps.chart.models import BirthChart as Chart
 from apps.chart.schemas import (
     BirthChartCreate,
     BirthChartResponse,
     BirthChartUpdate,
 )
-from apps.chart.models import BirthChart as Chart
 from apps.chart.service import (
     create_chart,
-    get_chart,
-    list_charts,
-    update_chart,
     delete_chart,
+    get_chart,
     recalculate_chart,
+    update_chart,
 )
 from core.database import get_db
 from core.pagination import PaginatedResponse
-from apps.auth.dependencies import get_current_user
 
 router = APIRouter(prefix="/charts", tags=["charts"])
 
@@ -41,7 +39,7 @@ async def api_list_charts(
     db=Depends(get_db),
     current_user=Depends(get_current_user),
 ):
-    from sqlalchemy import select, func
+    from sqlalchemy import func, select
 
     # Build query with optional search
     query = select(Chart)

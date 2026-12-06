@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from apps.astrology.matchmaking import match_kundlis, get_nakshatra
+from apps.astrology.matchmaking import match_kundlis
 
 # Signs in order
 SIGN_NAMES = (
@@ -138,8 +138,7 @@ def _house_from_longitude(lon: float, ascendant: float) -> int:
     # Relative position from ascendant
     rel = (lon - ascendant) % 360
     house = int(rel // 30.0) + 1
-    if house > 12:
-        house = 12
+    house = min(house, 12)
     return house
 
 

@@ -14,11 +14,10 @@ dict is passed, the recognised keys are:
 * ``timeout`` / ``MAIL_TIMEOUT``
 """
 
-import asyncio
 import logging
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from typing import Any, Optional
+from typing import Any
 
 import aiosmtplib
 
@@ -67,7 +66,7 @@ class SMTPTransport:
         to: str,
         subject: str,
         html_body: str,
-        text_body: Optional[str] = None,
+        text_body: str | None = None,
     ) -> bool:
         """Send an email.  Returns True on success, False on failure."""
 

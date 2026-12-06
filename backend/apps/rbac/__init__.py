@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+from . import models  # noqa: F401 – ensure models are importable for metadata reflection
 from .router import router as _router
 from .service import create_default_roles as _create_default_roles
-from . import models  # noqa: F401 – ensure models are importable for metadata reflection
 
 
 def get_rbac_router():

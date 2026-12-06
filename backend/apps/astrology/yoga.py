@@ -44,8 +44,7 @@ def _planet_houses(planets: list[dict]) -> dict[str, int]:
         lon = p.get("sidereal_longitude", 0.0)
         # Default: sign-based (whole sign houses)
         house = int(lon // 30.0) + 1
-        if house > 12:
-            house = 12
+        house = min(house, 12)
         planet_house[name] = house
     return planet_house
 

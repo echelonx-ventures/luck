@@ -3,52 +3,52 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, time
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_db
-from apps.auth.dependencies import get_current_user, require_admin
-from apps.auth.models import User
 from apps.astrologer_marketplace.schemas import (
     AstrologerCreate,
-    AstrologerUpdate,
-    AstrologerRead,
     AstrologerList,
     AstrologerPublicRead,
-    AstrologerScheduleCreate,
-    AstrologerScheduleUpdate,
-    AstrologerScheduleRead,
+    AstrologerRead,
     AstrologerReviewCreate,
-    AstrologerReviewUpdate,
-    AstrologerReviewRead,
     AstrologerReviewList,
-    AvailableSlot,
+    AstrologerReviewRead,
+    AstrologerReviewUpdate,
+    AstrologerScheduleCreate,
+    AstrologerScheduleRead,
+    AstrologerScheduleUpdate,
     AstrologerSearchFilters,
     AstrologerSearchResult,
+    AstrologerUpdate,
+    AvailableSlot,
 )
 from apps.astrologer_marketplace.service import (
     create_astrologer,
+    create_review,
+    create_schedule,
+    delete_astrologer,
+    delete_schedule,
     get_astrologer,
     get_astrologer_by_user,
-    list_astrologers,
-    search_astrologers,
-    update_astrologer,
-    delete_astrologer,
-    verify_astrologer,
-    suspend_astrologer,
-    create_schedule,
-    get_schedules,
-    update_schedule,
-    delete_schedule,
     get_available_slots,
-    create_review,
+    get_schedules,
+    list_astrologers,
     list_reviews,
     respond_to_review,
+    search_astrologers,
+    suspend_astrologer,
+    update_astrologer,
+    update_schedule,
+    verify_astrologer,
 )
+from apps.auth.dependencies import get_current_user, require_admin
+from apps.auth.models import User
+from core.database import get_db
 
 router = APIRouter(prefix="/marketplace", tags=["Astrologer Marketplace"])
 

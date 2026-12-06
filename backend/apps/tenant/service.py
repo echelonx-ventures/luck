@@ -1,12 +1,12 @@
 """Tenant business logic."""
 import logging
-from typing import Optional
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import Tenant
 from core.errors import ConflictError, NotFoundError
+
+from .models import Tenant
 
 logger = logging.getLogger(__name__)
 
@@ -38,11 +38,11 @@ class TenantService:
         logger.info("Tenant created: %s (slug=%s)", tenant.name, tenant.slug)
         return tenant
 
-    async def get_by_slug(self, slug: str) -> Optional[Tenant]:
+    async def get_by_slug(self, slug: str) -> Tenant | None:
         result = await self.session.execute(select(Tenant).where(Tenant.slug == slug))
         return result.scalar_one_or_none()
 
-    async def get_by_domain(self, domain: str) -> Optional[Tenant]:
+    async def get_by_domain(self, domain: str) -> Tenant | None:
         result = await self.session.execute(select(Tenant).where(Tenant.domain == domain))
         return result.scalar_one_or_none()
 

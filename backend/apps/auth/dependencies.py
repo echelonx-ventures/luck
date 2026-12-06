@@ -1,7 +1,6 @@
 """FastAPI dependencies for auth (current user from JWT)."""
 
 import logging
-from typing import Optional
 
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
@@ -19,7 +18,7 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=F
 
 
 async def get_current_user(
-    token: Optional[str] = Depends(oauth2_scheme),
+    token: str | None = Depends(oauth2_scheme),
     session: AsyncSession = Depends(get_db),
 ) -> User:
     """Extract and validate the current user from the Bearer JWT."""
@@ -66,7 +65,7 @@ def requires_permission(*needed: str):
     """
 
     async def _check(
-        token: Optional[str] = Depends(oauth2_scheme),
+        token: str | None = Depends(oauth2_scheme),
         session: AsyncSession = Depends(get_db),
     ) -> User:
         if not token:

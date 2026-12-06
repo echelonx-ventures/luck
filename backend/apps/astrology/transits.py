@@ -9,8 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from apps.ephemeris.planets import get_planet_position
 from apps.ephemeris.aspects import MAJOR_ASPECTS
+from apps.ephemeris.planets import get_planet_position
 
 
 @dataclass

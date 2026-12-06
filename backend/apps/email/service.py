@@ -6,7 +6,6 @@ through the async SMTP transport.
 
 from __future__ import annotations
 
-import re
 import logging
 from pathlib import Path
 from typing import Any
@@ -55,8 +54,8 @@ class EmailService:
             return self._provider_config
 
         try:
-            from apps.settings.service import settings_service
             from apps.settings.providers import get_providers_by_category, setting_key
+            from apps.settings.service import settings_service
 
             email_providers = get_providers_by_category("email")
             cfg: dict[str, str] = {}

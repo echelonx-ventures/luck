@@ -1,30 +1,25 @@
 """Service layer for Birth Chart: CRUD + chart calculation."""
 
-import json
-from datetime import datetime, timezone
-from typing import Any, Optional
+from datetime import UTC, datetime
 
+from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.auth.models import User
 from apps.chart.models import BirthChart
 from apps.chart.schemas import (
+    Aspect,
     BirthChartCreate,
+    BirthChartData,
     BirthChartResponse,
     BirthChartUpdate,
-    BirthChartData,
-    PlanetPosition,
     HouseCusp,
-    Aspect,
+    PlanetPosition,
 )
-from apps.ephemeris.planets import get_all_planet_positions
-from apps.ephemeris.houses import calculate_houses, get_planet_houses
 from apps.ephemeris.aspects import calculate_aspects
-from apps.ephemeris.ayanamsa import get_ayanamsa
-
-from fastapi import HTTPException, status
-
+from apps.ephemeris.houses import calculate_houses, get_planet_houses
+from apps.ephemeris.planets import get_all_planet_positions
 
 # ---------------------------------------------------------------------------
 # Calculation helpers
@@ -129,7 +124,7 @@ def calculate_chart_data(chart: BirthChart) -> BirthChartData:
         planets=planets_out,
         houses=houses_out,
         aspects=aspects_in,
-        calculated_at=datetime.now(timezone.utc),
+        calculated_at=datetime.now(UTC),
     )
 
 
@@ -228,7 +223,7 @@ async def update_chart(
         calc = calculate_chart_data(chart)
         chart.calculated_data = calc.model_dump_json()
 
-    chart.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    chart.updated_at = datetime.now(UTC).replace(tzinfo=None)
     await db.commit()
     await db.refresh(chart)
     return BirthChartResponse.model_validate(chart)
@@ -252,7 +247,7 @@ async def delete_chart(
             detail="Chart not found",
         )
     chart.is_active = False
-    chart.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    chart.updated_at = datetime.now(UTC).replace(tzinfo=None)
     await db.commit()
     return {"message": "Chart deleted"}
 
@@ -276,7 +271,7 @@ async def recalculate_chart(
         )
     calc = calculate_chart_data(chart)
     chart.calculated_data = calc.model_dump_json()
-    chart.updated_at = datetime.now(timezone.utc)
+    chart.updated_at = datetime.now(UTC)
     await db.commit()
     await db.refresh(chart)
     return BirthChartResponse.model_validate(chart)

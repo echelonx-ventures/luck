@@ -8,7 +8,6 @@ from __future__ import annotations
 import pytest
 from httpx import AsyncClient
 
-
 CHARTCREATE_PAYLOAD = {
     "name": "Test Birth Chart",
     "birth_year": 1990,

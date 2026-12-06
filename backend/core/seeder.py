@@ -11,7 +11,7 @@ import logging
 import os
 import secrets
 
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.auth.models import User

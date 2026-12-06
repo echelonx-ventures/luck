@@ -4,44 +4,45 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime, timezone, timedelta
-from typing import TYPE_CHECKING, Any
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
-from sqlalchemy import select, func, delete
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from core.errors import NotFoundError, ValidationError, LimitExceededError
+from core.errors import LimitExceededError, NotFoundError, ValidationError
 from core.logging import get_logger
 
 logger = get_logger(__name__)
-from apps.ai_chat.models import ChatSession, ChatMessage, ChatSessionStatus, ChatMessageRole, AstrologerBooking
+from apps.ai_chat.models import (
+    AstrologerBooking,
+    ChatMessage,
+    ChatMessageRole,
+    ChatSession,
+    ChatSessionStatus,
+)
 from apps.ai_chat.schemas import (
-    ChatSessionCreate,
-    ChatSessionUpdate,
-    ChatSessionRead,
-    ChatSessionList,
-    ChatMessageCreate,
-    ChatMessageRead,
-    ChatMessageList,
-    ChatCompletionRequest,
-    ChatCompletionResponse,
-    StreamingChatChunk,
-    AstrologerBookingCreate,
-    AstrologerBookingUpdate,
-    AstrologerBookingRead,
-    AstrologerBookingList,
-    ChatUsageRead,
     AIModelConfig,
     AIModelList,
+    AstrologerBookingCreate,
+    AstrologerBookingList,
+    AstrologerBookingRead,
+    AstrologerBookingUpdate,
+    ChatCompletionRequest,
+    ChatCompletionResponse,
+    ChatMessageCreate,
+    ChatMessageList,
+    ChatMessageRead,
+    ChatSessionCreate,
+    ChatSessionList,
+    ChatSessionRead,
+    ChatSessionUpdate,
+    ChatUsageRead,
+    StreamingChatChunk,
 )
-from apps.billing.middleware import check_feature_access, FeatureAccess
+from apps.billing.middleware import FeatureAccess, check_feature_access
 from apps.billing.usage import UsageTracker
-
-if TYPE_CHECKING:
-    from apps.auth.models import User
-    from apps.billing.models import Subscription
-
 
 # ---------------------------------------------------------------------------
 # AI Model Configuration
@@ -251,7 +252,7 @@ async def update_chat_session(
         setattr(session, field, value)
 
     if "status" in update_data and update_data["status"] == "closed":
-        session.closed_at = datetime.now(timezone.utc)
+        session.closed_at = datetime.now(UTC)
 
     await db.flush()
     await db.refresh(session)
@@ -266,7 +267,7 @@ async def delete_chat_session(
     """Delete a chat session (soft delete - archive)."""
     session = await get_chat_session(db, session_id, user_id)
     session.status = ChatSessionStatus.ARCHIVED
-    session.closed_at = datetime.now(timezone.utc)
+    session.closed_at = datetime.now(UTC)
     await db.flush()
 
 
@@ -296,7 +297,7 @@ async def add_message(
 
     # Update session counters
     session.message_count += 1
-    session.updated_at = datetime.now(timezone.utc)
+    session.updated_at = datetime.now(UTC)
 
     await db.flush()
     await db.refresh(message)
@@ -484,7 +485,7 @@ async def _call_llm_http_stream(
     temperature: float,
     max_tokens: int,
     timeout: int,
-) -> "AsyncIterator[tuple[str | None, int]]":
+) -> AsyncIterator[tuple[str | None, int]]:
     """POST to an OpenAI-compatible /chat/completions endpoint with SSE streaming.
 
     Yields ``(delta_text | None, tokens_used | None)`` chunks. The final
@@ -506,35 +507,34 @@ async def _call_llm_http_stream(
 
     full_text = ""
     tokens_used = None
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        async with client.stream(
-            "POST", f"{api_url}/chat/completions", json=payload, headers=headers
-        ) as resp:
-            resp.raise_for_status()
-            async for line in resp.aiter_lines():
-                if not line.startswith("data: "):
-                    continue
-                data = line[len("data: "):].strip()
-                if data == "[DONE]":
-                    break
-                try:
-                    chunk = json.loads(data)
-                except json.JSONDecodeError:
-                    continue
-                delta = (chunk.get("choices") or [{}])[0].get("delta", {}).get("content")
-                if delta:
-                    full_text += delta
-                    yield delta, None
-                usage = chunk.get("usage")
-                if usage:
-                    tokens_used = int(usage.get("total_tokens") or 0)
+    async with httpx.AsyncClient(timeout=timeout) as client, client.stream(
+        "POST", f"{api_url}/chat/completions", json=payload, headers=headers
+    ) as resp:
+        resp.raise_for_status()
+        async for line in resp.aiter_lines():
+            if not line.startswith("data: "):
+                continue
+            data = line[len("data: "):].strip()
+            if data == "[DONE]":
+                break
+            try:
+                chunk = json.loads(data)
+            except json.JSONDecodeError:
+                continue
+            delta = (chunk.get("choices") or [{}])[0].get("delta", {}).get("content")
+            if delta:
+                full_text += delta
+                yield delta, None
+            usage = chunk.get("usage")
+            if usage:
+                tokens_used = int(usage.get("total_tokens") or 0)
 
     yield None, tokens_used if tokens_used is not None else (len(full_text) // 4)
 
 
 async def _llm_stream_fallback(
     messages: list[dict[str, str]],
-) -> "AsyncIterator[tuple[str | None, int]]":
+) -> AsyncIterator[tuple[str | None, int]]:
     """Deterministic word-by-word fallback when no LLM server is configured."""
     last_user_msg = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
     response = (
@@ -600,7 +600,7 @@ async def chat_completion(
 
     # Update session
     session.total_tokens_used += tokens_used
-    session.updated_at = datetime.now(timezone.utc)
+    session.updated_at = datetime.now(UTC)
 
     await db.flush()
     await db.refresh(assistant_message)
@@ -707,7 +707,7 @@ async def chat_completion_stream(
     )
     db.add(assistant_message)
     session.total_tokens_used += tokens_used
-    session.updated_at = datetime.now(timezone.utc)
+    session.updated_at = datetime.now(UTC)
 
     await db.flush()
 
@@ -756,7 +756,7 @@ async def search_classical_texts(
         results = await _vs_search(
             db, query, tenant_id, limit=limit, min_similarity=0.3
         )
-    except Exception:  # noqa: BLE001 — DB/embedding failure must not break chat
+    except Exception:
         logger.warning("RAG search failed for tenant %s", tenant_id, exc_info=True)
         return []
 
@@ -818,7 +818,6 @@ TIER_CHAT_LIMITS = {
 
 async def get_chat_usage(db: AsyncSession, user_id: int) -> ChatUsageRead:
     """Get current chat usage for a user."""
-    from apps.billing.models import Subscription, BillingPlan
     from apps.billing.service import get_user_subscription
 
     sub = await get_user_subscription(db, user_id)
@@ -829,7 +828,7 @@ async def get_chat_usage(db: AsyncSession, user_id: int) -> ChatUsageRead:
     limits = TIER_CHAT_LIMITS.get(tier, TIER_CHAT_LIMITS["free"])
 
     # Calculate current month usage
-    month_start = datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    month_start = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
     # Count messages this month
     msg_result = await db.execute(
@@ -992,7 +991,7 @@ async def update_booking(
     for field, value in update_data.items():
         setattr(booking, field, value)
 
-    booking.updated_at = datetime.now(timezone.utc)
+    booking.updated_at = datetime.now(UTC)
     await db.flush()
     await db.refresh(booking)
     return AstrologerBookingRead.model_validate(booking)
@@ -1010,8 +1009,8 @@ async def cancel_booking(
         raise ValidationError(f"Cannot cancel booking with status: {booking.status}")
 
     booking.status = "cancelled"
-    booking.cancelled_at = datetime.now(timezone.utc)
-    booking.updated_at = datetime.now(timezone.utc)
+    booking.cancelled_at = datetime.now(UTC)
+    booking.updated_at = datetime.now(UTC)
 
     await db.flush()
     await db.refresh(booking)

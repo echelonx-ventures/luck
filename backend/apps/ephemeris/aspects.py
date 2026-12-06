@@ -6,8 +6,6 @@ their ecliptic longitudes.
 
 from __future__ import annotations
 
-import math
-
 # Standard major aspects
 MAJOR_ASPECTS = [
     (0.0, "Conjunction"),

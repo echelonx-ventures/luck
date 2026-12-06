@@ -2,36 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional, Annotated
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.auth.dependencies import get_current_user, requires_permission
-from apps.settings.models import SettingCategory, AuditLog
-from sqlalchemy import func, select
-from apps.settings.schemas import (
-    EffectiveSettingsResponse,
-    SettingCreate,
-    SettingListResponse,
-    SettingResponse,
-    SettingUpdate,
-    RetentionPolicyCreate,
-    RetentionPolicyUpdate,
-    RetentionPolicyResponse,
-    RetentionPolicyListResponse,
-    PurgeLogResponse,
-    PurgeLogListResponse,
-    PurgeTriggerRequest,
-    AuditLogResponse,
-    AuditLogListResponse,
-    AuditChainVerificationResponse,
-    ConsentRecordCreate,
-    ConsentRecordResponse,
-    ConsentRecordListResponse,
-    ConsentConfigResponse,
-)
+from apps.settings.models import AuditLog, SettingCategory
 from apps.settings.provider_schemas import (
     ProviderConfigRequest,
     ProviderConfigResponse,
@@ -43,7 +21,30 @@ from apps.settings.providers import (
     get_categories,
     get_provider,
     get_providers_by_category,
+)
+from apps.settings.providers import (
     setting_key as provider_setting_key,
+)
+from apps.settings.schemas import (
+    AuditChainVerificationResponse,
+    AuditLogListResponse,
+    AuditLogResponse,
+    ConsentConfigResponse,
+    ConsentRecordCreate,
+    ConsentRecordListResponse,
+    ConsentRecordResponse,
+    EffectiveSettingsResponse,
+    PurgeLogListResponse,
+    PurgeLogResponse,
+    PurgeTriggerRequest,
+    RetentionPolicyCreate,
+    RetentionPolicyListResponse,
+    RetentionPolicyResponse,
+    RetentionPolicyUpdate,
+    SettingCreate,
+    SettingListResponse,
+    SettingResponse,
+    SettingUpdate,
 )
 from apps.settings.service import settings_service
 from core.database import get_db
@@ -322,7 +323,7 @@ async def test_provider_config(
             return {"ok": False, "message": "SMTP host is not configured"}
 
         try:
-            from core.smtp import SMTPTransport, SMTPSettings
+            from core.smtp import SMTPSettings, SMTPTransport
 
             tls_value = smtp_config.get("use_tls", True)
             if isinstance(tls_value, str):

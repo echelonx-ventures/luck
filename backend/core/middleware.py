@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .config import settings
-from .database import _engine
 
 
-def _extract_tenant_slug(request: Request) -> Optional[str]:
+def _extract_tenant_slug(request: Request) -> str | None:
     """Resolve tenant slug from header, path prefix or subdomain."""
     # 1. Explicit header (highest priority)
     header_value = request.headers.get("X-Tenant")

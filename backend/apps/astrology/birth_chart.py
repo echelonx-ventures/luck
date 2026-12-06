@@ -6,10 +6,9 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from apps.ephemeris.planets import get_all_planet_positions
-from apps.ephemeris.houses import calculate_houses
 from apps.ephemeris.aspects import calculate_aspects
-
+from apps.ephemeris.houses import calculate_houses
+from apps.ephemeris.planets import get_all_planet_positions
 
 PLANET_SIGNS = (
     "aries", "taurus", "gemini", "cancer",

@@ -4,17 +4,16 @@ import os
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Optional
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from apps.billing.models import Invoice, Currency
+from apps.billing.models import Currency, Invoice
 
 
 class InvoicePDFGenerator:
     """Generate PDF invoices from templates."""
 
-    def __init__(self, template_dir: Optional[str] = None):
+    def __init__(self, template_dir: str | None = None):
         if template_dir is None:
             # Default to templates directory alongside this module
             template_dir = str(Path(__file__).parent / "templates" / "invoices")
@@ -319,7 +318,7 @@ class InvoicePDFGenerator:
     def generate_pdf(self, invoice: Invoice, tenant, plan) -> bytes:
         """Generate PDF bytes for an invoice."""
         try:
-            from weasyprint import HTML, CSS
+            from weasyprint import CSS, HTML
             from weasyprint.text.fonts import FontConfiguration
         except ImportError:
             raise RuntimeError("WeasyPrint is not installed. Run: pip install weasyprint")

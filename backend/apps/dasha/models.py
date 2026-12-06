@@ -1,9 +1,9 @@
 """Dasha Period model – stores computed Vimshopaka and other dasha periods."""
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String
+from sqlalchemy import Column, DateTime, ForeignKey, String
 from sqlalchemy.orm import relationship
 
 from apps.auth.models import Base
@@ -28,7 +28,7 @@ class DashaPeriod(Base):
     created_at = Column(
         DateTime,
         nullable=False,
-        default=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
         server_default="now()",
     )
 

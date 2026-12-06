@@ -1,7 +1,7 @@
 """Pydantic schemas for the Birth Chart module."""
 
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -34,22 +34,22 @@ class BirthChartCreate(BaseModel):
 class BirthChartUpdate(BaseModel):
     """Schema for updating a birth chart. All fields optional."""
 
-    name: Optional[str] = Field(None, max_length=255)
-    birth_year: Optional[int] = None
-    birth_month: Optional[int] = None
-    birth_day: Optional[int] = None
-    birth_hour: Optional[float] = None
-    birth_minute: Optional[float] = None
-    birth_second: Optional[float] = None
-    birth_latitude: Optional[float] = None
-    birth_longitude: Optional[float] = None
-    timezone: Optional[str] = None
-    ayanamsa: Optional[str] = None
-    house_system: Optional[str] = None
+    name: str | None = Field(None, max_length=255)
+    birth_year: int | None = None
+    birth_month: int | None = None
+    birth_day: int | None = None
+    birth_hour: float | None = None
+    birth_minute: float | None = None
+    birth_second: float | None = None
+    birth_latitude: float | None = None
+    birth_longitude: float | None = None
+    timezone: str | None = None
+    ayanamsa: str | None = None
+    house_system: str | None = None
 
     @field_validator("name")
     @classmethod
-    def sanitize_name(cls, v: Optional[str]) -> Optional[str]:
+    def sanitize_name(cls, v: str | None) -> str | None:
         """Sanitize name to prevent XSS."""
         if v is None:
             return v
@@ -90,7 +90,7 @@ class BirthChartData(BaseModel):
     planets: list[PlanetPosition] = []
     houses: list[HouseCusp] = []
     aspects: list[Aspect] = []
-    calculated_at: Optional[datetime] = None
+    calculated_at: datetime | None = None
 
 
 class BirthChartResponse(BaseModel):
@@ -98,7 +98,7 @@ class BirthChartResponse(BaseModel):
 
     id: str
     user_id: int
-    tenant_id: Optional[int] = None
+    tenant_id: int | None = None
     name: str
     birth_year: int
     birth_month: int
@@ -111,7 +111,7 @@ class BirthChartResponse(BaseModel):
     timezone: str
     ayanamsa: str
     house_system: str
-    calculated_data: Optional[dict[str, Any]] = None
+    calculated_data: dict[str, Any] | None = None
     is_active: bool
     created_at: datetime
     updated_at: datetime

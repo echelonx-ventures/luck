@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,14 +11,14 @@ from apps.auth.dependencies import get_current_user
 from apps.auth.models import User
 from core.database import get_db
 
-from .models import WebhookEndpoint, WebhookDelivery
+from .models import WebhookDelivery, WebhookEndpoint
 from .schemas import (
-    WebhookEndpointCreate,
-    WebhookEndpointUpdate,
-    WebhookEndpointOut,
     WebhookDeliveryOut,
-    WebhookTestRequest,
+    WebhookEndpointCreate,
+    WebhookEndpointOut,
+    WebhookEndpointUpdate,
     WebhookEventTypeOut,
+    WebhookTestRequest,
 )
 from .service import WebhookService, get_webhook_service
 
@@ -185,11 +187,11 @@ async def test_webhook(
         raise HTTPException(status_code=404, detail="Webhook endpoint not found")
 
     # Create a test delivery
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     payload = {
         "event": request.event_type,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
         "tenant_id": current_user.tenant_id,
         "data": request.test_data,
     }

@@ -3,43 +3,37 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone, timedelta, time
-from typing import TYPE_CHECKING, Any
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select, func, and_, or_
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from core.errors import NotFoundError, ValidationError, ForbiddenError
 from apps.astrologer_marketplace.models import (
     Astrologer,
-    AstrologerSchedule,
     AstrologerReview,
+    AstrologerSchedule,
     AstrologerStatus,
     Specialization,
 )
 from apps.astrologer_marketplace.schemas import (
     AstrologerCreate,
-    AstrologerUpdate,
-    AstrologerRead,
     AstrologerList,
     AstrologerPublicRead,
-    AstrologerScheduleCreate,
-    AstrologerScheduleUpdate,
-    AstrologerScheduleRead,
+    AstrologerRead,
     AstrologerReviewCreate,
-    AstrologerReviewUpdate,
-    AstrologerReviewRead,
     AstrologerReviewList,
-    AvailableSlot,
+    AstrologerReviewRead,
+    AstrologerReviewUpdate,
+    AstrologerScheduleCreate,
+    AstrologerScheduleRead,
+    AstrologerScheduleUpdate,
     AstrologerSearchFilters,
     AstrologerSearchResult,
+    AstrologerUpdate,
+    AvailableSlot,
 )
-
-if TYPE_CHECKING:
-    from apps.auth.models import User
-    from apps.tenant.models import Tenant
-
+from core.errors import NotFoundError, ValidationError
 
 # ---------------------------------------------------------------------------
 # Astrologer Service
@@ -214,7 +208,7 @@ async def update_astrologer(
             value = Specialization(value)
         setattr(astrologer, field, value)
 
-    astrologer.updated_at = datetime.now(timezone.utc)
+    astrologer.updated_at = datetime.now(UTC)
     await db.flush()
     await db.refresh(astrologer)
     return AstrologerRead.model_validate(astrologer)
@@ -238,7 +232,7 @@ async def delete_astrologer(
 
     astrologer.status = AstrologerStatus.INACTIVE
     astrologer.is_available = False
-    astrologer.updated_at = datetime.now(timezone.utc)
+    astrologer.updated_at = datetime.now(UTC)
     await db.flush()
 
 
@@ -253,8 +247,8 @@ async def verify_astrologer(
         raise NotFoundError("Astrologer not found")
 
     astrologer.status = AstrologerStatus.ACTIVE
-    astrologer.verified_at = datetime.now(timezone.utc)
-    astrologer.updated_at = datetime.now(timezone.utc)
+    astrologer.verified_at = datetime.now(UTC)
+    astrologer.updated_at = datetime.now(UTC)
     await db.flush()
     await db.refresh(astrologer)
     return AstrologerRead.model_validate(astrologer)
@@ -272,9 +266,9 @@ async def suspend_astrologer(
         raise NotFoundError("Astrologer not found")
 
     astrologer.status = AstrologerStatus.SUSPENDED
-    astrologer.suspended_at = datetime.now(timezone.utc)
+    astrologer.suspended_at = datetime.now(UTC)
     astrologer.is_available = False
-    astrologer.updated_at = datetime.now(timezone.utc)
+    astrologer.updated_at = datetime.now(UTC)
     await db.flush()
     await db.refresh(astrologer)
     return AstrologerRead.model_validate(astrologer)
@@ -366,7 +360,7 @@ async def update_schedule(
     for field, value in update_data.items():
         setattr(schedule, field, value)
 
-    schedule.updated_at = datetime.now(timezone.utc)
+    schedule.updated_at = datetime.now(UTC)
     await db.flush()
     await db.refresh(schedule)
     return AstrologerScheduleRead.model_validate(schedule)
@@ -604,11 +598,11 @@ async def respond_to_review(
 
     if data.astrologer_response is not None:
         review.astrologer_response = data.astrologer_response
-        review.astrologer_responded_at = datetime.now(timezone.utc)
+        review.astrologer_responded_at = datetime.now(UTC)
     if data.is_public is not None:
         review.is_public = data.is_public
 
-    review.updated_at = datetime.now(timezone.utc)
+    review.updated_at = datetime.now(UTC)
     await db.flush()
     await db.refresh(review)
     return AstrologerReviewRead.model_validate(review)

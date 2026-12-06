@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import select
 
 from apps.auth.models import User
-from apps.settings.models import AuditLog, DataRetentionPolicy, DataRetentionTarget
+from apps.settings.models import DataRetentionTarget
 from apps.settings.service import settings_service
 
 pytestmark = pytest.mark.asyncio

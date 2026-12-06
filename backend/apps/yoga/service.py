@@ -1,19 +1,13 @@
 """Service layer for Vedic Yoga calculations and interpretations."""
 
 import json
-from datetime import datetime, timezone
-from typing import Optional
 
+from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.chart.models import BirthChart
-from apps.chart.service import calculate_chart_data
 from apps.yoga.models import YogaReading
-from apps.yoga.schemas import YogaQuery, YogaReadingResponse, YogaResponse
-
-from fastapi import HTTPException, status
-
 
 # ---------------------------------------------------------------------------
 # Yoga definitions – 12 types
@@ -80,7 +74,7 @@ def _is_debilitated(planet: str, sign: str) -> bool:
     return DEBILITATION.get(planet) == sign
 
 
-def _check_raj_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]:
+def _check_raj_yoga(planets: dict, ascendant_sign: str) -> dict | None:
     """Raj Yoga: natural benefic (Jupiter, Venus) in kendra from lagna, moon or sun."""
     for name, p in planets.items():
         if name not in BENEFICS:
@@ -98,7 +92,7 @@ def _check_raj_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]:
     return None
 
 
-def _check_gajakesari_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]:
+def _check_gajakesari_yoga(planets: dict, ascendant_sign: str) -> dict | None:
     """Gajakesari Yoga: Jupiter in kendra-3 (2,5,8,11) from the Moon."""
     moon = planets.get("Moon")
     jupiter = planets.get("Jupiter")
@@ -124,7 +118,7 @@ def _check_gajakesari_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]
     return None
 
 
-def _check_dharma_karma_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]:
+def _check_dharma_karma_yoga(planets: dict, ascendant_sign: str) -> dict | None:
     """Dharma-Karma Adhipati Yoga: lords of 9th and 5th (or 9th and 1st) in same house."""
     signs_list = ["Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo",
                   "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces"]
@@ -169,7 +163,7 @@ def _check_dharma_karma_yoga(planets: dict, ascendant_sign: str) -> Optional[dic
     return None
 
 
-def _check_chandra_mangal_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]:
+def _check_chandra_mangal_yoga(planets: dict, ascendant_sign: str) -> dict | None:
     """Chandra-Mangal Yoga: Moon and Mars in the same sign."""
     moon = planets.get("Moon")
     mars = planets.get("Mars")
@@ -188,7 +182,7 @@ def _check_chandra_mangal_yoga(planets: dict, ascendant_sign: str) -> Optional[d
     return None
 
 
-def _check_nala_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]:
+def _check_nala_yoga(planets: dict, ascendant_sign: str) -> dict | None:
     """Nala Yoga: Moon and Mars conjunct (in same sign), with Jupiter as dispositor."""
     moon = planets.get("Moon")
     mars = planets.get("Mars")
@@ -208,7 +202,7 @@ def _check_nala_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]:
     return None
 
 
-def _check_sasa_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]:
+def _check_sasa_yoga(planets: dict, ascendant_sign: str) -> dict | None:
     """Sasa Yoga: Moon and Mars conjunct, lord of the sign is in kendra or trikon."""
     moon = planets.get("Moon")
     mars = planets.get("Mars")
@@ -231,7 +225,7 @@ def _check_sasa_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]:
     return None
 
 
-def _check_bhadra_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]:
+def _check_bhadra_yoga(planets: dict, ascendant_sign: str) -> dict | None:
     """Bhadra Yoga: Moon and Mars conjunct with benefic aspect."""
     moon = planets.get("Moon")
     mars = planets.get("Mars")
@@ -257,7 +251,7 @@ def _check_bhadra_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]:
     return None
 
 
-def _check_surya_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]:
+def _check_surya_yoga(planets: dict, ascendant_sign: str) -> dict | None:
     """Surya Yoga: Sun in own sign (Leo) or exaltation, in kendra from lagna."""
     sun = planets.get("Sun")
     if not sun:
@@ -275,7 +269,7 @@ def _check_surya_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]:
     return None
 
 
-def _check_chandra_mangal_yoga2(planets: dict, ascendant_sign: str) -> Optional[dict]:
+def _check_chandra_mangal_yoga2(planets: dict, ascendant_sign: str) -> dict | None:
     """Varigneshwar Yoga: Moon and Mars in kendra from each other."""
     moon = planets.get("Moon")
     mars = planets.get("Mars")
@@ -304,7 +298,7 @@ def _check_chandra_mangal_yoga2(planets: dict, ascendant_sign: str) -> Optional[
     return None
 
 
-def _check_hamsa_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]:
+def _check_hamsa_yoga(planets: dict, ascendant_sign: str) -> dict | None:
     """Hamsa Yoga: Jupiter in own sign (Sagittarius/Pisces) or exaltation (Cancer) in a house."""
     jupiter = planets.get("Jupiter")
     if not jupiter:
@@ -322,7 +316,7 @@ def _check_hamsa_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]:
     return None
 
 
-def _check_sarala_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]:
+def _check_sarala_yoga(planets: dict, ascendant_sign: str) -> dict | None:
     """Sarala Yoga: Venus in own sign (Taurus/Libra) or exaltation (Pisces) in a kendra."""
     venus = planets.get("Venus")
     if not venus:
@@ -341,7 +335,7 @@ def _check_sarala_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]:
     return None
 
 
-def _check_kala_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]:
+def _check_kala_yoga(planets: dict, ascendant_sign: str) -> dict | None:
     """Kala Yoga: Saturn in own sign (Capricorn/Aquarius) or exaltation (Libra) in kendra or trikon."""
     saturn = planets.get("Saturn")
     if not saturn:
@@ -360,7 +354,7 @@ def _check_kala_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]:
     return None
 
 
-def _check_mala_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]:
+def _check_mala_yoga(planets: dict, ascendant_sign: str) -> dict | None:
     """Mala Yoga: Mercury in own sign (Gemini/Virgo) or exaltation, in kendra or trikon."""
     mercury = planets.get("Mercury")
     if not mercury:
@@ -379,7 +373,7 @@ def _check_mala_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]:
     return None
 
 
-def _check_mangal_yoga(planets: dict, ascendant_sign: str) -> Optional[dict]:
+def _check_mangal_yoga(planets: dict, ascendant_sign: str) -> dict | None:
     """Mangal Yoga (Cheshta Yoga): Mars in own sign (Aries/Scorpio) or exaltation (Capricorn) in kendra."""
     mars = planets.get("Mars")
     if not mars:
@@ -475,7 +469,7 @@ async def store_yoga_readings(chart_id: str, yogas: list[dict], db: AsyncSession
     return readings
 
 
-async def get_yoga_readings(chart_id: str, yoga_type_filter: Optional[str] = None,
+async def get_yoga_readings(chart_id: str, yoga_type_filter: str | None = None,
                            db: AsyncSession = None) -> list[YogaReading]:
     """Get yoga readings for a chart."""
     if db is None:

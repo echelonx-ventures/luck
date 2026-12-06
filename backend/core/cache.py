@@ -6,7 +6,7 @@ Reads connection parameters from :class:`~core.config.Settings`.
 import hashlib
 import json
 import logging
-from typing import Any, Optional
+from typing import Any
 
 from redis.asyncio import Redis
 
@@ -22,13 +22,13 @@ logger = logging.getLogger(__name__)
 class Cache:
     """Lightweight async Redis cache with JSON serialisation and TTL."""
 
-    def __init__(self, redis: Optional[Redis] = None) -> None:
-        self._redis: Optional[Redis] = redis
+    def __init__(self, redis: Redis | None = None) -> None:
+        self._redis: Redis | None = redis
         self._connected: bool = redis is not None
 
     # -- connection ---------------------------------------------------------
 
-    def connect(self, url: Optional[str] = None) -> None:
+    def connect(self, url: str | None = None) -> None:
         """Connect to Redis.
 
         Uses ``url`` if given, otherwise falls back to
@@ -48,7 +48,7 @@ class Cache:
 
     # -- CRUD ---------------------------------------------------------------
 
-    async def get(self, key: str) -> Optional[Any]:
+    async def get(self, key: str) -> Any | None:
         """Fetch a value by key, returning ``None`` on miss or error."""
         if not self._connected or self._redis is None:
             return None
@@ -60,7 +60,7 @@ class Cache:
             logger.warning("Cache get failed for key %r: %s", key, exc)
         return None
 
-    async def set(self, key: str, value: Any, ttl: Optional[int] = None) -> None:
+    async def set(self, key: str, value: Any, ttl: int | None = None) -> None:
         """Store *value* under *key* with a TTL (default from settings)."""
         if not self._connected or self._redis is None:
             return

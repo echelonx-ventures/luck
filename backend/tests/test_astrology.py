@@ -4,24 +4,22 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-import pytest
-
 from apps.astrology.birth_chart import (
     BirthChart,
-    calculate_birth_chart,
-    _zodiac_sign,
-    _zodiac_degree,
     _nakshatra,
+    _zodiac_degree,
+    _zodiac_sign,
+    calculate_birth_chart,
 )
 from apps.astrology.dasha import (
+    DASHA_INDEX,
+    DASHA_PLANETS,
+    DASHA_TOTAL,
+    DASHA_YEARS,
     VimshottariDasha,
+    _moon_nakshatra_at_birth,
     calculate_dashas,
     get_current_dasha,
-    _moon_nakshatra_at_birth,
-    DASHA_PLANETS,
-    DASHA_YEARS,
-    DASHA_INDEX,
-    DASHA_TOTAL,
 )
 from apps.astrology.transits import (
     TransitAnalyzer,
@@ -30,12 +28,10 @@ from apps.astrology.transits import (
 )
 from apps.astrology.yoga import (
     YogaResult,
-    detect_yogas,
+    _angle_between,
     _in_same_sign,
     _opposite_sign,
-    _angle_between,
-    _planetary_positions_dict,
-    _planet_houses_with_cusps,
+    detect_yogas,
 )
 
 # ── Sample birth data ──────────────────────────────────────────────────

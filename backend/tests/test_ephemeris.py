@@ -9,44 +9,41 @@ run independently of the database.
 """
 from __future__ import annotations
 
-import math
 from datetime import datetime
 
 import pytest
 
+
 # ── Shadow conftest autouse fixtures ─────────────────────────────
 # These override the conftest.py versions so no DB is needed.
 @pytest.fixture(autouse=True)
-async def _truncate_tables():  # noqa: F811
+async def _truncate_tables():
     """Override conftest._truncate_tables — no-op for ephemeris tests."""
-    pass
 
 
 @pytest.fixture(autouse=True)
-def _engine():  # noqa: F811
+def _engine():
     """Override conftest._engine — no-op for ephemeris tests."""
-    return None
+    return
 
 
-from apps.ephemeris.planets import (
-    get_planet_position,
-    get_all_planet_positions,
-    PLANET_MAP,
-)
-from apps.ephemeris.houses import (
-    calculate_houses,
-    list_house_systems,
-)
 from apps.ephemeris.aspects import (
     calculate_aspects,
     get_aspect_name,
-    MAJOR_ASPECTS,
 )
 from apps.ephemeris.ayanamsa import (
     get_ayanamsa,
     list_ayanamsa_systems,
 )
-
+from apps.ephemeris.houses import (
+    calculate_houses,
+    list_house_systems,
+)
+from apps.ephemeris.planets import (
+    PLANET_MAP,
+    get_all_planet_positions,
+    get_planet_position,
+)
 
 # ---------------------------------------------------------------------------
 # Fixtures: common test dates

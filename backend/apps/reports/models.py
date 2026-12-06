@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import enum
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from sqlalchemy import String, Text, Integer, DateTime, Enum as SQLEnum, JSON, ForeignKey
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -70,14 +71,14 @@ class ReportJob(Base):
 
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Relationships - use string references to avoid circular imports
-    user: Mapped["User"] = relationship("User", back_populates="report_jobs", lazy="raise")
-    tenant: Mapped["Tenant"] = relationship("Tenant", back_populates="report_jobs", lazy="raise")
+    user: Mapped[User] = relationship("User", back_populates="report_jobs", lazy="raise")
+    tenant: Mapped[Tenant] = relationship("Tenant", back_populates="report_jobs", lazy="raise")
 
     def __repr__(self) -> str:
         return f"<ReportJob(id={self.id}, type={self.report_type}, status={self.status})>"

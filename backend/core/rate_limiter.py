@@ -10,19 +10,18 @@ from __future__ import annotations
 
 import time
 from collections import defaultdict
-from typing import Optional, AsyncGenerator
 
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
-from starlette.middleware.base import BaseHTTPMiddleware
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from starlette.middleware.base import BaseHTTPMiddleware
 
 
 class _SlidingWindow:
     """Thread-safe sliding window counter for a single key."""
 
-    __slots__ = ("_max_requests", "_window_sec", "_timestamps")
+    __slots__ = ("_max_requests", "_timestamps", "_window_sec")
 
     def __init__(self, max_requests: int = 60, window_sec: int = 60) -> None:
         self._max_requests = max_requests
@@ -52,7 +51,7 @@ class _MemoryRateLimiter:
 
     def __init__(self) -> None:
         self._windows: dict[str, _SlidingWindow] = defaultdict(_SlidingWindow)
-        self._enabled: Optional[bool] = None
+        self._enabled: bool | None = None
         self._max_req: int = 60
         self._window_sec: int = 60
         self._loaded = False
@@ -130,7 +129,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     def __init__(
         self,
         app,
-        paths: Optional[list[str]] = None,
+        paths: list[str] | None = None,
     ) -> None:
         super().__init__(app)
         self.paths = paths or ["/api/v1/auth/login", "/api/v1/auth/register"]

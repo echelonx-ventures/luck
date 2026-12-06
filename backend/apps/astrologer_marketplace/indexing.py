@@ -11,23 +11,17 @@ from __future__ import annotations
 
 import json
 import re
-import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.astrologer_marketplace.models import ClassicalText
 from apps.astrologer_marketplace.vector_store import (
-    create_classical_text_embeddings,
     compute_content_hash,
+    create_classical_text_embeddings,
 )
-
-if TYPE_CHECKING:
-    from apps.tenant.models import Tenant
-
 
 # ---------------------------------------------------------------------------
 # Data Structures
@@ -530,13 +524,13 @@ async def full_reindex(
 # ---------------------------------------------------------------------------
 
 __all__ = [
-    "TextSegment",
     "CLASSICAL_TEXTS_SEED",
-    "seed_classical_texts",
-    "load_texts_from_json",
-    "load_texts_from_directory",
-    "parse_sanskrit_verse",
-    "parse_chapter_text",
-    "index_new_texts",
+    "TextSegment",
     "full_reindex",
+    "index_new_texts",
+    "load_texts_from_directory",
+    "load_texts_from_json",
+    "parse_chapter_text",
+    "parse_sanskrit_verse",
+    "seed_classical_texts",
 ]

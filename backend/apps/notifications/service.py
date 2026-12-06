@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from datetime import UTC
 
-from sqlalchemy import select, func as sa_func
+from sqlalchemy import func as sa_func
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .models import Notification, NotificationType
@@ -40,7 +41,7 @@ class NotificationService:
         unread_result = await self.session.execute(
             select(sa_func.count(Notification.id)).where(
                 Notification.user_id == user_id,
-                Notification.is_read == False,  # noqa: E712
+                Notification.is_read == False,
             )
         )
         unread_count: int = unread_result.scalar() or 0
@@ -48,7 +49,7 @@ class NotificationService:
         # Total count
         base_q = select(sa_func.count(Notification.id)).where(Notification.user_id == user_id)
         if unread_only:
-            base_q = base_q.where(Notification.is_read == False)  # noqa: E712
+            base_q = base_q.where(Notification.is_read == False)
         total_result = await self.session.execute(base_q)
         total: int = total_result.scalar() or 0
 
@@ -61,14 +62,14 @@ class NotificationService:
             .limit(limit)
         )
         if unread_only:
-            q = q.where(Notification.is_read == False)  # noqa: E712
+            q = q.where(Notification.is_read == False)
         result = await self.session.execute(q)
         items = list(result.scalars().all())
         return items, total, unread_count
 
-    async def mark_read(self, notification_id: int, user_id: int) -> Optional[Notification]:
+    async def mark_read(self, notification_id: int, user_id: int) -> Notification | None:
         """Mark a single notification as read. Returns None if not found."""
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         result = await self.session.execute(
             select(Notification).where(
@@ -79,22 +80,22 @@ class NotificationService:
         notif = result.scalar_one_or_none()
         if notif:
             notif.is_read = True
-            notif.read_at = datetime.now(timezone.utc)
+            notif.read_at = datetime.now(UTC)
             await self.session.flush()
         return notif
 
     async def mark_all_read(self, user_id: int) -> int:
         """Mark all notifications for a user as read. Returns count updated."""
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         result = await self.session.execute(
             select(Notification).where(
                 Notification.user_id == user_id,
-                Notification.is_read == False,  # noqa: E712
+                Notification.is_read == False,
             )
         )
         notifs = list(result.scalars().all())
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         for n in notifs:
             n.is_read = True
             n.read_at = now

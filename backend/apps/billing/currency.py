@@ -1,11 +1,10 @@
 """Multi-currency support with exchange rate management."""
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
-from decimal import Decimal, ROUND_HALF_UP
-from typing import Optional
+from datetime import UTC, datetime
+from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import select, and_, desc
+from sqlalchemy import and_, desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.billing.models import Currency, ExchangeRate
@@ -111,13 +110,13 @@ class CurrencyService:
         self,
         from_currency: Currency,
         to_currency: Currency,
-        date: Optional[datetime] = None,
-    ) -> Optional[ExchangeRate]:
+        date: datetime | None = None,
+    ) -> ExchangeRate | None:
         """Get exchange rate from database."""
         if from_currency == to_currency:
             return None  # No conversion needed
 
-        date = date or datetime.now(timezone.utc)
+        date = date or datetime.now(UTC)
         # Get the most recent rate on or before the requested date
         result = await self.session.execute(
             select(ExchangeRate).where(
@@ -136,7 +135,7 @@ class CurrencyService:
         amount: Decimal,
         from_currency: Currency,
         to_currency: Currency,
-        date: Optional[datetime] = None,
+        date: datetime | None = None,
     ) -> ConversionResult:
         """Convert amount from one currency to another."""
         if from_currency == to_currency:
@@ -145,8 +144,8 @@ class CurrencyService:
                 from_currency=from_currency,
                 to_amount=amount,
                 to_currency=to_currency,
-                rate=Decimal("1"),
-                rate_date=date or datetime.now(timezone.utc),
+                rate=Decimal(1),
+                rate_date=date or datetime.now(UTC),
                 rate_source="same_currency",
             )
 
@@ -160,7 +159,7 @@ class CurrencyService:
         else:
             # Fall back to default rates
             rate = self._get_default_rate(from_currency, to_currency)
-            rate_date = date or datetime.now(timezone.utc)
+            rate_date = date or datetime.now(UTC)
             rate_source = "default"
 
         # Convert and round to 2 decimal places
@@ -186,21 +185,21 @@ class CurrencyService:
 
         # Try inverse
         if to_str in DEFAULT_EXCHANGE_RATES and from_str in DEFAULT_EXCHANGE_RATES[to_str]:
-            return Decimal("1") / DEFAULT_EXCHANGE_RATES[to_str][from_str]
+            return Decimal(1) / DEFAULT_EXCHANGE_RATES[to_str][from_str]
 
         # Ultimate fallback
-        return Decimal("1")
+        return Decimal(1)
 
     async def set_exchange_rate(
         self,
         base_currency: Currency,
         target_currency: Currency,
         rate: Decimal,
-        date: Optional[datetime] = None,
+        date: datetime | None = None,
         source: str = "manual",
     ) -> ExchangeRate:
         """Set or update an exchange rate."""
-        date = date or datetime.now(timezone.utc)
+        date = date or datetime.now(UTC)
 
         # Check if rate exists for this date
         result = await self.session.execute(
@@ -275,7 +274,7 @@ class CurrencyService:
         self,
         invoice,
         target_currency: Currency,
-        date: Optional[datetime] = None,
+        date: datetime | None = None,
     ) -> dict:
         """Convert all invoice amounts to target currency."""
         date = date or invoice.invoice_date
@@ -325,7 +324,7 @@ def format_currency(amount: Decimal, currency: Currency) -> str:
     symbol = info["symbol"]
 
     if decimal_places == 0:
-        formatted = f"{amount.quantize(Decimal('1'), rounding=ROUND_HALF_UP):,}"
+        formatted = f"{amount.quantize(Decimal(1), rounding=ROUND_HALF_UP):,}"
     else:
         formatted = f"{amount.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP):,}"
 

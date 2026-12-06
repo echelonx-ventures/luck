@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,14 +12,14 @@ from apps.auth.dependencies import get_current_user
 from apps.auth.models import User
 from core.database import get_db
 
-from .push_models import DeviceToken, DevicePlatform
+from .push_models import DevicePlatform, DeviceToken
 from .push_schemas import (
     DeviceTokenCreate,
-    DeviceTokenUpdate,
     DeviceTokenOut,
+    DeviceTokenUpdate,
     PushTestRequest,
 )
-from .push_service import PushNotificationService, PushMessage, get_push_service
+from .push_service import PushMessage, PushNotificationService, get_push_service
 
 router = APIRouter(prefix="/push", tags=["push-notifications"])
 
@@ -50,8 +52,8 @@ async def register_device_token(
         existing.device_model = data.device_model
         existing.os_version = data.os_version
         existing.is_active = True
-        from datetime import datetime, timezone
-        existing.last_used_at = datetime.now(timezone.utc)
+        from datetime import datetime
+        existing.last_used_at = datetime.now(UTC)
         await db.flush()
         return DeviceTokenOut.model_validate(existing)
 
@@ -139,7 +141,6 @@ async def send_test_push(
 ) -> dict:
     """Send a test push notification to a specific token (for debugging)."""
     # Verify token belongs to current user
-    from core.database import get_db
     # This is a test endpoint - in production you'd want stricter validation
     message = PushMessage(
         title=request.title,
@@ -187,7 +188,7 @@ async def send_push_to_users(
 
     query = select(DeviceToken).where(
         DeviceToken.user_id.in_(user_ids),
-        DeviceToken.is_active == True,  # noqa: E712
+        DeviceToken.is_active == True,
     )
     if platforms:
         query = query.where(DeviceToken.platform.in_(platforms))

@@ -1,26 +1,30 @@
 """Report generation API endpoints — PDF birth chart, matching, and yearly prediction reports."""
 import logging
 import uuid
+
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_db
-from core.dependencies import get_effective_settings
+from apps.astrology.matchmaking import match_kundlis
 from apps.auth.dependencies import get_current_user
 from apps.auth.models import User
 from apps.chart.models import BirthChart
-from apps.astrology.matchmaking import match_kundlis
-from apps.reports.service import ReportService
-from apps.reports.schemas import MatchReportConfig, ReportConfig, YearlyPredictionConfig, WhiteLabelConfig
 from apps.reports.models import ReportJob, ReportJobStatus, ReportType
+from apps.reports.schemas import (
+    MatchReportConfig,
+    ReportConfig,
+    YearlyPredictionConfig,
+)
+from apps.reports.service import ReportService
 from apps.reports.tasks import (
     generate_birth_chart_report,
     generate_match_report,
     generate_yearly_report,
 )
+from core.database import get_db
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/reports", tags=["reports"])
@@ -403,7 +407,6 @@ async def get_report_job_status(
     current_user: User = Depends(get_current_user),
 ):
     """Get status of an async report generation job."""
-    import uuid
 
     result = await db.execute(
         select(ReportJob).where(
@@ -436,8 +439,8 @@ async def download_report(
     current_user: User = Depends(get_current_user),
 ):
     """Download completed report file."""
-    import uuid
     import os
+
     from fastapi.responses import FileResponse
 
     result = await db.execute(

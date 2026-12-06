@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, time
-from typing import Annotated, Any
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from typing import Annotated
 
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 # ---------------------------------------------------------------------------
 # Astrologer Schemas
@@ -95,7 +95,6 @@ class AstrologerRead(BaseModel):
 
 class AstrologerPublicRead(AstrologerRead):
     """Public astrologer profile (limited fields)."""
-    pass
 
 
 class AstrologerList(BaseModel):

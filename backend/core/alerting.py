@@ -12,14 +12,10 @@ from __future__ import annotations
 import json
 import logging
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Callable
-
-if TYPE_CHECKING:
-    import httpx
-
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +49,7 @@ class Alert:
     labels: dict[str, str] = field(default_factory=dict)
     annotations: dict[str, str] = field(default_factory=dict)
     status: AlertStatus = AlertStatus.FIRING
-    starts_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    starts_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     ends_at: datetime | None = None
     fingerprint: str = ""
 
@@ -89,7 +85,6 @@ class NotificationChannel(ABC):
     @abstractmethod
     async def send(self, alert: Alert) -> bool:
         """Send notification for alert. Returns True if successful."""
-        pass
 
 
 class SlackChannel(NotificationChannel):
@@ -329,7 +324,7 @@ class AlertManager:
                 logger.error("Error evaluating rule %s: %s", rule_name, e)
                 continue
 
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             last_fired = self.last_fired.get(rule_name)
 
             # Check cooldown
@@ -587,18 +582,18 @@ async def start_alert_evaluation(interval_seconds: int = 60) -> None:
 # ---------------------------------------------------------------------------
 
 __all__ = [
+    "Alert",
+    "AlertManager",
+    "AlertRule",
     "AlertSeverity",
     "AlertStatus",
-    "Alert",
-    "AlertRule",
-    "NotificationChannel",
-    "SlackChannel",
-    "PagerDutyChannel",
     "EmailChannel",
+    "NotificationChannel",
+    "PagerDutyChannel",
+    "SlackChannel",
     "WebhookChannel",
-    "AlertManager",
+    "create_default_rules",
     "get_alert_manager",
     "init_alerting",
-    "create_default_rules",
     "start_alert_evaluation",
 ]

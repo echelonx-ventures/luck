@@ -11,7 +11,7 @@ falls back to Kepler (covered by the main suite).
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -24,7 +24,7 @@ requires_swiss = pytest.mark.skipif(
 
 
 def _dt(y: int, mo: int, d: int, h: int = 12, mi: int = 0) -> datetime:
-    return datetime(y, mo, d, h, mi, tzinfo=timezone.utc)
+    return datetime(y, mo, d, h, mi, tzinfo=UTC)
 
 
 class TestSwissReferenceValues:

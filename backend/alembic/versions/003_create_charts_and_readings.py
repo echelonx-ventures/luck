@@ -8,8 +8,9 @@ Create Date: 2024-01-15
 
 import uuid
 
-from alembic import op
 import sqlalchemy as sa
+
+from alembic import op
 
 revision = "003"
 down_revision = "002"

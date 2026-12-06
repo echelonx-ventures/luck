@@ -11,10 +11,9 @@ Provides protection against common web attacks:
 
 from __future__ import annotations
 
-import re
 import logging
+import re
 from dataclasses import dataclass, field
-from typing import Callable, Optional
 
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse

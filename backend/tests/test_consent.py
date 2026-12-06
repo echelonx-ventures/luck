@@ -1,15 +1,12 @@
 """Tests for consent management (S17)."""
 
-from datetime import datetime, timezone
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.auth.models import User
-from apps.settings.models import UserConsent, ConsentType, ConsentStatus
+from apps.settings.models import ConsentStatus, ConsentType, UserConsent
 from apps.settings.service import settings_service
-from core.database import async_session
-from tests.conftest import session
 
 
 @pytest.fixture
@@ -291,8 +288,9 @@ class TestConsentSchemas:
 
     def test_consent_record_create_invalid_version(self):
         """Test ConsentRecordCreate rejects invalid version."""
-        from apps.settings.schemas import ConsentRecordCreate
         from pydantic import ValidationError
+
+        from apps.settings.schemas import ConsentRecordCreate
 
         with pytest.raises(ValidationError):
             ConsentRecordCreate(

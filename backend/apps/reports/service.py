@@ -8,26 +8,29 @@ Supports white-label branding configuration and multi-language reports.
 from __future__ import annotations
 
 import io
-from datetime import datetime, date
+from datetime import UTC, date, datetime
 from typing import Any
 
-from reportlab.lib import colors
-from reportlab.lib.colors import Color, HexColor
+from reportlab.lib.colors import HexColor
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import (
+    PageBreak,
+    Paragraph,
     SimpleDocTemplate,
+    Spacer,
     Table,
     TableStyle,
-    Paragraph,
-    Spacer,
-    PageBreak,
-    KeepTogether,
 )
 
-from apps.reports.schemas import MatchReportConfig, ReportConfig, ReportResult, WhiteLabelConfig, YearlyPredictionConfig
 from apps.reports.i18n import get_loader, set_language
+from apps.reports.schemas import (
+    MatchReportConfig,
+    ReportConfig,
+    WhiteLabelConfig,
+    YearlyPredictionConfig,
+)
 
 # ── Default Colour palette ──────────────────────────────────────────────────
 DEFAULT_NAVY = HexColor("#1a1a2e")
@@ -722,9 +725,13 @@ class ReportService:
 
     def _compute_yearly_data(self, cd: dict, year: int) -> dict:
         """Compute all yearly prediction data for a chart and year."""
-        from datetime import datetime, timezone
-        from apps.dasha.service import calculate_vimsopaka, calculate_antardasha, get_current_dasha
-        from apps.transit.service import _calculate_transit_positions, _calculate_aspect
+        from datetime import datetime
+
+        from apps.dasha.service import (
+            calculate_antardasha,
+            calculate_vimsopaka,
+        )
+        from apps.transit.service import _calculate_transit_positions
 
         calculated = cd.get("calculated_data", {})
         planets = calculated.get("planets", [])
@@ -782,7 +789,7 @@ class ReportService:
         # Get transits at start of each month
         monthly_transits = []
         for month in range(1, 13):
-            check_date = datetime(year, month, 15, tzinfo=timezone.utc)
+            check_date = datetime(year, month, 15, tzinfo=UTC)
             transit_positions = _calculate_transit_positions(check_date)
             monthly_transits.append({
                 "month": month,
@@ -1641,9 +1648,13 @@ class ReportService:
 
     def _compute_yearly_data(self, cd: dict, year: int) -> dict:
         """Compute all yearly prediction data for a chart and year."""
-        from datetime import datetime, timezone
-        from apps.dasha.service import calculate_vimsopaka, calculate_antardasha, get_current_dasha
-        from apps.transit.service import _calculate_transit_positions, _calculate_aspect
+        from datetime import datetime
+
+        from apps.dasha.service import (
+            calculate_antardasha,
+            calculate_vimsopaka,
+        )
+        from apps.transit.service import _calculate_transit_positions
 
         calculated = cd.get("calculated_data", {})
         planets = calculated.get("planets", [])
@@ -1701,7 +1712,7 @@ class ReportService:
         # Get transits at start of each month
         monthly_transits = []
         for month in range(1, 13):
-            check_date = datetime(year, month, 15, tzinfo=timezone.utc)
+            check_date = datetime(year, month, 15, tzinfo=UTC)
             transit_positions = _calculate_transit_positions(check_date)
             monthly_transits.append({
                 "month": month,

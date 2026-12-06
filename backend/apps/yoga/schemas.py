@@ -1,9 +1,7 @@
 """Pydantic schemas for the Yoga module."""
 
-from datetime import datetime
-from typing import Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, field_validator
 
 from core.xss import sanitize_plain_text
 
@@ -12,7 +10,7 @@ class YogaQuery(BaseModel):
     """Query parameters for yoga calculations."""
 
     chart_id: str
-    yoga_type: Optional[str] = None
+    yoga_type: str | None = None
 
 
 class YogaReadingResponse(BaseModel):
@@ -22,11 +20,11 @@ class YogaReadingResponse(BaseModel):
     chart_id: str
     yoga_name: str
     yoga_type: str
-    description: Optional[str] = None
-    involved_planets: Optional[list[str]] = None
-    involved_houses: Optional[list[int]] = None
-    strength: Optional[int] = None
-    is_active: Optional[int] = None
+    description: str | None = None
+    involved_planets: list[str] | None = None
+    involved_houses: list[int] | None = None
+    strength: int | None = None
+    is_active: int | None = None
 
     class Config:
         from_attributes = True
@@ -37,11 +35,11 @@ class YogaResponse(BaseModel):
 
     chart_id: str
     yogas: list[YogaReadingResponse] = []
-    summary: Optional[str] = None
+    summary: str | None = None
 
     @field_validator("summary")
     @classmethod
-    def sanitize_summary(cls, v: Optional[str]) -> Optional[str]:
+    def sanitize_summary(cls, v: str | None) -> str | None:
         """Sanitize summary to prevent XSS."""
         if v is None:
             return v

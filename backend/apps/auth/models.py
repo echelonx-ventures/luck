@@ -1,13 +1,14 @@
 """SQLAlchemy models for authentication."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 
-from sqlalchemy import Boolean, DateTime, Integer, String, ForeignKey
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.database import Base
-from core.pii_encryption import EncryptedString, EncryptedText
+from core.pii_encryption import EncryptedString
+
 
 # Import dependent models at runtime to register them in SQLAlchemy's class registry
 # These imports are done in a function to avoid circular imports
@@ -15,11 +16,11 @@ def _register_dependent_models() -> None:
     """Register dependent models in SQLAlchemy's class registry.
     Called at application startup to avoid circular import issues.
     """
-    import apps.reports.models  # noqa: F401
-    import apps.ai_chat.models  # noqa: F401
-    import apps.dasha.models    # noqa: F401
-    import apps.transit.models  # noqa: F401
-    import apps.yoga.models     # noqa: F401
+    import apps.ai_chat.models
+    import apps.dasha.models
+    import apps.reports.models
+    import apps.transit.models
+    import apps.yoga.models  # noqa: F401
 
 
 class Permission(str, Enum):
@@ -88,12 +89,12 @@ class User(Base):
         DateTime(timezone=True), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+        DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
     )
 
     # Relationships - use string references to avoid circular imports
@@ -115,7 +116,7 @@ class RefreshToken(Base):
     token_hash: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+        DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )
     revoked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
     user_agent: Mapped[str] = mapped_column(String(500), nullable=True)

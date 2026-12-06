@@ -13,22 +13,20 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
-from core.config import settings
-
 if TYPE_CHECKING:
-    from opentelemetry.trace import Span, Tracer
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import SpanExporter
+    from opentelemetry.trace import Span, Tracer
 
 
 # Global tracer provider
-_tracer_provider: "TracerProvider | None" = None
-_tracer: "Tracer | None" = None
+_tracer_provider: TracerProvider | None = None
+_tracer: Tracer | None = None
 
 
 def init_tracing(
     service_name: str = "luck-platform",
-    exporter: "SpanExporter | None" = None,
+    exporter: SpanExporter | None = None,
     sample_rate: float = 1.0,
 ) -> None:
     """Initialize OpenTelemetry tracing.
@@ -42,14 +40,14 @@ def init_tracing(
 
     try:
         from opentelemetry import trace
+        from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+        from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
+        from opentelemetry.instrumentation.logging import LoggingInstrumentor
+        from opentelemetry.instrumentation.redis import RedisInstrumentor
+        from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
+        from opentelemetry.sdk.resources import SERVICE_NAME, Resource
         from opentelemetry.sdk.trace import TracerProvider
         from opentelemetry.sdk.trace.export import BatchSpanProcessor
-        from opentelemetry.sdk.resources import Resource, SERVICE_NAME
-        from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
-        from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
-        from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
-        from opentelemetry.instrumentation.redis import RedisInstrumentor
-        from opentelemetry.instrumentation.logging import LoggingInstrumentor
     except ImportError:
         # OpenTelemetry not installed
         return
@@ -82,7 +80,7 @@ def init_tracing(
     LoggingInstrumentor.instrument(set_logging_format=True)
 
 
-def get_tracer() -> "Tracer | None":
+def get_tracer() -> Tracer | None:
     """Get the global tracer."""
     return _tracer
 
@@ -99,7 +97,7 @@ def shutdown_tracing() -> None:
 # Custom Span Helpers
 # ---------------------------------------------------------------------------
 
-def add_tenant_context(span: "Span", tenant_id: int | None = None, user_id: int | None = None) -> None:
+def add_tenant_context(span: Span, tenant_id: int | None = None, user_id: int | None = None) -> None:
     """Add tenant/user context to span."""
     if tenant_id is not None:
         span.set_attribute("tenant.id", tenant_id)
@@ -107,7 +105,7 @@ def add_tenant_context(span: "Span", tenant_id: int | None = None, user_id: int 
         span.set_attribute("user.id", user_id)
 
 
-def add_db_context(span: "Span", query: str, params: dict | None = None) -> None:
+def add_db_context(span: Span, query: str, params: dict | None = None) -> None:
     """Add database context to span."""
     span.set_attribute("db.system", "postgresql")
     span.set_attribute("db.statement", query[:500])  # Truncate long queries
@@ -115,7 +113,7 @@ def add_db_context(span: "Span", query: str, params: dict | None = None) -> None
         span.set_attribute("db.params", str(params)[:200])
 
 
-def add_http_context(span: "Span", method: str, url: str, status_code: int | None = None) -> None:
+def add_http_context(span: Span, method: str, url: str, status_code: int | None = None) -> None:
     """Add HTTP context to span."""
     span.set_attribute("http.method", method)
     span.set_attribute("http.url", url)
@@ -168,7 +166,7 @@ async def trace_operation(
 # Exporter Factory
 # ---------------------------------------------------------------------------
 
-def create_exporter(exporter_type: str, **kwargs) -> "SpanExporter | None":
+def create_exporter(exporter_type: str, **kwargs) -> SpanExporter | None:
     """Create a span exporter by type.
 
     Supported types:
@@ -196,14 +194,18 @@ def create_exporter(exporter_type: str, **kwargs) -> "SpanExporter | None":
             )
 
         elif exporter_type == "otlp":
-            from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+            from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
+                OTLPSpanExporter,
+            )
             return OTLPSpanExporter(
                 endpoint=kwargs.get("endpoint", "http://localhost:4318/v1/traces"),
                 headers=kwargs.get("headers"),
             )
 
         elif exporter_type == "otlp_grpc":
-            from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
+            from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import (
+                OTLPSpanExporter,
+            )
             return OTLPSpanExporter(
                 endpoint=kwargs.get("endpoint", "localhost:4317"),
             )
@@ -234,8 +236,8 @@ def instrument_fastapi(app) -> None:
 def configure_sampling(rate: float = 1.0) -> None:
     """Configure trace sampling rate."""
     try:
-        from opentelemetry.sdk.trace.sampling import TraceIdRatioBased
         from opentelemetry import trace
+        from opentelemetry.sdk.trace.sampling import TraceIdRatioBased
 
         if _tracer_provider:
             _tracer_provider.sampler = TraceIdRatioBased(rate)

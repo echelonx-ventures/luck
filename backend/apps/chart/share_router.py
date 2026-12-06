@@ -1,26 +1,24 @@
 """Chart sharing endpoints — create, validate, and access shared charts."""
 import logging
-from datetime import datetime, timezone, timedelta
-from typing import Optional
+from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.sql import func
 
+from apps.chart.models import BirthChart
+from apps.chart.schemas import BirthChartResponse
+from apps.chart.share_models import ShareLink
 from core.database import get_db
 from core.security import hash_password, verify_password
-from apps.chart.models import BirthChart
-from apps.chart.share_models import ShareLink
-from apps.chart.schemas import BirthChartResponse
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/charts", tags=["chart-sharing"])
 
 
 class ShareLinkCreate(BaseModel):
-    password: Optional[str] = None
+    password: str | None = None
     expires_days: int = 30
 
 
@@ -37,7 +35,7 @@ class ShareAccessResponse(BaseModel):
 
 
 class ShareValidateRequest(BaseModel):
-    password: Optional[str] = None
+    password: str | None = None
 
 
 @router.post("/{chart_id}/share", response_model=ShareLinkResponse)
@@ -53,14 +51,14 @@ async def create_share_link(
         raise HTTPException(status_code=404, detail="Chart not found")
 
     token = __import__("secrets").token_urlsafe(32)
-    expires_at = datetime.now(timezone.utc) + timedelta(days=body.expires_days)
+    expires_at = datetime.now(UTC) + timedelta(days=body.expires_days)
 
     share = ShareLink(
         chart_id=chart_id,
         token=token,
         password_hash=hash_password(body.password) if body.password else None,
         expires_at=expires_at,
-        created_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
     )
     db.add(share)
     await db.flush()
@@ -83,8 +81,8 @@ async def access_shared_chart(
     result = await db.execute(
         select(ShareLink).where(
             ShareLink.token == token,
-            ShareLink.is_active == True,  # noqa: E712
-            ShareLink.expires_at > datetime.now(timezone.utc),
+            ShareLink.is_active == True,
+            ShareLink.expires_at > datetime.now(UTC),
         )
     )
     share = result.scalar_one_or_none()
@@ -131,7 +129,7 @@ async def get_share_info(token: str, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         select(ShareLink).where(
             ShareLink.token == token,
-            ShareLink.is_active == True,  # noqa: E712
+            ShareLink.is_active == True,
         )
     )
     share = result.scalar_one_or_none()
@@ -143,7 +141,7 @@ async def get_share_info(token: str, db: AsyncSession = Depends(get_db)):
         "expires_at": share.expires_at.isoformat(),
         "password_required": share.password_hash is not None,
         "view_count": share.view_count,
-        "is_expired": share.expires_at < datetime.now(timezone.utc),
+        "is_expired": share.expires_at < datetime.now(UTC),
     }
 
 

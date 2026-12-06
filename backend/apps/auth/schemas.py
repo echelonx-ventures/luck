@@ -2,11 +2,9 @@
 
 import re
 from datetime import datetime
-from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-from core.password_strength import validate_password
 from core.xss import sanitize_plain_text
 
 # Minimal email regex to avoid the email-validator dependency
@@ -80,8 +78,8 @@ class UserOut(BaseModel):
     name: str
     role: str
     is_active: bool
-    tenant_id: Optional[int] = None
-    created_at: Optional[datetime] = None
+    tenant_id: int | None = None
+    created_at: datetime | None = None
 
     model_config = {"from_attributes": True}
 
@@ -127,7 +125,7 @@ class ResetPasswordRequest(BaseModel):
 
 class DataExportRequest(BaseModel):
     """Request to export all user data (GDPR Article 15)."""
-    pass  # No additional fields needed - uses authenticated user
+    # No additional fields needed - uses authenticated user
 
 
 class DataExportResponse(BaseModel):

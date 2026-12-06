@@ -16,8 +16,7 @@ import sys
 import time
 import traceback
 from contextvars import ContextVar
-from datetime import datetime, timezone
-from typing import Any
+from datetime import UTC, datetime
 
 from core.config import settings
 
@@ -46,7 +45,7 @@ class JSONFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         # Base log entry
         log_entry = {
-            "timestamp": datetime.fromtimestamp(record.created, tz=timezone.utc).isoformat(),
+            "timestamp": datetime.fromtimestamp(record.created, tz=UTC).isoformat(),
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),
@@ -93,7 +92,7 @@ class JSONFormatter(logging.Formatter):
             if key not in {
                 "name", "msg", "args", "created", "filename", "funcName",
                 "levelname", "levelno", "lineno", "module", "msecs",
-                "message", "name", "pathname", "process", "processName",
+                "message", "pathname", "process", "processName",
                 "relativeCreated", "thread", "threadName", "exc_info",
                 "exc_text", "stack_info", "getMessage"
             }:

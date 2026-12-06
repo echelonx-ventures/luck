@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -10,9 +9,9 @@ from typing import Any
 
 import httpx
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import ec
 
 from core.config import Settings
+
 from .push_models import DevicePlatform, DeviceToken
 
 logger = logging.getLogger(__name__)
@@ -45,12 +44,10 @@ class PushProvider(ABC):
     @abstractmethod
     async def send(self, tokens: list[str], message: PushMessage) -> list[PushResult]:
         """Send push notification to multiple tokens."""
-        pass
 
     @abstractmethod
     async def send_to_token(self, token: str, message: PushMessage) -> PushResult:
         """Send push notification to a single token."""
-        pass
 
 
 class FCMProvider(PushProvider):
@@ -226,6 +223,7 @@ class APNsProvider(PushProvider):
     def _generate_jwt(self) -> str | None:
         """Generate JWT for APNs authentication."""
         import time
+
         import jwt
 
         if not self._private_key:

@@ -3,20 +3,24 @@ from __future__ import annotations
 
 import sys
 import tempfile
+from collections.abc import AsyncGenerator, AsyncIterator
 from pathlib import Path
-from typing import AsyncGenerator, AsyncIterator
 
-from fastapi import Request
-import pytest
 import pytest_asyncio
+from fastapi import Request
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 # Ensure the project root is on sys.path so both `from backend.…` and `from api.…` work.
 ROOT = str(Path(__file__).resolve().parent.parent)
 sys.path.insert(0, ROOT)
 
-from core.database import get_db  # noqa: E402
+from core.database import get_db
 
 # ---------------------------------------------------------------------------
 # Database cleanup — truncate all tables before each test
@@ -28,33 +32,60 @@ TABLES = ("report_jobs", "chat_sessions", "chat_messages", "astrologer_bookings"
 @pytest_asyncio.fixture
 async def _engine() -> AsyncIterator[AsyncEngine]:
     """Shared test engine: creates all tables once, then truncates per-test."""
-    from core.config import settings
-    from core.database import Base
+    # noinspection PyUnresolvedReferences
+    from apps.ai_chat.models import AstrologerBooking, ChatMessage, ChatSession  # noqa: F401
+
+    # noinspection PyUnresolvedReferences
+    from apps.astrologer_marketplace.models import (  # noqa: F401
+        Astrologer,
+        AstrologerReview,
+        AstrologerSchedule,
+    )
+
     # Import ALL models so enum types and columns are registered before create_all
     # noinspection PyUnresolvedReferences
     from apps.auth.models import User  # noqa: F401
+
     # noinspection PyUnresolvedReferences
-    from apps.settings.models import AuditLog, PlatformSetting, UserConsent, DataRetentionPolicy, PurgeLog  # noqa: F401
-    # noinspection PyUnresolvedReferences
-    from apps.tenant.models import Tenant  # noqa: F401
-    # noinspection PyUnresolvedReferences
-    from apps.rbac.models import Role, Permission, role_permissions  # noqa: F401
+    from apps.billing.models import (  # noqa: F401
+        BillingPlan,
+        Invoice,
+        Payment,
+        Subscription,
+        UsageRecord,
+        WebhookEvent,
+    )
+
     # noinspection PyUnresolvedReferences
     from apps.chart.models import BirthChart  # noqa: F401
+
     # noinspection PyUnresolvedReferences
     from apps.dasha.models import DashaPeriod  # noqa: F401
+
     # noinspection PyUnresolvedReferences
-    from apps.transit.models import TransitReading  # noqa: F401
-    # noinspection PyUnresolvedReferences
-    from apps.yoga.models import YogaReading  # noqa: F401
-    # noinspection PyUnresolvedReferences
-    from apps.billing.models import BillingPlan, Subscription, Invoice, Payment, UsageRecord, WebhookEvent  # noqa: F401
+    from apps.rbac.models import Permission, Role, role_permissions  # noqa: F401
+
     # noinspection PyUnresolvedReferences
     from apps.reports.models import ReportJob  # noqa: F401
+
     # noinspection PyUnresolvedReferences
-    from apps.ai_chat.models import ChatSession, ChatMessage, AstrologerBooking  # noqa: F401
+    from apps.settings.models import (  # noqa: F401
+        AuditLog,
+        DataRetentionPolicy,
+        PlatformSetting,
+        PurgeLog,
+        UserConsent,
+    )
+
     # noinspection PyUnresolvedReferences
-    from apps.astrologer_marketplace.models import Astrologer, AstrologerSchedule, AstrologerReview  # noqa: F401
+    from apps.tenant.models import Tenant  # noqa: F401
+
+    # noinspection PyUnresolvedReferences
+    from apps.transit.models import TransitReading  # noqa: F401
+
+    # noinspection PyUnresolvedReferences
+    from apps.yoga.models import YogaReading  # noqa: F401
+    from core.database import Base
 
     # Use a separate test database so tests don't wipe the running backend's data
     test_db_url = f"sqlite+aiosqlite:///{tempfile.gettempdir()}/luck_test.db"
@@ -69,9 +100,10 @@ async def _engine() -> AsyncIterator[AsyncEngine]:
 @pytest_asyncio.fixture(autouse=True)
 async def _truncate_tables(_engine: AsyncEngine) -> None:
     """Remove all data before each test so prior runs leave no residue."""
+    from sqlalchemy import select, text
+
     from apps.settings.models import DEFAULT_SETTINGS, PlatformSetting
     from core.rate_limiter import reset_rate_limiter_cache
-    from sqlalchemy import select, text
 
     reset_rate_limiter_cache()
 
@@ -152,36 +184,65 @@ async def client() -> AsyncGenerator[AsyncClient, None]:
     All HTTP requests during this fixture's lifetime share one engine, so
     data committed by one request is visible to the next.
     """
-    from api.app import create_application
-    from core.rate_limiter import reset_rate_limiter_cache, _limiter
-    from core.database import Base
     import tempfile
+
+    from api.app import create_application
+
+    # noinspection PyUnresolvedReferences
+    from apps.ai_chat.models import AstrologerBooking, ChatMessage, ChatSession  # noqa: F401
+
+    # noinspection PyUnresolvedReferences
+    from apps.astrologer_marketplace.models import (  # noqa: F401
+        Astrologer,
+        AstrologerReview,
+        AstrologerSchedule,
+    )
 
     # Import ALL models so enum types and columns are registered before create_all
     # noinspection PyUnresolvedReferences
     from apps.auth.models import User  # noqa: F401
+
     # noinspection PyUnresolvedReferences
-    from apps.settings.models import AuditLog, PlatformSetting, UserConsent, DataRetentionPolicy, PurgeLog  # noqa: F401
-    # noinspection PyUnresolvedReferences
-    from apps.tenant.models import Tenant  # noqa: F401
-    # noinspection PyUnresolvedReferences
-    from apps.rbac.models import Role, Permission, role_permissions  # noqa: F401
+    from apps.billing.models import (  # noqa: F401
+        BillingPlan,
+        Invoice,
+        Payment,
+        Subscription,
+        UsageRecord,
+        WebhookEvent,
+    )
+
     # noinspection PyUnresolvedReferences
     from apps.chart.models import BirthChart  # noqa: F401
+
     # noinspection PyUnresolvedReferences
     from apps.dasha.models import DashaPeriod  # noqa: F401
+
     # noinspection PyUnresolvedReferences
-    from apps.transit.models import TransitReading  # noqa: F401
-    # noinspection PyUnresolvedReferences
-    from apps.yoga.models import YogaReading  # noqa: F401
-    # noinspection PyUnresolvedReferences
-    from apps.billing.models import BillingPlan, Subscription, Invoice, Payment, UsageRecord, WebhookEvent  # noqa: F401
+    from apps.rbac.models import Permission, Role, role_permissions  # noqa: F401
+
     # noinspection PyUnresolvedReferences
     from apps.reports.models import ReportJob  # noqa: F401
+
     # noinspection PyUnresolvedReferences
-    from apps.ai_chat.models import ChatSession, ChatMessage, AstrologerBooking  # noqa: F401
+    from apps.settings.models import (  # noqa: F401
+        AuditLog,
+        DataRetentionPolicy,
+        PlatformSetting,
+        PurgeLog,
+        UserConsent,
+    )
+
     # noinspection PyUnresolvedReferences
-    from apps.astrologer_marketplace.models import Astrologer, AstrologerSchedule, AstrologerReview  # noqa: F401
+    from apps.tenant.models import Tenant  # noqa: F401
+
+    # noinspection PyUnresolvedReferences
+    from apps.transit.models import TransitReading  # noqa: F401
+
+    # noinspection PyUnresolvedReferences
+    from apps.yoga.models import YogaReading  # noqa: F401
+    from core.database import Base
+    from core.rate_limiter import _limiter, reset_rate_limiter_cache
 
     reset_rate_limiter_cache()
     test_db_url = f"sqlite+aiosqlite:///{tempfile.gettempdir()}/luck_test.db"
@@ -209,7 +270,8 @@ async def client() -> AsyncGenerator[AsyncClient, None]:
                 from fastapi import HTTPException
                 if isinstance(exc, HTTPException):
                     raise
-                import traceback, sys
+                import sys
+                import traceback
                 print(f"\n### _test_get_db caught: {type(exc).__name__}: {exc}", file=sys.stderr)
                 traceback.print_exc()
                 await s.rollback()

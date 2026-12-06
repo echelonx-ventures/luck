@@ -6,16 +6,11 @@ using Fernet symmetric encryption with key rotation support.
 
 from __future__ import annotations
 
-import base64
 import os
-from typing import Any, Optional
 
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import String, Text
-from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from core.config import settings
 
 
 class PIIEncryption:
@@ -174,7 +169,6 @@ class EncryptedString(String):
 
     def bind_expression(self, bindvalue):
         """Encrypt value before binding to SQL."""
-        from sqlalchemy import func
         # This is handled at the application level via properties
         return bindvalue
 

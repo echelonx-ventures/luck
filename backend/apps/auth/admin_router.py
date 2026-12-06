@@ -4,17 +4,14 @@ Uses RBAC permission *users:admin* (configurable via the UI's roles/permissions)
 """
 
 import logging
-from datetime import datetime
-from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_db
-
 from apps.rbac.dependencies import require_permission
+from core.database import get_db
 
 from .models import User
 from .schemas import UserOut
@@ -36,8 +33,8 @@ class UserListResponse(BaseModel):
 async def list_users(
     page: int = 1,
     page_size: int = 20,
-    search: Optional[str] = None,
-    is_active: Optional[bool] = None,
+    search: str | None = None,
+    is_active: bool | None = None,
     _=Depends(require_permission("users:admin")),
     db: AsyncSession = Depends(get_db),
 ):
