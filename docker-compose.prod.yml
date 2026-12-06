@@ -1,0 +1,296 @@
+# ──────────────────────────────────────────────
+# Luck Platform — Production Docker Compose
+# ──────────────────────────────────────────────
+
+services:
+  # ── Nginx Reverse Proxy with SSL Termination ──
+  # The nginx image entrypoint renders /etc/nginx/templates/*.template with
+  # envsubst into /etc/nginx/conf.d/, so ${DOMAIN} and upstreams come from env.
+  # DOMAIN must be set in .env (see .env.example).
+  nginx:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+      BACKEND_UPSTREAM: backend:8000
+      FRONTEND_UPSTREAM: frontend:3000
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/templates:/etc/nginx/templates:ro
+      - ./certbot/conf:/etc/letsencrypt:ro
+      - ./certbot/www:/var/www/certbot:ro
+    depends_on:
+      - frontend
+      - backend
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ── One-shot: obtain the first Let's Encrypt certificate ──
+  # Run BEFORE starting nginx for the first time:
+  #   1. docker compose -f docker-compose.prod.yml --profile bootstrap up -d nginx-bootstrap
+  #   2. docker compose -f docker-compose.prod.yml --profile bootstrap run --rm certbot-init
+  # It serves the ACME webroot via nginx-bootstrap (port 80) and writes to
+  # ./certbot/conf. After it succeeds, stop nginx-bootstrap and start the
+  # normal stack (`docker compose -f docker-compose.prod.yml up -d`).
+  nginx-bootstrap:
+    image: nginx:alpine
+    profiles: ["bootstrap"]
+    ports:
+      - "80:80"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/templates/luck-bootstrap.conf.template:/etc/nginx/templates/luck-bootstrap.conf.template:ro
+      - ./certbot/www:/var/www/certbot:ro
+
+  certbot-init:
+    image: certbot/certbot:latest
+    profiles: ["bootstrap"]
+    volumes:
+      - ./certbot/conf:/etc/letsencrypt
+      - ./certbot/www:/var/www/certbot
+    entrypoint: >
+      /bin/sh -c '
+        certbot certonly --webroot -w /var/www/certbot
+        --email ${CERTBOT_EMAIL}
+        --agree-tos --no-eff-email
+        -d ${DOMAIN}
+      '
+
+  # ── Certbot for Let's Encrypt renewal ───────
+  certbot:
+    image: certbot/certbot:latest
+    restart: unless-stopped
+    volumes:
+      - ./certbot/conf:/etc/letsencrypt
+      - ./certbot/www:/var/www/certbot
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done'"
+
+  # ── PostgreSQL 16 (Production) ──────────────
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-luck}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backup:/backup
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '0.5'
+        reservations:
+          memory: 512M
+          cpus: '0.25'
+
+  # ── Redis 7 (Production) ────────────────────
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '0.25'
+        reservations:
+          memory: 128M
+          cpus: '0.1'
+
+  # ── Backend (FastAPI) — Production ──────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: runtime
+    restart: unless-stopped
+    environment:
+      LUCK_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-luck}
+      LUCK_REDIS_URL: redis://redis:6379/0
+      LUCK_DEBUG: "false"
+      LUCK_JWT_SECRET: ${LUCK_JWT_SECRET}
+      LUCK_JWT_REFRESH_SECRET: ${LUCK_JWT_REFRESH_SECRET}
+      LUCK_CORS_ORIGINS_STR: ${CORS_ORIGINS:-https://luck.example.com}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME}
+      SMTP_PASSWORD: ${SMTP_PASSWORD}
+      SMTP_USE_TLS: "true"
+      LUCK_SETTINGS_ENCRYPTION_KEY: ${LUCK_SETTINGS_ENCRYPTION_KEY}
+      LUCK_PII_ENCRYPTION_KEY: ${LUCK_PII_ENCRYPTION_KEY}
+      LUCK_STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY}
+      LUCK_STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET}
+      LUCK_SENTRY_DSN: ${SENTRY_DSN}
+      LUCK_OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '1.0'
+        reservations:
+          memory: 512M
+          cpus: '0.5'
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ── Frontend (Next.js) — Production ─────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: runtime
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: https://${DOMAIN:-luck.example.com}/api
+      NEXT_PUBLIC_WS_URL: wss://${DOMAIN:-luck.example.com}/ws
+    depends_on:
+      - backend
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '0.5'
+        reservations:
+          memory: 256M
+          cpus: '0.25'
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ── Database Migrations (One-shot) ──────────
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: runtime
+    command: ["sh", "-c", "alembic upgrade head"]
+    environment:
+      LUCK_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-luck}
+    depends_on:
+      db:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.25'
+
+  # ── Automated DB Backups ────────────────────
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-luck}
+      BACKUP_SCHEDULE: "0 2 * * *"  # Daily at 2 AM UTC
+      BACKUP_RETENTION_DAYS: "30"
+      AWS_S3_BUCKET: ${BACKUP_S3_BUCKET}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+    volumes:
+      - pgdata:/var/lib/postgresql/data:ro
+      - ./backup:/backup
+    entrypoint: |
+      /bin/sh -c '
+        apk add --no-cache aws-cli
+        while true; do
+          DATE=$$(date +%%F_%%H-%%M-%%S)
+          FILE="luck_$${DATE}.sql.gz"
+          echo "Starting backup: $${FILE}"
+          pg_dump -h db -U $${POSTGRES_USER} $${POSTGRES_DB} | gzip > /backup/$${FILE}
+          if [ -n "$${AWS_S3_BUCKET}" ]; then
+            aws s3 cp /backup/$${FILE} s3://$${AWS_S3_BUCKET}/backups/$${FILE}
+            echo "Uploaded to S3"
+          fi
+          find /backup -name "luck_*.sql.gz" -mtime +$${BACKUP_RETENTION_DAYS} -delete
+          if [ -n "$${AWS_S3_BUCKET}" ]; then
+            aws s3 ls s3://$${AWS_S3_BUCKET}/backups/ | while read -r line; do
+              FILE_DATE=$$(echo $${line} | awk "{print $$4}" | sed "s/luck_\\(.*\\)\\.sql\\.gz/\\1/")
+              if [ -n "$${FILE_DATE}" ]; then
+                EPOCH=$$(date -d "$${FILE_DATE}" +%%s 2>/dev/null || date -j -f "%%F_%%H-%%M-%%S" "$${FILE_DATE}" +%%s 2>/dev/null)
+                NOW=$$(date +%%s)
+                if [ $$((NOW - EPOCH)) -gt $$((BACKUP_RETENTION_DAYS * 86400)) ]; then
+                  FILE_NAME=$$(echo $${line} | awk "{print $$4}")
+                  aws s3 rm s3://$${AWS_S3_BUCKET}/backups/$${FILE_NAME}
+                fi
+              fi
+            done
+          fi
+          sleep 86400
+        done
+      '
+    depends_on:
+      - db
+
+  # ── OpenTelemetry Collector ─────────────────
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    restart: unless-stopped
+    command: ["--config=/etc/otel-collector-config.yaml"]
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otel-collector-config.yaml:ro
+    ports:
+      - "4317:4317"  # OTLP gRPC
+      - "4318:4318"  # OTLP HTTP
+      - "8888:8888"  # Prometheus metrics
+    depends_on:
+      - backend
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.25'
+
+volumes:
+  pgdata:
+  redis_data:
+
+networks:
+  default:
+    name: luck-prod-network
