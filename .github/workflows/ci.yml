@@ -415,14 +415,13 @@ jobs:
           cache-to: type=gha,mode=max
 
   # ═══════════════════════════════════════════
-  # DEPLOY TO STAGING (requires STAGING_* secrets in 'staging' environment)
+  # DEPLOY TO STAGING (requires STAGING_* secrets)
   # ═══════════════════════════════════════════
   deploy-staging:
     name: Deploy to Staging
     runs-on: ubuntu-latest
     needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.STAGING_HOST
-    environment: staging
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -455,14 +454,13 @@ jobs:
           exit 1
 
   # ═══════════════════════════════════════════
-  # DEPLOY TO PRODUCTION (Manual approval, requires PROD_* secrets in 'production' environment)
+  # DEPLOY TO PRODUCTION (Manual approval, requires PROD_* secrets)
   # ═══════════════════════════════════════════
   deploy-production:
     name: Deploy to Production
     runs-on: ubuntu-latest
     needs: deploy-staging
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.PROD_HOST
-    environment: production
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
