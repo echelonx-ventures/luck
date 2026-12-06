@@ -1,0 +1,15 @@
+# Grafana Dashboard Provisioning
+# This file configures automatic dashboard loading from the dashboards directory
+
+apiVersion: 1
+
+providers:
+  - name: 'Luck Platform Dashboards'
+    orgId: 1
+    folder: 'Luck Platform'
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 10
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards
