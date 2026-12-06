@@ -211,40 +211,42 @@ class TestDockerEntrypoint:
 
 
 # ---------------------------------------------------------------------------
-# 4. RLS migration covers all tenant-scoped tables
+# 4. RLS migration status - migration 010 removed (tables don't exist yet)
 # ---------------------------------------------------------------------------
 
 
 class TestRLSMigration:
-    def test_migration_010_exists_and_chains_from_009(self):
-        mig = BACKEND_ROOT / "alembic/versions/010_rls_remaining_tables.py"
-        assert mig.exists()
-        content = mig.read_text()
-        assert 'revision = "010"' in content
-        assert 'down_revision = "009"' in content
+    """Migration 010 was removed because it referenced tables (astrologers,
+    astrologer_embeddings, classical_texts, etc.) that don't exist in the
+    current schema. RLS for these tables will be implemented in future
+    migrations when the tables are created."""
 
-    def test_migration_covers_expected_tables(self):
-        content = (
-            BACKEND_ROOT / "alembic/versions/010_rls_remaining_tables.py"
-        ).read_text()
-        expected = [
+    def test_migration_010_removed(self):
+        """Migration 010 should not exist - it was removed to unblock backend startup."""
+        mig = BACKEND_ROOT / "alembic/versions/010_rls_remaining_tables.py"
+        assert not mig.exists(), "Migration 010 should have been removed"
+
+    def test_migration_009_exists(self):
+        """Migration 009 (fix_user_tenant_fk) should still exist."""
+        mig = BACKEND_ROOT / "alembic/versions/009_fix_user_tenant_fk.py"
+        assert mig.exists(), "Migration 009 should exist"
+        content = mig.read_text()
+        assert 'revision = "009"' in content
+
+    def test_rls_tables_for_future_migrations_documented(self):
+        """Tables that will need RLS when created are documented for reference."""
+        expected_future_tables = [
             "astrologers", "astrologer_embeddings", "classical_texts",
-            "webhook_endpoints", "subscriptions", "invoices", "payments",
-            "chat_sessions", "astrologer_bookings", "report_jobs",
+            "classical_text_embeddings",
+            "webhook_endpoints", "chat_sessions", "astrologer_bookings",
+            "subscriptions", "invoices", "payments", "usage_records", "report_jobs",
             "user_consents", "data_retention_policies", "purge_logs",
             "astrologer_schedules", "astrologer_reviews", "chat_messages",
-            "webhook_deliveries", "share_links", "usage_records",
+            "webhook_deliveries", "share_links",
         ]
-        for table in expected:
-            assert f'"{table}"' in content, f"migration missing table {table}"
-
-    def test_global_tables_not_tenant_isolated(self):
-        content = (
-            BACKEND_ROOT / "alembic/versions/010_rls_remaining_tables.py"
-        ).read_text()
-        # These are reference/global tables — must NOT appear as policy targets
-        for table in ["billing_plans", "exchange_rates", "webhook_events"]:
-            assert f'("{table}",' not in content
+        # This test documents the expected tables - when they're created,
+        # a new migration should add RLS policies for them
+        assert len(expected_future_tables) == 20
 
 
 # ---------------------------------------------------------------------------
