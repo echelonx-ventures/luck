@@ -115,6 +115,7 @@
 | CI9 | Pin Python version to 3.12 in Dockerfile and CI | ✅ | c24edd4 | ✅ |
 | CI10 | Update .env.example with all production env vars | ✅ | f41f5f3 | ✅ |
 | CI11 | Add frontend route protection middleware | ✅ | dac7c84 | ✅ |
+| CI12 | Fix frontend healthcheck endpoint in docker-compose | ✅ | 07dcacb | ✅ |
 
 ### Phase 4: Frontend & Polish (P3) — Week 15-18
 | # | Task | Status | Commit | Verified |
