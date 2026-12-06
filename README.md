@@ -93,32 +93,54 @@ All backend settings use the `LUCK_` prefix (via `pydantic-settings`). Copy `bac
 | `LUCK_DEFAULT_LOCALE` | `en` | Default UI language |
 | `LUCK_SUPPORTED_LOCALES_STR` | `en,sa,hi,te,ta,kn,ml` | Comma-separated locales |
 | `LUCK_STRIPE_WEBHOOK_SECRET` | *(empty)* | Stripe webhook signing secret |
+| `LUCK_LLM_API_URL` | *(empty)* | OpenAI-compatible LLM endpoint (e.g. llama.cpp/ollama/vLLM); empty = deterministic fallback |
+| `LUCK_LLM_API_KEY` | *(empty)* | Bearer token for the LLM endpoint |
+| `LUCK_LLM_MODEL` | *(empty)* | Model name sent to the endpoint; defaults to the requested model id |
 
 **Frontend** env (add to `frontend/.env.local`):
 
 | Variable | Default | Description |
 |---|---|---|
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000/api/v1` | Backend API base URL |
+| `BACKEND_URL` | `http://localhost:8000` | Backend URL for server-side rewrites (next.config.js) |
 
 ## Key Features
 
 - **Multi-tenant SaaS** — subdomain or URL-path based tenant isolation with row-level security
-- **Vedic Astrology Engine** — birth chart (Rashi/Kundali), Vimshottari Dasha, transits, yoga detection via Swiss Ephemeris
+- **Vedic Astrology Engine** — birth chart (Rashi/Kundali), Vimshottari Dasha, transits, yoga detection via a validated Keplerian ephemeris solver (Swiss Ephemeris integration is on the roadmap)
 - **Report Generation** — PDF export of charts and predictions
 - **i18n** — English, Sanskrit, Hindi, Telugu, Tamil, Kannada, Malayalam
-- **Payments** — Stripe and Razorpay integration (planned)
+- **Payments** — Stripe integration (Razorpay planned)
+- **AI chat** — SSE streaming chat over an OpenAI-compatible LLM endpoint (llama.cpp / ollama / vLLM) with deterministic fallback
 
 ## Development
 
 ```bash
-# Run backend tests (when added)
+# Run backend tests
 cd backend && pytest
 
 # Lint frontend
 cd frontend && npm run lint
 
-# Build frontend for production
-cd frontend && npm run build
+# Type-check + build frontend
+cd frontend && npm run type-check && npm run build
+
+# Frontend unit + perf tests
+cd frontend && npm test
+```
+
+## Production deployment
+
+```bash
+# 1. Configure environment
+cp .env.example .env          # set DOMAIN, POSTGRES_PASSWORD, LUCK_JWT_SECRET,
+cp .env.test.example .env.test #    encryption keys, SMTP, Stripe, LLM endpoint
+# 2. Issue the first TLS certificate (one-time)
+docker compose -f docker-compose.prod.yml --profile bootstrap up -d nginx-bootstrap
+docker compose -f docker-compose.prod.yml --profile bootstrap run --rm certbot-init
+docker compose -f docker-compose.prod.yml --profile bootstrap stop nginx-bootstrap
+# 3. Start the stack (backend image runs `alembic upgrade head` on start)
+docker compose -f docker-compose.prod.yml up -d
 ```
 
 ## License

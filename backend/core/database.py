@@ -73,7 +73,8 @@ async def get_db(request: Request) -> AsyncSession:
             if tenant_id:
                 try:
                     await session.execute(
-                        text(f"SET LOCAL app.current_tenant_id = {tenant_id}")
+                        text("SELECT set_config('app.current_tenant_id', :tenant_id, true)"),
+                        {"tenant_id": str(tenant_id)},
                     )
 
                     # Get user_id from email if not already set
@@ -88,12 +89,13 @@ async def get_db(request: Request) -> AsyncSession:
 
                     if user_id:
                         await session.execute(
-                            text(f"SET LOCAL app.current_user_id = {user_id}")
+                            text("SELECT set_config('app.current_user_id', :user_id, true)"),
+                            {"user_id": str(user_id)},
                         )
                     if user_role:
-                        safe_role = user_role.replace("'", "''")
                         await session.execute(
-                            text(f"SET LOCAL app.current_user_role = '{safe_role}'")
+                            text("SELECT set_config('app.current_user_role', :user_role, true)"),
+                            {"user_role": str(user_role)},
                         )
                 except Exception:
                     # Ignore RLS errors (e.g., already in transaction)

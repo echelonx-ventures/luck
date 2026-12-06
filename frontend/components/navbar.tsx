@@ -19,6 +19,12 @@ const navItems = [
   { label: 'Home', href: '/' },
   { label: 'Charts', href: '/charts' },
   { label: 'Dashboard', href: '/dashboard' },
+  { label: 'Chat', href: '/chat' },
+  { label: 'Matching', href: '/matching' },
+  { label: 'Predictions', href: '/predictions' },
+  { label: 'Marketplace', href: '/marketplace' },
+  { label: 'Billing', href: '/billing' },
+  { label: 'Settings', href: '/settings' },
 ];
 
 export default function Navbar() {

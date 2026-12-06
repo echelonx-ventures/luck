@@ -4,13 +4,15 @@
 
 services:
   # ── PostgreSQL 16 ──────────────────────────
+  # Credentials come from .env (copy .env.example to .env);
+  # POSTGRES_PASSWORD and LUCK_JWT_SECRET are REQUIRED — no defaults.
   db:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: luck_dev_pass
-      POSTGRES_DB: luck_dev
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (see .env.example)}
+      POSTGRES_DB: ${POSTGRES_DB:-luck_dev}
     ports:
       - "5432:5432"
     volumes:
@@ -44,10 +46,10 @@ services:
     ports:
       - "8000:8000"
     environment:
-      LUCK_DATABASE_URL: postgresql+asyncpg://postgres:luck_dev_pass@db:5432/luck_dev
+      LUCK_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-luck_dev}
       LUCK_REDIS_URL: redis://redis:6379/0
       LUCK_DEBUG: "true"
-      LUCK_JWT_SECRET: ${LUCK_JWT_SECRET:-change-me-use-env-file}
+      LUCK_JWT_SECRET: ${LUCK_JWT_SECRET:?set LUCK_JWT_SECRET in .env (see .env.example)}
       LUCK_CORS_ORIGINS_STR: http://localhost:3000
       SMTP_HOST: ${SMTP_HOST:-localhost}
       SMTP_PORT: ${SMTP_PORT:-587}
@@ -79,7 +81,7 @@ services:
       dockerfile: Dockerfile
     command: ["sh", "-c", "alembic upgrade head"]
     environment:
-      LUCK_DATABASE_URL: postgresql+asyncpg://postgres:luck_dev_pass@db:5432/luck_dev
+      LUCK_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-luck_dev}
     depends_on:
       db:
         condition: service_healthy
@@ -92,7 +94,7 @@ services:
       - "5050:80"
     environment:
       PGADMIN_DEFAULT_EMAIL: admin@luck.local
-      PGADMIN_DEFAULT_PASSWORD: admin
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:?set PGADMIN_PASSWORD in .env for the dev profile}
     depends_on:
       - db
     profiles:

@@ -320,6 +320,9 @@ def get_planet_position(
 ) -> dict:
     """Get the position of a planet for a given datetime and location.
 
+    Uses Swiss Ephemeris (pyswisseph) when installed for production-grade
+    accuracy, falling back to the built-in Keplerian approximation.
+
     Args:
         planet: Planet name (supports English, Sanskrit, and Vedic names).
         dt: The datetime (UTC is assumed for the calculation).
@@ -346,6 +349,25 @@ def get_planet_position(
                 f"Unknown planet: {planet!r}. "
                 f"Valid options: {sorted(set(PLANET_ALIASES.values()))}"
             )
+
+    # ── Swiss Ephemeris path (production-grade accuracy) ──────────
+    from apps.ephemeris.swiss import planet_position_tropical
+
+    swiss = planet_position_tropical(canonical, dt)
+    if swiss is not None:
+        tropical_lon, retro = swiss
+        ayanamsa_deg = get_ayanamsa(ayanamsa, dt)
+        sidereal_lon = (tropical_lon - ayanamsa_deg) % 360.0
+        display_name = PLANET_ALIASES.get(key, planet.title())
+        return {
+            "planet": display_name,
+            "tropical_longitude": round(tropical_lon, 4),
+            "sidereal_longitude": round(sidereal_lon, 4),
+            "latitude": 0.0,
+            "retrograde": retro,
+            "ayanamsa": ayanamsa,
+            "ayanamsa_value": round(ayanamsa_deg, 4),
+        }
 
     T = _julian_centuries(dt)
 

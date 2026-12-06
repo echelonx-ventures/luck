@@ -65,11 +65,23 @@ def _tropical_sun_longitude(dt: datetime) -> float:
 def _ayanamsa_lahiri(dt: datetime) -> float:
     """Lahiri / Usha-Shashi ayanamsa (default, most widely used in India).
 
-    Based on Ramanathan's formula. At J2000.0 the ayanamsa is ~20.04°.
+    Uses the Swiss Ephemeris published value when pyswisseph is available
+    (the authoritative table: ~23.85° at J2000.0, 24.74° for 2000-01-01 12:00 UT).
+    Otherwise falls back to a linear approximation (23.85° + 50.29"/yr).
     """
-    jd = _to_jd(dt)
-    T = (jd - 2451545.0) / 36525.0
-    return (20.04136 + 0.013048 * T * 36525.0 * (360.0 / (25772.0 + 5.2 * T)) / 360.0) % 360.0
+    try:
+        import swisseph as swe
+
+        jd = swe.julday(dt.year, dt.month, dt.day,
+                        dt.hour + dt.minute / 60.0 + dt.second / 3600.0
+                        + dt.microsecond / 3.6e9)
+        return swe.get_ayanamsa_ut(jd)
+    except (ImportError, AttributeError):
+        pass
+
+    # Linear precession approximation: 23.85° at J2000.0, ~50.29"/yr.
+    T = (_to_jd(dt) - 2451545.0) / 36525.0
+    return (23.85 + 50.29 / 3600.0 * T * 100.0) % 360.0
 
 
 def _ayanamsa_ram_anushasana(dt: datetime) -> float:

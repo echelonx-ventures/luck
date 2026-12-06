@@ -1,0 +1,23 @@
+# ──────────────────────────────────────────────
+# Luck Platform — Bootstrap Config (pre-certificate)
+# ──────────────────────────────────────────────
+# Rendered by envsubst into /etc/nginx/conf.d/ only while no certificate
+# exists (see docker-compose.prod.yml nginx-bootstrap profile). Serves the
+# ACME webroot over plain HTTP so Let's Encrypt can validate ${DOMAIN};
+# once certificates exist, switch to the normal `nginx` service which
+# renders templates/luck-site.conf.template instead.
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${DOMAIN};
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        try_files $uri =404;
+    }
+
+    location / {
+        return 503;
+    }
+}

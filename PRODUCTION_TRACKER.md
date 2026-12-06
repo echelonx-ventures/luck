@@ -105,7 +105,7 @@
 | RL2 | Adaptive rate limiting (burst handling) | ✅ | (new commit) | ✅ |
 | RL3 | WAF rules (SQLi, XSS, path traversal) | ✅ | (new commit) | ✅ |
 | CI1 | Fix CI: frontend tests without continue-on-error | ✅ | (new commit) | ✅ |
-| CI2 | Add E2E tests (Playwright) | ✅ | (new commit) | ✅ |
+| CI2 | Add E2E tests (Playwright) | ✅ | (existing) | ✅ |
 | CI3 | Add security scanning (SAST/DAST/dependency audit) | ✅ | (new commit) | ✅ |
 | CI4 | Add staging deployment | ✅ | (new commit) | ✅ |
 | CI5 | Add DB migration testing in CI (forward + rollback) | ✅ | (new commit) | ✅ |
@@ -151,7 +151,7 @@
 | DEP3 | CI/CD pipeline (build+test; deploy jobs need STAGING_*/PROD_* secrets configured) | ⚠️ | (new commit) | ⬜ |
 | DEP4 | Load testing (k6 script at repo root `load-test.js` — not wired into CI; run manually) | ⚠️ | (new commit) | ⬜ |
 | DEP5 | Security audit (bandit + pip-audit + npm audit in CI; run scan before launch) | ✅ | (new commit) | ⬜ |
-| DEP6 | Documentation (API docs, tenant setup, architecture) | ✅ | (new commit) | ✅ |
+| DEP6 | Documentation (API docs, tenant setup, architecture) | ✅ | (existing) | ✅ |
 | DEP7 | Health checks (liveness + readiness probes hitting DB/Redis) | ✅ | (existing) | ✅ |
 | DEP8 | Automated DB backups (pg_dump loop, S3 upload; PITR requires WAL archiving — open) | ⚠️ | (new commit) | ⬜ |
 

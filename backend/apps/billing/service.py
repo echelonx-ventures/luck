@@ -7,6 +7,12 @@ from decimal import Decimal
 from typing import Optional
 
 import stripe
+from stripe import Invoice as StripeInvoice
+from stripe import PaymentIntent as StripePaymentIntent
+from stripe import Subscription as StripeSubscription
+from stripe import Event as StripeEvent
+from stripe.checkout import Session as StripeCheckoutSession
+from stripe.billing_portal import Session as StripePortalSession
 from sqlalchemy import select, func, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -289,7 +295,7 @@ class StripeBillingService:
     # =============================================================================
 
     async def _sync_invoice_from_stripe(
-        self, stripe_invoice: stripe.Invoice, subscription: Subscription
+        self, stripe_invoice: StripeInvoice, subscription: Subscription
     ) -> Invoice:
         """Create or update invoice from Stripe invoice object."""
         result = await self.session.execute(
@@ -369,7 +375,7 @@ class StripeBillingService:
     # =============================================================================
 
     async def _sync_payment_from_stripe(
-        self, stripe_payment_intent: stripe.PaymentIntent, invoice: Invoice
+        self, stripe_payment_intent: StripePaymentIntent, invoice: Invoice
     ) -> Payment:
         """Create or update payment from Stripe payment intent."""
         result = await self.session.execute(
@@ -895,7 +901,7 @@ class StripeBillingService:
         success_url: str,
         cancel_url: str,
         metadata: Optional[dict] = None,
-    ) -> stripe.checkout.Session:
+    ) -> StripeCheckoutSession:
         """Create a Stripe checkout session for subscription."""
         stripe_customer_id = await self.get_or_create_stripe_customer(tenant, user)
 
@@ -929,7 +935,7 @@ class StripeBillingService:
         self,
         tenant: Tenant,
         return_url: str,
-    ) -> stripe.billing_portal.Session:
+    ) -> StripePortalSession:
         """Create a Stripe billing portal session."""
         result = await self.session.execute(
             select(Subscription).where(Subscription.tenant_id == tenant.id)
@@ -952,7 +958,7 @@ class StripeBillingService:
 
     async def log_webhook_event(
         self,
-        event: stripe.Event,
+        event: StripeEvent,
         request_ip: Optional[str] = None,
         request_signature: Optional[str] = None,
     ) -> WebhookEvent:
@@ -1201,7 +1207,7 @@ class StripeBillingService:
             return None
 
         return await self._sync_invoice_from_stripe(
-            stripe.Invoice.construct_from(stripe_inv, stripe.Subscription),
+            StripeInvoice.construct_from(stripe_inv, StripeSubscription),
             subscription
         )
 
@@ -1218,7 +1224,7 @@ class StripeBillingService:
 
             if invoice:
                 await self._sync_payment_from_stripe(
-                    stripe.PaymentIntent.construct_from(pi_data, stripe.PaymentIntent),
+                    StripePaymentIntent.construct_from(pi_data, StripePaymentIntent),
                     invoice
                 )
 
@@ -1235,7 +1241,7 @@ class StripeBillingService:
 
             if invoice:
                 await self._sync_payment_from_stripe(
-                    stripe.PaymentIntent.construct_from(pi_data, stripe.PaymentIntent),
+                    StripePaymentIntent.construct_from(pi_data, StripePaymentIntent),
                     invoice
                 )
 

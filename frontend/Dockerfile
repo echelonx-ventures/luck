@@ -18,15 +18,21 @@ FROM node:20-slim AS runtime
 
 WORKDIR /app
 
-RUN groupadd --gid 1001 appuser && \
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends curl && \
+    rm -rf /var/lib/apt/lists/* && \
+    groupadd --gid 1001 appuser && \
     useradd --uid 1001 --gid 1001 --create-home appuser
 
-COPY --from=build /app/package.json /app/package-lock.json ./
-RUN npm ci --only=production
+ENV NODE_ENV=production
+ENV PORT=3000
+ENV HOSTNAME=0.0.0.0
 
-COPY --from=build /app/.next ./.next
+# Standalone server (next.config.js output: 'standalone') — minimal trace,
+# no node_modules needed at runtime.
+COPY --from=build /app/.next/standalone ./
+COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
-COPY --from=build /app/next.config.js ./
 
 RUN chown -R appuser:appuser /app
 
@@ -34,4 +40,4 @@ USER appuser
 
 EXPOSE 3000
 
-CMD ["npm", "start"]
+CMD ["node", "server.js"]

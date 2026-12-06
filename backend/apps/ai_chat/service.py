@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import datetime, timezone, timedelta
 from typing import TYPE_CHECKING, Any
@@ -11,6 +12,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from core.errors import NotFoundError, ValidationError, LimitExceededError
+from core.logging import get_logger
+
+logger = get_logger(__name__)
 from apps.ai_chat.models import ChatSession, ChatMessage, ChatSessionStatus, ChatMessageRole, AstrologerBooking
 from apps.ai_chat.schemas import (
     ChatSessionCreate,
@@ -399,33 +403,149 @@ async def _call_llm(
     """
     Call the LLM for chat completion.
 
-    This is a placeholder implementation. In production, this would:
-    1. Connect to a local LLM server (llama.cpp, ollama, vLLM, etc.)
-    2. Or call an external API (OpenAI, Anthropic, etc.)
-    3. Handle streaming if requested
+    When ``LUCK_LLM_API_URL`` is configured, calls an OpenAI-compatible
+    server (llama.cpp server, ollama, vLLM, …) via ``/chat/completions``.
+    When it is not configured (or the call fails), falls back to a clearly
+    marked deterministic development response so the API stays usable.
 
     Returns: (response_text, tokens_used, model_used)
     """
-    # TODO: Implement actual LLM call
-    # For now, return a mock response
     model_config = get_model_config(model_id)
 
-    # Simulate response based on last user message
+    from core.config import settings as app_settings
+
+    api_url = (app_settings.llm_api_url or "").strip()
+    if api_url:
+        try:
+            return await _call_llm_http(
+                api_url=api_url.rstrip("/"),
+                api_key=app_settings.llm_api_key,
+                model=app_settings.llm_model or model_config.model_id,
+                messages=messages,
+                temperature=temperature,
+                max_tokens=max_tokens or model_config.max_tokens,
+                timeout=app_settings.llm_timeout_seconds,
+            )
+        except Exception as exc:  # noqa: BLE001 — fall back, never crash the API
+            logger.warning("LLM call to %s failed (%s); using fallback response", api_url, exc)
+
+    # Deterministic fallback (no LLM server configured or call failed)
     last_user_msg = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
-
-    # Simple mock response for development
     response = (
-        f"Based on your birth chart and current planetary positions, "
-        f"I can see that {last_user_msg[:50]}... "
-        f"Jupiter's transit through your 5th house suggests creative expansion. "
-        f"Saturn in your 10th house indicates career restructuring. "
-        f"Would you like me to elaborate on any specific area?"
+        f"[No LLM server configured — deterministic fallback] "
+        f"Regarding \"{last_user_msg[:80]}\": set LUCK_LLM_API_URL to an "
+        f"OpenAI-compatible endpoint (llama.cpp, ollama, vLLM) to enable "
+        f"AI-generated astrological guidance."
     )
-
-    # Estimate tokens (rough approximation: 1 token ≈ 4 chars)
     tokens_used = len(response) // 4 + len(str(messages)) // 4
-
     return response, tokens_used, model_config.model_id
+
+
+async def _call_llm_http(
+    api_url: str,
+    api_key: str,
+    model: str,
+    messages: list[dict[str, str]],
+    temperature: float,
+    max_tokens: int,
+    timeout: int,
+) -> tuple[str, int, str]:
+    """POST to an OpenAI-compatible /chat/completions endpoint."""
+    import httpx
+
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    payload = {
+        "model": model,
+        "messages": messages,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+        "stream": False,
+    }
+
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        resp = await client.post(f"{api_url}/chat/completions", json=payload, headers=headers)
+        resp.raise_for_status()
+        data = resp.json()
+
+    choice = data["choices"][0]["message"]["content"]
+    usage = data.get("usage") or {}
+    tokens_used = int(usage.get("total_tokens") or (len(choice) + len(str(messages))) // 4)
+    return choice, tokens_used, data.get("model", model)
+
+
+async def _call_llm_http_stream(
+    api_url: str,
+    api_key: str,
+    model: str,
+    messages: list[dict[str, str]],
+    temperature: float,
+    max_tokens: int,
+    timeout: int,
+) -> "AsyncIterator[tuple[str | None, int]]":
+    """POST to an OpenAI-compatible /chat/completions endpoint with SSE streaming.
+
+    Yields ``(delta_text | None, tokens_used | None)`` chunks. The final
+    chunk has ``delta_text=None`` and carries the total token count.
+    """
+    import httpx
+
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    payload = {
+        "model": model,
+        "messages": messages,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+        "stream": True,
+    }
+
+    full_text = ""
+    tokens_used = None
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        async with client.stream(
+            "POST", f"{api_url}/chat/completions", json=payload, headers=headers
+        ) as resp:
+            resp.raise_for_status()
+            async for line in resp.aiter_lines():
+                if not line.startswith("data: "):
+                    continue
+                data = line[len("data: "):].strip()
+                if data == "[DONE]":
+                    break
+                try:
+                    chunk = json.loads(data)
+                except json.JSONDecodeError:
+                    continue
+                delta = (chunk.get("choices") or [{}])[0].get("delta", {}).get("content")
+                if delta:
+                    full_text += delta
+                    yield delta, None
+                usage = chunk.get("usage")
+                if usage:
+                    tokens_used = int(usage.get("total_tokens") or 0)
+
+    yield None, tokens_used if tokens_used is not None else (len(full_text) // 4)
+
+
+async def _llm_stream_fallback(
+    messages: list[dict[str, str]],
+) -> "AsyncIterator[tuple[str | None, int]]":
+    """Deterministic word-by-word fallback when no LLM server is configured."""
+    last_user_msg = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
+    response = (
+        f"[No LLM server configured — deterministic fallback] "
+        f"Regarding \"{last_user_msg[:80]}\": set LUCK_LLM_API_URL to an "
+        f"OpenAI-compatible endpoint (llama.cpp, ollama, vLLM) to enable "
+        f"AI-generated astrological guidance."
+    )
+    for word in response.split():
+        yield word + " ", None
+    yield None, len(response) // 4
 
 
 async def chat_completion(
@@ -530,43 +650,69 @@ async def chat_completion_stream(
     # Build context
     context_messages = await _build_context_messages(db, session)
 
-    # TODO: Implement actual streaming LLM call
-    # For now, simulate streaming by yielding chunks
-    response_text = (
-        f"Based on your birth chart, I can see that {request.message[:50]}... "
-        f"Jupiter's transit through your 5th house suggests creative expansion. "
-        f"Saturn in your 10th house indicates career restructuring. "
-        f"Would you like me to elaborate on any specific area?"
-    )
+    # Stream from the real LLM endpoint when configured, deterministic
+    # fallback otherwise — same backend as the non-streaming path.
+    from core.config import settings as app_settings
 
-    # Simulate streaming - yield word by word
-    words = response_text.split()
-    accumulated = ""
+    api_url = (app_settings.llm_api_url or "").strip()
     message_id = uuid.uuid4()
+    accumulated = ""
+    tokens_used: int | None = None
+    stream_aiter = None
 
-    for i, word in enumerate(words):
-        accumulated += word + " "
-        yield StreamingChatChunk(
-            delta=word + " ",
-            done=i == len(words) - 1,
-            message_id=message_id if i == len(words) - 1 else None,
-            tokens_used=len(accumulated) // 4 if i == len(words) - 1 else None,
+    if api_url:
+        model_config = get_model_config(DEFAULT_MODEL)
+        stream_aiter = _call_llm_http_stream(
+            api_url=api_url.rstrip("/"),
+            api_key=app_settings.llm_api_key,
+            model=app_settings.llm_model or model_config.model_id,
+            messages=context_messages,
+            temperature=request.temperature,
+            max_tokens=model_config.max_tokens,
+            timeout=app_settings.llm_timeout_seconds,
         )
 
+    if stream_aiter is None:
+        stream_aiter = _llm_stream_fallback(context_messages)
+
+    try:
+        async for delta, final_tokens in stream_aiter:
+            if delta is None:
+                tokens_used = final_tokens
+                break
+            accumulated += delta
+            yield StreamingChatChunk(delta=delta, done=False)
+    except Exception as exc:  # noqa: BLE001 — stream failure falls back below
+        logger.warning("Streaming LLM call failed (%s); using fallback", exc)
+        accumulated = ""
+
+    if not accumulated:
+        async for delta, final_tokens in _llm_stream_fallback(context_messages):
+            if delta is None:
+                tokens_used = final_tokens
+                break
+            accumulated += delta
+            yield StreamingChatChunk(delta=delta, done=False)
+
     # Save assistant message after streaming
+    if tokens_used is None:
+        tokens_used = len(accumulated) // 4
     assistant_message = ChatMessage(
         session_id=request.session_id,
         role=ChatMessageRole.ASSISTANT,
         content=accumulated.strip(),
-        tokens_used=len(accumulated) // 4,
+        tokens_used=tokens_used,
         model_used=DEFAULT_MODEL,
         metadata={"temperature": request.temperature, "model": DEFAULT_MODEL, "streamed": True},
     )
     db.add(assistant_message)
-    session.total_tokens_used += len(accumulated) // 4
+    session.total_tokens_used += tokens_used
     session.updated_at = datetime.now(timezone.utc)
 
     await db.flush()
+
+    # Final chunk
+    yield StreamingChatChunk(delta="", done=True, message_id=message_id, tokens_used=tokens_used)
 
     # Increment usage meter
     from apps.tenant.models import Tenant
@@ -575,7 +721,7 @@ async def chat_completion_stream(
     if tenant:
         tracker = UsageTracker(db)
         await tracker.record_usage(tenant, UsageTracker.METRIC_AI_CHAT_MESSAGES, 1)
-        await tracker.record_usage(tenant, UsageTracker.METRIC_AI_CHAT_TOKENS, len(accumulated) // 4)
+        await tracker.record_usage(tenant, UsageTracker.METRIC_AI_CHAT_TOKENS, tokens_used)
 
 
 # ---------------------------------------------------------------------------
@@ -583,72 +729,76 @@ async def chat_completion_stream(
 # ---------------------------------------------------------------------------
 
 async def search_classical_texts(
+    db: AsyncSession,
     query: str,
+    tenant_id: int,
     language: str = "en",
     limit: int = 5,
 ) -> list[dict[str, Any]]:
     """
-    Search classical astrology texts for relevant passages.
+    Search classical astrology texts for relevant passages (real RAG).
 
-    This is a placeholder. In production, this would:
-    1. Use a vector store (pgvector) with embeddings of classical texts
-    2. Search Brihat Parashara Hora Shastra, Phaladeepika, Saravali, etc.
-    3. Return relevant verses with translations
+    Uses the pgvector embedding store when pgvector is available
+    (semantic similarity via ``search_classical_texts`` in
+    apps.astrologer_marketplace.vector_store), falling back to ILIKE text
+    matching. Returns [] when the tenant has no indexed texts, so callers
+    can simply skip RAG augmentation.
     """
-    # TODO: Implement actual RAG search
-    # Mock results for development
-    classical_passages = {
-        "dasha": [
-            {
-                "source": "Brihat Parashara Hora Shastra",
-                "chapter": "Chapter 43: Vimshottari Dasha",
-                "verse": "The Vimshottari Dasha system of 120 years is the most excellent for determining the timing of events.",
-                "relevance": 0.95,
-            }
-        ],
-        "transit": [
-            {
-                "source": "Phaladeepika",
-                "chapter": "Chapter 14: Transit Effects",
-                "verse": "When Jupiter transits the 5th house, it gives progeny, intelligence, and spiritual growth.",
-                "relevance": 0.9,
-            }
-        ],
-        "yoga": [
-            {
-                "source": "Brihat Parashara Hora Shastra",
-                "chapter": "Chapter 25: Raja Yogas",
-                "verse": "When the lords of kendra and trikona associate, a powerful Raja Yoga is formed giving kingdom-like prosperity.",
-                "relevance": 0.92,
-            }
-        ],
-    }
+    try:
+        from apps.astrologer_marketplace.vector_store import (
+            search_classical_texts as _vs_search,
+        )
+    except Exception:  # pragma: no cover — import guard
+        logger.warning("vector_store unavailable; RAG search disabled")
+        return []
 
-    # Simple keyword matching for mock
-    results = []
-    query_lower = query.lower()
-    for category, passages in classical_passages.items():
-        if any(kw in query_lower for kw in category.split()):
-            results.extend(passages)
+    try:
+        results = await _vs_search(
+            db, query, tenant_id, limit=limit, min_similarity=0.3
+        )
+    except Exception:  # noqa: BLE001 — DB/embedding failure must not break chat
+        logger.warning("RAG search failed for tenant %s", tenant_id, exc_info=True)
+        return []
 
-    return results[:limit]
+    passages: list[dict[str, Any]] = []
+    for text, chunk, similarity in results:
+        passages.append(
+            {
+                "source": text.source,
+                "book": text.book,
+                "chapter": text.chapter,
+                "verse": text.verse,
+                "title": text.title,
+                "content": chunk.chunk_content,
+                "relevance": round(float(similarity), 4),
+            }
+        )
+    return passages
 
 
 async def enhance_prompt_with_rag(
+    db: AsyncSession,
     user_message: str,
+    tenant_id: int,
     chart_context: dict[str, Any] | None = None,
     language: str = "en",
 ) -> str:
-    """Enhance the system prompt with relevant classical text passages."""
-    # Search for relevant passages
-    passages = await search_classical_texts(user_message, language)
+    """Enhance the system prompt with relevant classical text passages.
+
+    Returns an empty string when no passages are found or the search fails,
+    so the prompt is unchanged and chat still works.
+    """
+    passages = await search_classical_texts(db, user_message, tenant_id, language)
 
     if not passages:
         return ""
 
     rag_context = "\n\nRelevant Classical References:\n"
     for p in passages:
-        rag_context += f"- {p['source']}, {p['chapter']}: \"{p['verse']}\"\n"
+        label = ", ".join(
+            str(x) for x in [p.get("source"), p.get("chapter"), p.get("verse")] if x
+        )
+        rag_context += f"- {label}: \"{p['content'][:400]}\"\n"
 
     return rag_context
 

@@ -169,7 +169,7 @@ async def seed_default_tenant(db: AsyncSession) -> Tenant:
 # ---------------------------------------------------------------------------
 # 3. Seed admin user
 # ---------------------------------------------------------------------------
-async def seed_admin_user(db: AsyncSession, tenant: Tenant) -> User:
+async def seed_admin_user(db: AsyncSession, tenant: Tenant, settings: Settings) -> User:
     """Return an admin user, creating one if none exists."""
     result = await db.execute(
         select(func.count()).select_from(User).where(User.role == "admin")
@@ -177,12 +177,21 @@ async def seed_admin_user(db: AsyncSession, tenant: Tenant) -> User:
     count = result.scalar_one()
 
     if count == 0:
-        # Use a strong default password (min 12 chars, mixed case, digits, special)
-        default_admin_password = os.environ.get("ADMIN_PASSWORD", "Admin@Secure123!")
+        # Production guard: never create a default-credential admin outside debug/dev.
+        admin_password = os.environ.get("ADMIN_PASSWORD", "")
+        if not admin_password:
+            if settings.debug:
+                admin_password = "Admin@Secure123!"  # dev-only convenience
+            else:
+                raise RuntimeError(
+                    "No admin user exists and ADMIN_PASSWORD is not set. "
+                    "Set ADMIN_PASSWORD (strong) before seeding in production, "
+                    "or create the admin via a secure one-off script."
+                )
         user = User(
             email="admin@localhost",
             name="System Administrator",
-            hashed_password=hash_password(default_admin_password),
+            hashed_password=hash_password(admin_password),
             role="admin",
             is_active=True,
             is_superuser=True,
@@ -208,7 +217,7 @@ async def seed_all(db: AsyncSession, settings: Settings) -> dict:
     settings_created = await seed_default_settings(db, settings)
     tenant = await seed_default_tenant(db)
     await create_default_roles(db)
-    admin = await seed_admin_user(db, tenant)
+    admin = await seed_admin_user(db, tenant, settings)
 
     await db.commit()
 

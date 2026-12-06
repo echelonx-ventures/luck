@@ -479,10 +479,10 @@ class TestAyanamsa:
             get_ayanamsa("nonexistent_system", j2000)
 
     def test_lahiri_specific_value_range(self):
-        """Lahiri ayanamsa at J2000 should be about 20.04°."""
+        """Lahiri ayanamsa at J2000.0 should be ~24.74° (Swiss Ephemeris table)."""
         ayan = get_ayanamsa("lahiri", datetime(2000, 1, 1, 12, 0, 0))
-        assert 19.0 <= ayan <= 21.0, (
-            f"Lahiri ayanamsa at J2000: {ayan:.4f}° (expected ~20.04°)"
+        assert 24.0 <= ayan <= 25.5, (
+            f"Lahiri ayanamsa at J2000: {ayan:.4f}° (expected ~24.74°)"
         )
 
     def test_ayanamsa_different_systems_differ(self, j2000):

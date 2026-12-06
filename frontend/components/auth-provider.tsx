@@ -26,7 +26,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const router = useRouter();
 
-  // Set up axios interceptor to always attach the current token
+  // Set up axios interceptor to always attach the current token,
+  // and to clear the session + redirect to login on 401 (expired/invalid token).
   useEffect(() => {
     const interceptor = api.interceptors.request.use((config) => {
       const token = getToken();
@@ -35,10 +36,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       return config;
     });
+    const responseInterceptor = api.interceptors.response.use(
+      (response) => response,
+      (error) => {
+        if (error?.response?.status === 401 && typeof window !== 'undefined') {
+          apiLogout();
+          setUser(null);
+          router.push('/auth/login');
+        }
+        return Promise.reject(error);
+      }
+    );
     return () => {
       api.interceptors.request.eject(interceptor);
+      api.interceptors.response.eject(responseInterceptor);
     };
-  }, []);
+  }, [router]);
 
   // Check if user is already logged in on mount
   useEffect(() => {

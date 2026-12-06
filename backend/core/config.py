@@ -82,6 +82,12 @@ class Settings(BaseSettings):
     default_locale: str = "en"
     supported_locales_str: str = "en,sa,hi,te,ta,kn,ml"
 
+    # AI / LLM (OpenAI-compatible endpoint, e.g. llama.cpp / ollama / vLLM server)
+    llm_api_url: str = ""  # e.g. http://localhost:11434/v1 — empty disables real LLM calls
+    llm_api_key: str = ""
+    llm_model: str = ""  # model name sent to the server; defaults to the requested model id
+    llm_timeout_seconds: int = 60
+
     # Payment
     stripe_secret_key: str = ""
     stripe_publishable_key: str = ""

@@ -522,3 +522,29 @@ jobs:
             echo "SLACK_WEBHOOK_URL not set — skipping notification"
           fi
 
+  # ═══════════════════════════════════════════
+  # LOAD TEST (Manual trigger)
+  # ═══════════════════════════════════════════
+  load-test:
+    name: Load Test (k6)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    needs: deploy-staging
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up k6
+        uses: grafana/k6-action@v0.2.0
+
+      - name: Run load test against staging
+        env:
+          STAGING_URL: ${{ secrets.STAGING_URL }}
+          K6_BASE_URL: ${{ secrets.STAGING_URL }}
+        run: |
+          if [ -z "$STAGING_URL" ]; then
+            echo "::error::STAGING_URL secret is not set."
+            exit 1
+          fi
+          k6 run --env BASE_URL=$STAGING_URL load-test.js
+
