@@ -33,4 +33,4 @@ pytest-asyncio==0.24.0
 # ── Swiss Ephemeris (production astro accuracy) ────────────
 # Used by apps/ephemeris/planets.py when installed; the Keplerian solver
 # is the automatic fallback when this package is absent.
-pyswisseph==2.10.3
+pyswisseph==2.10.3.1
