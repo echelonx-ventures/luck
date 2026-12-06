@@ -113,22 +113,17 @@ jobs:
           pip install -r requirements.txt
           pip install pytest pytest-asyncio pytest-cov httpx
 
-      - name: Run migrations
+      - name: Setup test environment
         run: |
+          cp .env.test.example backend/.env.test
           cd backend
-          LUCK_DATABASE_URL=postgresql+asyncpg://postgres:testpass@localhost:5432/luck_test \
-          LUCK_REDIS_URL=redis://localhost:6379/0 \
-          LUCK_JWT_SECRET=test-secret-key-for-ci-only \
-          LUCK_DEBUG=true \
+          set -a; source .env.test; set +a
           alembic upgrade head
 
       - name: Run tests with coverage
         run: |
           cd backend
-          LUCK_DATABASE_URL=postgresql+asyncpg://postgres:testpass@localhost:5432/luck_test \
-          LUCK_REDIS_URL=redis://localhost:6379/0 \
-          LUCK_JWT_SECRET=test-secret-key-for-ci-only \
-          LUCK_DEBUG=true \
+          set -a; source .env.test; set +a
           python -m pytest --cov=./ --cov-report=xml --cov-report=term-missing -v
 
       - name: Upload coverage
@@ -318,34 +313,40 @@ jobs:
           cd backend
           pip install -r requirements.txt
 
+      - name: Setup test environment
+        run: |
+          cp .env.test.example backend/.env.test
+          cd backend
+          set -a; source .env.test; set +a
+
       - name: Run migrations forward
         run: |
           cd backend
-          LUCK_DATABASE_URL=postgresql+asyncpg://postgres:testpass@localhost:5432/luck_test \
+          set -a; source .env.test; set +a
           alembic upgrade head
 
       - name: Verify schema
         run: |
           cd backend
-          LUCK_DATABASE_URL=postgresql+asyncpg://postgres:testpass@localhost:5432/luck_test \
+          set -a; source .env.test; set +a
           alembic current
 
       - name: Test rollback (down 1)
         run: |
           cd backend
-          LUCK_DATABASE_URL=postgresql+asyncpg://postgres:testpass@localhost:5432/luck_test \
+          set -a; source .env.test; set +a
           alembic downgrade -1
 
       - name: Test rollback (down to base)
         run: |
           cd backend
-          LUCK_DATABASE_URL=postgresql+asyncpg://postgres:testpass@localhost:5432/luck_test \
+          set -a; source .env.test; set +a
           alembic downgrade base
 
       - name: Run migrations forward again
         run: |
           cd backend
-          LUCK_DATABASE_URL=postgresql+asyncpg://postgres:testpass@localhost:5432/luck_test \
+          set -a; source .env.test; set +a
           alembic upgrade head
 
   # ═══════════════════════════════════════════
