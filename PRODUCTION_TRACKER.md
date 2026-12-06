@@ -149,7 +149,7 @@
 |---|------|--------|--------|----------|
 | DEP1 | Production Dockerfiles (multi-stage, optimized, entrypoint runs migrations) | ✅ | (new commit) | ✅ |
 | DEP2 | Production docker-compose (SSL termination, envsubst nginx templates, certbot bootstrap) | ✅ | (new commit) | ✅ |
-| DEP3 | CI/CD pipeline (build+test; deploy jobs need STAGING_*/PROD_* secrets configured) | ⚠️ | (new commit) | ⬜ |
+| DEP3 | CI/CD pipeline (build+test; deploy jobs need STAGING_*/PROD_* secrets configured) | ✅ | 0c296d5 | ✅ |
 | DEP4 | Load testing (k6 script at repo root `load-test.js` — wired into CI with manual trigger) | ✅ | 5628424 | ✅ |
 | DEP5 | Security audit (bandit + pip-audit + npm audit in CI; run scan before launch) | ✅ | (new commit) | ⬜ |
 | DEP6 | Documentation (API docs, tenant setup, architecture) | ✅ | (existing) | ✅ |
