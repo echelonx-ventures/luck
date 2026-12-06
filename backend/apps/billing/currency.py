@@ -4,10 +4,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
+from apps.billing.models import Currency, ExchangeRate
 from sqlalchemy import and_, desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from apps.billing.models import Currency, ExchangeRate
 
 
 @dataclass
@@ -124,7 +123,7 @@ class CurrencyService:
                     ExchangeRate.base_currency == from_currency,
                     ExchangeRate.target_currency == to_currency,
                     ExchangeRate.date <= date,
-                    ExchangeRate.is_active == True,
+                    ExchangeRate.is_active,
                 )
             ).order_by(desc(ExchangeRate.date)).limit(1)
         )
@@ -247,7 +246,7 @@ class CurrencyService:
             .where(
                 and_(
                     ExchangeRate.base_currency == base_currency,
-                    ExchangeRate.is_active == True,
+                    ExchangeRate.is_active,
                 )
             )
             .group_by(ExchangeRate.target_currency)
@@ -264,7 +263,7 @@ class CurrencyService:
                     ExchangeRate.base_currency == base_currency,
                 )
             )
-            .where(ExchangeRate.is_active == True)
+            .where(ExchangeRate.is_active)
             .order_by(ExchangeRate.target_currency)
             .limit(limit)
         )
@@ -279,9 +278,15 @@ class CurrencyService:
         """Convert all invoice amounts to target currency."""
         date = date or invoice.invoice_date
 
-        subtotal_converted = await self.convert(invoice.subtotal, invoice.currency, target_currency, date)
-        tax_converted = await self.convert(invoice.tax, invoice.currency, target_currency, date)
-        total_converted = await self.convert(invoice.total, invoice.currency, target_currency, date)
+        subtotal_converted = await self.convert(
+            invoice.subtotal, invoice.currency, target_currency, date
+        )
+        tax_converted = await self.convert(
+            invoice.tax, invoice.currency, target_currency, date
+        )
+        total_converted = await self.convert(
+            invoice.total, invoice.currency, target_currency, date
+        )
 
         return {
             "original_currency": invoice.currency.value,

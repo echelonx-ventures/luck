@@ -39,33 +39,100 @@ DEFAULT_TAX_RATES: dict[str, list[TaxRate]] = {
         TaxRate(rate=Decimal("0.05"), tax_type="vat", country="GB", description="Reduced VAT 5%"),
     ],
     "DE": [  # Germany - VAT
-        TaxRate(rate=Decimal("0.19"), tax_type="vat", country="DE", description="Standard VAT 19%"),
-        TaxRate(rate=Decimal("0.07"), tax_type="vat", country="DE", description="Reduced VAT 7%"),
+        TaxRate(
+            rate=Decimal("0.19"),
+            tax_type="vat",
+            country="DE",
+            description="Standard VAT 19%",
+        ),
+        TaxRate(
+            rate=Decimal("0.07"),
+            tax_type="vat",
+            country="DE",
+            description="Reduced VAT 7%",
+        ),
     ],
     "FR": [  # France - VAT
-        TaxRate(rate=Decimal("0.20"), tax_type="vat", country="FR", description="Standard VAT 20%"),
-        TaxRate(rate=Decimal("0.10"), tax_type="vat", country="FR", description="Reduced VAT 10%"),
-        TaxRate(rate=Decimal("0.055"), tax_type="vat", country="FR", description="Super reduced VAT 5.5%"),
+        TaxRate(
+            rate=Decimal("0.20"),
+            tax_type="vat",
+            country="FR",
+            description="Standard VAT 20%",
+        ),
+        TaxRate(
+            rate=Decimal("0.10"),
+            tax_type="vat",
+            country="FR",
+            description="Reduced VAT 10%",
+        ),
+        TaxRate(
+            rate=Decimal("0.055"),
+            tax_type="vat",
+            country="FR",
+            description="Super reduced VAT 5.5%",
+        ),
     ],
     "US": [  # US - Sales Tax (varies by state)
-        TaxRate(rate=Decimal("0.00"), tax_type="sales_tax", country="US", description="No tax (default)"),
+        TaxRate(
+            rate=Decimal("0.00"),
+            tax_type="sales_tax",
+            country="US",
+            description="No tax (default)",
+        ),
     ],
     "CA": [  # Canada - GST/HST
-        TaxRate(rate=Decimal("0.05"), tax_type="gst", country="CA", description="Federal GST 5%"),
-        TaxRate(rate=Decimal("0.13"), tax_type="hst", country="CA", region="ON", description="HST Ontario 13%"),
-        TaxRate(rate=Decimal("0.15"), tax_type="hst", country="CA", region="NS,NB,NL,PE", description="HST Atlantic 15%"),
+        TaxRate(
+            rate=Decimal("0.05"),
+            tax_type="gst",
+            country="CA",
+            description="Federal GST 5%",
+        ),
+        TaxRate(
+            rate=Decimal("0.13"),
+            tax_type="hst",
+            country="CA",
+            region="ON",
+            description="HST Ontario 13%",
+        ),
+        TaxRate(
+            rate=Decimal("0.15"),
+            tax_type="hst",
+            country="CA",
+            region="NS,NB,NL,PE",
+            description="HST Atlantic 15%",
+        ),
     ],
     "AU": [  # Australia - GST
-        TaxRate(rate=Decimal("0.10"), tax_type="gst", country="AU", description="GST 10%"),
+        TaxRate(
+            rate=Decimal("0.10"),
+            tax_type="gst",
+            country="AU",
+            description="GST 10%",
+        ),
     ],
     "SG": [  # Singapore - GST
-        TaxRate(rate=Decimal("0.09"), tax_type="gst", country="SG", description="GST 9%"),
+        TaxRate(
+            rate=Decimal("0.09"),
+            tax_type="gst",
+            country="SG",
+            description="GST 9%",
+        ),
     ],
     "AE": [  # UAE - VAT
-        TaxRate(rate=Decimal("0.05"), tax_type="vat", country="AE", description="VAT 5%"),
+        TaxRate(
+            rate=Decimal("0.05"),
+            tax_type="vat",
+            country="AE",
+            description="VAT 5%",
+        ),
     ],
     "ZA": [  # South Africa - VAT
-        TaxRate(rate=Decimal("0.15"), tax_type="vat", country="ZA", description="VAT 15%"),
+        TaxRate(
+            rate=Decimal("0.15"),
+            tax_type="vat",
+            country="ZA",
+            description="VAT 15%",
+        ),
     ],
 }
 
@@ -124,7 +191,7 @@ class TaxService:
         tax_amount = (subtotal * applied_rate.rate).quantize(Decimal("0.01"))
         total = subtotal + tax_amount
 
-        # Build breakdown
+        # Build breakdown dict for potential debugging
         breakdown = {
             "subtotal": str(subtotal),
             "tax_rate": str(applied_rate.rate),
@@ -139,6 +206,7 @@ class TaxService:
         if tenant.tax_number:
             breakdown["tax_number"] = tenant.tax_number
 
+        # Use the breakdown to construct the return value
         return TaxBreakdown(
             subtotal=subtotal,
             tax_amount=tax_amount,
@@ -158,7 +226,7 @@ class TaxService:
         if is_interstate:
             # IGST (Integrated GST) for inter-state
             igst_amount = (subtotal * gst_rate).quantize(Decimal("0.01"))
-            breakdown = {
+            _breakdown = {
                 "subtotal": str(subtotal),
                 "gst_type": "igst",
                 "igst_rate": str(gst_rate),
@@ -167,11 +235,19 @@ class TaxService:
                 "country": "IN",
                 "tax_number": tenant.tax_number,
             }
+            # _breakdown kept for documentation/debugging
             return TaxBreakdown(
                 subtotal=subtotal,
                 tax_amount=igst_amount,
                 total=subtotal + igst_amount,
-                rates=[TaxRate(rate=gst_rate, tax_type="igst", country="IN", description=f"IGST {gst_rate*100}%")],
+                rates=[
+                    TaxRate(
+                        rate=gst_rate,
+                        tax_type="igst",
+                        country="IN",
+                        description=f"IGST {gst_rate * 100}%",
+                    )
+                ],
                 tax_number=tenant.tax_number,
             )
         else:
@@ -181,7 +257,7 @@ class TaxService:
             sgst_amount = (subtotal * half_rate).quantize(Decimal("0.01"))
             total_tax = cgst_amount + sgst_amount
 
-            breakdown = {
+            _breakdown = {
                 "subtotal": str(subtotal),
                 "gst_type": "cgst_sgst",
                 "cgst_rate": str(half_rate),
@@ -193,13 +269,26 @@ class TaxService:
                 "country": "IN",
                 "tax_number": tenant.tax_number,
             }
+            # _breakdown kept for documentation/debugging
             return TaxBreakdown(
                 subtotal=subtotal,
                 tax_amount=total_tax,
                 total=subtotal + total_tax,
                 rates=[
-                    TaxRate(rate=half_rate, tax_type="cgst", country="IN", region=tenant.state, description=f"CGST {half_rate*100}%"),
-                    TaxRate(rate=half_rate, tax_type="sgst", country="IN", region=tenant.state, description=f"SGST {half_rate*100}%"),
+                    TaxRate(
+                        rate=half_rate,
+                        tax_type="cgst",
+                        country="IN",
+                        region=tenant.state,
+                        description=f"CGST {half_rate * 100}%",
+                    ),
+                    TaxRate(
+                        rate=half_rate,
+                        tax_type="sgst",
+                        country="IN",
+                        region=tenant.state,
+                        description=f"SGST {half_rate * 100}%",
+                    ),
                 ],
                 tax_number=tenant.tax_number,
             )
@@ -217,7 +306,7 @@ class TaxService:
         vat_amount = (subtotal * applied_rate).quantize(Decimal("0.01"))
         total = subtotal + vat_amount
 
-        breakdown = {
+        _breakdown = {
             "subtotal": str(subtotal),
             "vat_rate": str(applied_rate),
             "vat_amount": str(vat_amount),
@@ -226,12 +315,19 @@ class TaxService:
             "tax_number": tenant.tax_number,  # VAT ID
             "reverse_charge": tenant.tax_number is not None,  # B2B reverse charge
         }
-
+        # _breakdown kept for documentation/debugging
         return TaxBreakdown(
             subtotal=subtotal,
             tax_amount=vat_amount,
             total=total,
-            rates=[TaxRate(rate=applied_rate, tax_type="vat", country=tenant.country or "EU", description=f"VAT {applied_rate*100}%")],
+            rates=[
+                TaxRate(
+                    rate=applied_rate,
+                    tax_type="vat",
+                    country=tenant.country or "EU",
+                    description=f"VAT {applied_rate * 100}%",
+                )
+            ],
             tax_number=tenant.tax_number,
         )
 

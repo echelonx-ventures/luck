@@ -1,13 +1,19 @@
 """SQLAlchemy models for authentication."""
 
+from __future__ import annotations
+
 from datetime import UTC, datetime
 from enum import Enum
-
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from typing import TYPE_CHECKING
 
 from core.database import Base
 from core.pii_encryption import EncryptedString
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+if TYPE_CHECKING:
+    from apps.ai_chat.models import ChatSession
+    from apps.reports.models import ReportJob
 
 
 # Import dependent models at runtime to register them in SQLAlchemy's class registry
@@ -76,13 +82,17 @@ class User(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     # PII fields encrypted at rest
-    email: Mapped[str] = mapped_column(EncryptedString(255), unique=True, nullable=False, index=True)
+    email: Mapped[str] = mapped_column(
+        EncryptedString(255), unique=True, nullable=False, index=True
+    )
     name: Mapped[str] = mapped_column(EncryptedString(255), nullable=False)
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(50), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_superuser: Mapped[bool] = mapped_column(Boolean, default=False)
-    tenant_id: Mapped[int] = mapped_column(Integer, ForeignKey("tenants.id", ondelete="SET NULL"), nullable=True, index=True)
+    tenant_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("tenants.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     # Password reset fields (token is already a hash, not PII)
     reset_token: Mapped[str] = mapped_column(String(128), nullable=True, index=True)
     reset_token_expires_at: Mapped[datetime] = mapped_column(
@@ -112,9 +122,15 @@ class RefreshToken(Base):
     __tablename__ = "refresh_tokens"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    token_hash: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    token_hash: Mapped[str] = mapped_column(
+        String(255), nullable=False, unique=True, index=True
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )

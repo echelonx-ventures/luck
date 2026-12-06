@@ -3,8 +3,6 @@
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
-
 from apps.billing.models import (
     BillingInterval,
     Currency,
@@ -12,6 +10,7 @@ from apps.billing.models import (
     PaymentStatus,
     SubscriptionStatus,
 )
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # =============================================================================
 # Billing Plan Schemas
@@ -270,8 +269,13 @@ class PaymentBase(BaseModel):
     stripe_refund_id: str | None = None
     # Dispute / Chargeback
     dispute_id: str | None = None
-    dispute_status: str | None = None  # warning_needs_response, warning_under_review, warning_closed, needs_response, under_review, charge_refunded, won, lost
-    dispute_reason: str | None = None  # fraudulent, unrecognized, duplicate, subscription_canceled, product_unacceptable, product_not_received, credit_not_processed, general
+    dispute_status: str | None = None
+    # dispute_status values: warning_needs_response, warning_under_review,
+    # warning_closed, needs_response, under_review, charge_refunded, won, lost
+    dispute_reason: str | None = None
+    # dispute_reason values: fraudulent, unrecognized, duplicate,
+    # subscription_canceled, product_unacceptable, product_not_received,
+    # credit_not_processed, general
     dispute_amount: Decimal | None = Field(default=None, ge=0, decimal_places=2)
     dispute_currency: Currency | None = None
     dispute_initiated_at: datetime | None = None

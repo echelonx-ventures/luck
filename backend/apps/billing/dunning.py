@@ -3,10 +3,9 @@
 from datetime import UTC, datetime, timedelta
 from enum import Enum as PyEnum
 
+from apps.billing.models import Invoice, InvoiceStatus, Subscription, SubscriptionStatus
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from apps.billing.models import Invoice, InvoiceStatus, Subscription, SubscriptionStatus
 
 
 class DunningStage(PyEnum):
@@ -137,7 +136,10 @@ class DunningService:
             select(Subscription).where(Subscription.id == invoice.subscription_id)
         )
         subscription = result.scalar_one_or_none()
-        if subscription and subscription.status not in (SubscriptionStatus.canceled, SubscriptionStatus.paused):
+        if subscription and subscription.status not in (
+            SubscriptionStatus.canceled,
+            SubscriptionStatus.paused,
+        ):
             subscription.status = SubscriptionStatus.canceled
             subscription.canceled_at = datetime.now(UTC)
             subscription.cancellation_reason = f"Payment failed after dunning: {reason}"

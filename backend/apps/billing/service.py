@@ -6,15 +6,6 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import stripe
-from sqlalchemy import and_, func, select
-from sqlalchemy.ext.asyncio import AsyncSession
-from stripe import Event as StripeEvent
-from stripe import Invoice as StripeInvoice
-from stripe import PaymentIntent as StripePaymentIntent
-from stripe import Subscription as StripeSubscription
-from stripe.billing_portal import Session as StripePortalSession
-from stripe.checkout import Session as StripeCheckoutSession
-
 from apps.auth.models import User
 from apps.billing.currency import CurrencyService
 from apps.billing.dunning import DunningService
@@ -35,6 +26,14 @@ from apps.billing.tax import DEFAULT_TAX_RATES, tax_service
 from apps.email.service import EmailService
 from apps.tenant.models import Tenant
 from core.config import settings
+from sqlalchemy import and_, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from stripe import Event as StripeEvent
+from stripe import Invoice as StripeInvoice
+from stripe import PaymentIntent as StripePaymentIntent
+from stripe import Subscription as StripeSubscription
+from stripe.billing_portal import Session as StripePortalSession
+from stripe.checkout import Session as StripeCheckoutSession
 
 logger = logging.getLogger(__name__)
 
@@ -120,13 +119,31 @@ class StripeBillingService:
             plan.description = product.description
             plan.amount = Decimal(price.unit_amount or 0) / 100
             plan.currency = Currency(price.currency.upper())
-            plan.interval = BillingInterval(price.recurring.interval) if price.recurring else BillingInterval.month
-            plan.interval_count = price.recurring.interval_count if price.recurring else 1
-            plan.features = product.metadata.get("features", {}) if product.metadata else {}
+            plan.interval = (
+                BillingInterval(price.recurring.interval)
+                if price.recurring
+                else BillingInterval.month
+            )
+            plan.interval_count = (
+                price.recurring.interval_count if price.recurring else 1
+            )
+            plan.features = (
+                product.metadata.get("features", {}) if product.metadata else {}
+            )
             plan.is_active = product.active
-            plan.is_public = product.metadata.get("is_public", "true").lower() == "true"
-            plan.sort_order = int(product.metadata.get("sort_order", "0")) if product.metadata else 0
-            plan.trial_period_days = product.metadata.get("trial_period_days") if product.metadata else None
+            plan.is_public = (
+                product.metadata.get("is_public", "true").lower() == "true"
+                if product.metadata
+                else True
+            )
+            plan.sort_order = (
+                int(product.metadata.get("sort_order", "0"))
+                if product.metadata
+                else 0
+            )
+            plan.trial_period_days = (
+                product.metadata.get("trial_period_days") if product.metadata else None
+            )
 
             plans.append(plan)
 
@@ -311,7 +328,11 @@ class StripeBillingService:
         # Update invoice fields
         invoice.stripe_payment_intent_id = stripe_invoice.payment_intent
         invoice.number = stripe_invoice.number or f"INV-{stripe_invoice.id}"
-        invoice.status = InvoiceStatus(stripe_invoice.status) if stripe_invoice.status else InvoiceStatus.draft
+        invoice.status = (
+            InvoiceStatus(stripe_invoice.status)
+            if stripe_invoice.status
+            else InvoiceStatus.draft
+        )
         invoice.subtotal = Decimal(stripe_invoice.subtotal or 0) / 100
         invoice.tax = Decimal(stripe_invoice.tax or 0) / 100
         invoice.total = Decimal(stripe_invoice.total or 0) / 100
@@ -325,15 +346,27 @@ class StripeBillingService:
         invoice.invoice_date = datetime.fromtimestamp(
             stripe_invoice.created, tz=UTC
         )
-        invoice.due_date = datetime.fromtimestamp(
-            stripe_invoice.due_date, tz=UTC
-        ) if stripe_invoice.due_date else None
-        invoice.paid_at = datetime.fromtimestamp(
-            stripe_invoice.status_transitions.paid_at, tz=UTC
-        ) if stripe_invoice.status_transitions and stripe_invoice.status_transitions.paid_at else None
-        invoice.voided_at = datetime.fromtimestamp(
-            stripe_invoice.status_transitions.voided_at, tz=UTC
-        ) if stripe_invoice.status_transitions and stripe_invoice.status_transitions.voided_at else None
+        invoice.due_date = (
+            datetime.fromtimestamp(stripe_invoice.due_date, tz=UTC)
+            if stripe_invoice.due_date
+            else None
+        )
+        invoice.paid_at = (
+            datetime.fromtimestamp(
+                stripe_invoice.status_transitions.paid_at, tz=UTC
+            )
+            if stripe_invoice.status_transitions
+            and stripe_invoice.status_transitions.paid_at
+            else None
+        )
+        invoice.voided_at = (
+            datetime.fromtimestamp(
+                stripe_invoice.status_transitions.voided_at, tz=UTC
+            )
+            if stripe_invoice.status_transitions
+            and stripe_invoice.status_transitions.voided_at
+            else None
+        )
         invoice.hosted_invoice_url = stripe_invoice.hosted_invoice_url
         invoice.invoice_pdf = stripe_invoice.invoice_pdf
         invoice.attempt_count = stripe_invoice.attempt_count or 0
@@ -392,14 +425,32 @@ class StripeBillingService:
         payment.amount = Decimal(stripe_payment_intent.amount or 0) / 100
         payment.currency = Currency(stripe_payment_intent.currency.upper())
         payment.status = PaymentStatus(stripe_payment_intent.status)
-        payment.payment_method_type = stripe_payment_intent.payment_method_types[0] if stripe_payment_intent.payment_method_types else None
-        payment.payment_method_details = stripe_payment_intent.payment_method_details or {}
-        payment.receipt_url = stripe_payment_intent.charges.data[0].receipt_url if stripe_payment_intent.charges.data else None
+        payment.payment_method_type = (
+            stripe_payment_intent.payment_method_types[0]
+            if stripe_payment_intent.payment_method_types
+            else None
+        )
+        payment.payment_method_details = (
+            stripe_payment_intent.payment_method_details or {}
+        )
+        payment.receipt_url = (
+            stripe_payment_intent.charges.data[0].receipt_url
+            if stripe_payment_intent.charges.data
+            else None
+        )
         payment.processed_at = datetime.fromtimestamp(
             stripe_payment_intent.created, tz=UTC
         )
-        payment.failure_code = stripe_payment_intent.last_payment_error.code if stripe_payment_intent.last_payment_error else None
-        payment.failure_message = stripe_payment_intent.last_payment_error.message if stripe_payment_intent.last_payment_error else None
+        payment.failure_code = (
+            stripe_payment_intent.last_payment_error.code
+            if stripe_payment_intent.last_payment_error
+            else None
+        )
+        payment.failure_message = (
+            stripe_payment_intent.last_payment_error.message
+            if stripe_payment_intent.last_payment_error
+            else None
+        )
 
         await self.session.flush()
         return payment
@@ -421,7 +472,10 @@ class StripeBillingService:
         timestamp = timestamp or datetime.now(UTC)
 
         # Determine billing period
-        period_start = subscription.current_period_start or timestamp.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        period_start = (
+            subscription.current_period_start
+            or timestamp.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        )
         # Calculate period end based on interval
         if subscription.plan and subscription.plan.interval == BillingInterval.month:
             if period_start.month == 12:
@@ -504,7 +558,9 @@ class StripeBillingService:
                 gst_rate=tax_rate or Decimal("0.18"),
                 is_interstate=is_interstate,
             )
-        elif tenant.country in ("GB", "DE", "FR", "AE", "ZA") or (tenant.country and tenant.country in DEFAULT_TAX_RATES):
+        elif tenant.country in ("GB", "DE", "FR", "AE", "ZA") or (
+            tenant.country and tenant.country in DEFAULT_TAX_RATES
+        ):
             # EU/UK VAT calculation
             breakdown = tax_service.calculate_vat_eu(
                 subtotal=subtotal,
@@ -658,9 +714,13 @@ class StripeBillingService:
     def _get_billing_url(self, tenant: Tenant) -> str:
         """Get billing dashboard URL for tenant."""
         # In production, this would come from tenant settings or config
-        return f"https://app.luck.example.com/billing?tenant={tenant.id}"
+        return (
+            f"https://app.luck.example.com/billing?tenant={tenant.id}"
+        )
 
-    async def _send_invoice_created_email(self, invoice: Invoice, subscription: Subscription) -> None:
+    async def _send_invoice_created_email(
+        self, invoice: Invoice, subscription: Subscription
+    ) -> None:
         """Send invoice created email."""
         try:
             result = await self.session.execute(
@@ -699,7 +759,9 @@ class StripeBillingService:
         except Exception as e:
             logger.warning(f"Failed to send invoice created email: {e}")
 
-    async def _send_payment_failed_email(self, invoice: Invoice, failure_reason: str, next_retry_date: str) -> None:
+    async def _send_payment_failed_email(
+        self, invoice: Invoice, failure_reason: str, next_retry_date: str
+    ) -> None:
         """Send payment failed email."""
         try:
             result = await self.session.execute(
@@ -755,7 +817,11 @@ class StripeBillingService:
 
             formatted_total = f"{invoice.currency.value.upper()} {invoice.total:,.2f}"
             payment_method = payment.payment_method_type or "Card"
-            payment_date = payment.processed_at.strftime("%B %d, %Y") if payment.processed_at else "Today"
+            payment_date = (
+                payment.processed_at.strftime("%B %d, %Y")
+                if payment.processed_at
+                else "Today"
+            )
 
             await email_service.send_payment_succeeded(
                 to=user.email,
@@ -769,7 +835,9 @@ class StripeBillingService:
         except Exception as e:
             logger.warning(f"Failed to send payment succeeded email: {e}")
 
-    async def _send_subscription_created_email(self, subscription: Subscription, plan: BillingPlan) -> None:
+    async def _send_subscription_created_email(
+        self, subscription: Subscription, plan: BillingPlan
+    ) -> None:
         """Send subscription created email."""
         try:
             result = await self.session.execute(
@@ -794,7 +862,11 @@ class StripeBillingService:
                 billing_interval = f"Every {plan.interval_count} {plan.interval.value}(s)"
 
             formatted_amount = f"{plan.currency.value.upper()} {plan.amount:,.2f}"
-            next_billing_date = subscription.current_period_end.strftime("%B %d, %Y") if subscription.current_period_end else "N/A"
+            next_billing_date = (
+                subscription.current_period_end.strftime("%B %d, %Y")
+                if subscription.current_period_end
+                else "N/A"
+            )
 
             await email_service.send_subscription_created(
                 to=user.email,
@@ -808,7 +880,9 @@ class StripeBillingService:
         except Exception as e:
             logger.warning(f"Failed to send subscription created email: {e}")
 
-    async def _send_subscription_canceled_email(self, subscription: Subscription, plan: BillingPlan) -> None:
+    async def _send_subscription_canceled_email(
+        self, subscription: Subscription, plan: BillingPlan
+    ) -> None:
         """Send subscription canceled email."""
         try:
             result = await self.session.execute(
@@ -828,8 +902,16 @@ class StripeBillingService:
             email_service = self._get_email_service()
             billing_url = self._get_billing_url(tenant)
 
-            canceled_date = subscription.canceled_at.strftime("%B %d, %Y") if subscription.canceled_at else "Today"
-            access_until = subscription.current_period_end.strftime("%B %d, %Y") if subscription.current_period_end else "N/A"
+            canceled_date = (
+                subscription.canceled_at.strftime("%B %d, %Y")
+                if subscription.canceled_at
+                else "Today"
+            )
+            access_until = (
+                subscription.current_period_end.strftime("%B %d, %Y")
+                if subscription.current_period_end
+                else "N/A"
+            )
 
             await email_service.send_subscription_canceled(
                 to=user.email,
@@ -843,7 +925,9 @@ class StripeBillingService:
         except Exception as e:
             logger.warning(f"Failed to send subscription canceled email: {e}")
 
-    async def _send_subscription_renewed_email(self, subscription: Subscription, plan: BillingPlan) -> None:
+    async def _send_subscription_renewed_email(
+        self, subscription: Subscription, plan: BillingPlan
+    ) -> None:
         """Send subscription renewed email."""
         try:
             result = await self.session.execute(
@@ -868,9 +952,21 @@ class StripeBillingService:
                 billing_interval = f"Every {plan.interval_count} {plan.interval.value}(s)"
 
             formatted_amount = f"{plan.currency.value.upper()} {plan.amount:,.2f}"
-            period_start = subscription.current_period_start.strftime("%B %d, %Y") if subscription.current_period_start else "N/A"
-            period_end = subscription.current_period_end.strftime("%B %d, %Y") if subscription.current_period_end else "N/A"
-            next_renewal_date = subscription.current_period_end.strftime("%B %d, %Y") if subscription.current_period_end else "N/A"
+            period_start = (
+                subscription.current_period_start.strftime("%B %d, %Y")
+                if subscription.current_period_start
+                else "N/A"
+            )
+            period_end = (
+                subscription.current_period_end.strftime("%B %d, %Y")
+                if subscription.current_period_end
+                else "N/A"
+            )
+            next_renewal_date = (
+                subscription.current_period_end.strftime("%B %d, %Y")
+                if subscription.current_period_end
+                else "N/A"
+            )
 
             await email_service.send_subscription_renewed(
                 to=user.email,
@@ -1049,9 +1145,13 @@ class StripeBillingService:
 
         # Check if subscription was canceled
         was_canceled = False
-        if subscription and subscription.status != SubscriptionStatus.canceled:
-            if sub_data.get("status") == "canceled":
-                was_canceled = True
+        is_canceled = (
+            subscription
+            and subscription.status != SubscriptionStatus.canceled
+            and sub_data.get("status") == "canceled"
+        )
+        if is_canceled:
+            was_canceled = True
 
         await self._sync_subscription_from_stripe(sub_data)
 
@@ -1164,7 +1264,10 @@ class StripeBillingService:
 
             # Send payment succeeded email
             result = await self.session.execute(
-                select(Payment).where(Payment.invoice_id == invoice.id, Payment.status == PaymentStatus.succeeded)
+                select(Payment).where(
+                    Payment.invoice_id == invoice.id,
+                    Payment.status == PaymentStatus.succeeded,
+                )
             )
             payment = result.scalar_one_or_none()
             if payment:
@@ -1180,14 +1283,20 @@ class StripeBillingService:
             await dunning_service.start_dunning(invoice)
 
             # Send payment failed email
-            failure_reason = inv_data.get("last_payment_error", {}).get("message", "Payment failed")
+            failure_reason = inv_data.get("last_payment_error", {}).get(
+                "message", "Payment failed"
+            )
             next_retry = inv_data.get("next_payment_attempt")
-            next_retry_date = datetime.fromtimestamp(next_retry, tz=UTC).strftime("%B %d, %Y") if next_retry else "Soon"
+            next_retry_date = (
+                datetime.fromtimestamp(next_retry, tz=UTC).strftime("%B %d, %Y")
+                if next_retry
+                else "Soon"
+            )
             await self._send_payment_failed_email(invoice, failure_reason, next_retry_date)
 
     async def _sync_invoice_from_stripe_data(self, stripe_inv: dict) -> Invoice | None:
         """Sync invoice from Stripe data."""
-        stripe_inv_id = stripe_inv["id"]
+        _stripe_inv_id = stripe_inv["id"]
         subscription_id = stripe_inv.get("subscription")
 
         if not subscription_id:
@@ -1257,13 +1366,14 @@ class StripeBillingService:
                 payment.refunded_at = datetime.now(UTC)
                 payment.refund_amount = Decimal(charge_data.get("amount_refunded", 0)) / 100
                 payment.refund_reason = charge_data.get("refund_reason")
-                payment.stripe_refund_id = charge_data.get("refunds", {}).get("data", [{}])[0].get("id") if charge_data.get("refunds") else None
+                refunds_data = charge_data.get("refunds", {}).get("data", [])
+                payment.stripe_refund_id = refunds_data[0].get("id") if refunds_data else None
                 await self.session.flush()
 
     async def _handle_dispute_created(self, event_data: dict) -> None:
         """Handle dispute created webhook."""
         dispute_data = event_data["data"]["object"]
-        charge_id = dispute_data.get("charge")
+        _charge_id = dispute_data.get("charge")
         payment_intent_id = dispute_data.get("payment_intent")
 
         if payment_intent_id:
@@ -1277,14 +1387,23 @@ class StripeBillingService:
                 payment.dispute_status = dispute_data.get("status")
                 payment.dispute_reason = dispute_data.get("reason")
                 payment.dispute_amount = Decimal(dispute_data.get("amount", 0)) / 100
-                payment.dispute_currency = Currency(dispute_data.get("currency", "usd").upper())
+                payment.dispute_currency = Currency(
+                    dispute_data.get("currency", "usd").upper()
+                )
                 payment.dispute_initiated_at = datetime.fromtimestamp(
                     dispute_data.get("created", 0), tz=UTC
                 )
-                payment.dispute_evidence_due_by = datetime.fromtimestamp(
-                    dispute_data.get("evidence_details", {}).get("due_by", 0), tz=UTC
-                ) if dispute_data.get("evidence_details", {}).get("due_by") else None
-                payment.dispute_evidence_submitted = dispute_data.get("evidence_details", {}).get("has_evidence", False)
+                evidence_due_by = (
+                    dispute_data.get("evidence_details", {}).get("due_by")
+                )
+                payment.dispute_evidence_due_by = (
+                    datetime.fromtimestamp(evidence_due_by, tz=UTC)
+                    if evidence_due_by
+                    else None
+                )
+                payment.dispute_evidence_submitted = dispute_data.get(
+                    "evidence_details", {}
+                ).get("has_evidence", False)
                 await self.session.flush()
 
     async def _handle_dispute_updated(self, event_data: dict) -> None:
@@ -1300,10 +1419,16 @@ class StripeBillingService:
 
             if payment:
                 payment.dispute_status = dispute_data.get("status")
-                payment.dispute_evidence_submitted = dispute_data.get("evidence_details", {}).get("has_evidence", False)
-                payment.dispute_evidence_due_by = datetime.fromtimestamp(
-                    dispute_data.get("evidence_details", {}).get("due_by", 0), tz=UTC
-                ) if dispute_data.get("evidence_details", {}).get("due_by") else None
+                evidence_details = dispute_data.get("evidence_details", {})
+                payment.dispute_evidence_submitted = evidence_details.get(
+                    "has_evidence", False
+                )
+                evidence_due_by = evidence_details.get("due_by")
+                payment.dispute_evidence_due_by = (
+                    datetime.fromtimestamp(evidence_due_by, tz=UTC)
+                    if evidence_due_by
+                    else None
+                )
                 await self.session.flush()
 
     async def _handle_dispute_closed(self, event_data: dict) -> None:

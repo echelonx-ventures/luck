@@ -2,9 +2,6 @@
 
 from datetime import UTC, datetime
 
-from sqlalchemy import and_, func, select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from apps.billing.middleware import check_feature_access
 from apps.billing.models import (
     BillingInterval,
@@ -13,6 +10,8 @@ from apps.billing.models import (
     UsageRecord,
 )
 from apps.tenant.models import Tenant
+from sqlalchemy import and_, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class UsageTracker:
@@ -71,7 +70,10 @@ class UsageTracker:
         timestamp = timestamp or datetime.now(UTC)
 
         # Determine billing period
-        period_start = subscription.current_period_start or timestamp.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        period_start = (
+            subscription.current_period_start
+            or timestamp.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        )
         if subscription.plan and subscription.plan.interval == BillingInterval.month:
             if period_start.month == 12:
                 period_end = period_start.replace(year=period_start.year + 1, month=1)
@@ -121,7 +123,12 @@ class UsageTracker:
 
         # Default to current period
         if not period_start:
-            period_start = subscription.current_period_start or datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            period_start = (
+                subscription.current_period_start
+                or datetime.now(UTC).replace(
+                    day=1, hour=0, minute=0, second=0, microsecond=0
+                )
+            )
         if not period_end:
             period_end = subscription.current_period_end or datetime.now(UTC)
 
@@ -175,7 +182,7 @@ class UsageTracker:
         Returns:
             tuple: (allowed, usage_record) - allowed is False if limit exceeded
         """
-        allowed, current, limit = await self.check_limit(tenant, metric_name)
+        allowed, _current, _limit = await self.check_limit(tenant, metric_name)
 
         if not allowed:
             return False, None

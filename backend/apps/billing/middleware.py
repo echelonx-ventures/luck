@@ -1,16 +1,15 @@
 """Billing feature access middleware for plan-gated features."""
 
 
-from fastapi import Depends, HTTPException, status
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
-
 from apps.auth.dependencies import get_current_user
 from apps.auth.models import User
 from apps.billing.models import Subscription, SubscriptionStatus
 from apps.tenant.models import Tenant
 from core.database import get_db
+from fastapi import Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 
 class FeatureAccess:
@@ -239,7 +238,7 @@ async def require_feature(
             detail="Tenant not found",
         )
 
-    has_access, limit = await check_feature_access(tenant, feature, session)
+    has_access, _limit = await check_feature_access(tenant, feature, session)
 
     if not has_access:
         raise HTTPException(

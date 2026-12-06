@@ -5,9 +5,8 @@ from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
-from jinja2 import Environment, FileSystemLoader, select_autoescape
-
 from apps.billing.models import Currency, Invoice
+from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 
 class InvoicePDFGenerator:
@@ -204,10 +203,27 @@ class InvoicePDFGenerator:
         </div>
         <div class="meta-block">
             <h4>Invoice Details</h4>
-            <p><span class="label">Date:</span> {{ invoice.invoice_date.strftime('%B %d, %Y') }}</p>
-            <p><span class="label">Due Date:</span> {% if invoice.due_date %}{{ invoice.due_date.strftime('%B %d, %Y') }}{% else %}N/A{% endif %}</p>
-            <p><span class="label">Period:</span> {{ invoice.period_start.strftime('%B %d, %Y') }} - {{ invoice.period_end.strftime('%B %d, %Y') }}</p>
-            <p><span class="label">Currency:</span> {{ invoice.currency|upper }}</p>
+            <p>
+                <span class="label">Date:</span>
+                {{ invoice.invoice_date.strftime('%B %d, %Y') }}
+            </p>
+            <p>
+                <span class="label">Due Date:</span>
+                {% if invoice.due_date %}
+                    {{ invoice.due_date.strftime('%B %d, %Y') }}
+                {% else %}
+                    N/A
+                {% endif %}
+            </p>
+            <p>
+                <span class="label">Period:</span>
+                {{ invoice.period_start.strftime('%B %d, %Y') }} -
+                {{ invoice.period_end.strftime('%B %d, %Y') }}
+            </p>
+            <p>
+                <span class="label">Currency:</span>
+                {{ invoice.currency|upper }}
+            </p>
         </div>
     </div>
 
@@ -224,12 +240,23 @@ class InvoicePDFGenerator:
             <tr>
                 <td>
                     <strong>{{ plan.name }}</strong>
-                    {% if plan.description %}<br><small>{{ plan.description }}</small>{% endif %}
-                    <br><small>Billing Period: {{ invoice.period_start.strftime('%B %d, %Y') }} - {{ invoice.period_end.strftime('%B %d, %Y') }}</small>
+                    {% if plan.description %}
+                        <br><small>{{ plan.description }}</small>
+                    {% endif %}
+                    <br>
+                    <small>
+                        Billing Period:
+                        {{ invoice.period_start.strftime('%B %d, %Y') }} -
+                        {{ invoice.period_end.strftime('%B %d, %Y') }}
+                    </small>
                 </td>
                 <td class="text-right">1</td>
-                <td class="text-right">{{ format_currency(invoice.subtotal, invoice.currency) }}</td>
-                <td class="text-right">{{ format_currency(invoice.subtotal, invoice.currency) }}</td>
+                <td class="text-right">
+                    {{ format_currency(invoice.subtotal, invoice.currency) }}
+                </td>
+                <td class="text-right">
+                    {{ format_currency(invoice.subtotal, invoice.currency) }}
+                </td>
             </tr>
         </tbody>
     </table>
@@ -238,17 +265,23 @@ class InvoicePDFGenerator:
         <table>
             <tr>
                 <th>Subtotal</th>
-                <td class="text-right">{{ format_currency(invoice.subtotal, invoice.currency) }}</td>
+                <td class="text-right">
+                    {{ format_currency(invoice.subtotal, invoice.currency) }}
+                </td>
             </tr>
             {% if invoice.tax > 0 %}
             <tr>
                 <th>Tax</th>
-                <td class="text-right">{{ format_currency(invoice.tax, invoice.currency) }}</td>
+                <td class="text-right">
+                    {{ format_currency(invoice.tax, invoice.currency) }}
+                </td>
             </tr>
             {% endif %}
             <tr class="total-row">
                 <th>Total</th>
-                <td class="text-right">{{ format_currency(invoice.total, invoice.currency) }}</td>
+                <td class="text-right">
+                    {{ format_currency(invoice.total, invoice.currency) }}
+                </td>
             </tr>
         </table>
     </div>
@@ -320,8 +353,8 @@ class InvoicePDFGenerator:
         try:
             from weasyprint import CSS, HTML
             from weasyprint.text.fonts import FontConfiguration
-        except ImportError:
-            raise RuntimeError("WeasyPrint is not installed. Run: pip install weasyprint")
+        except ImportError as e:
+            raise RuntimeError("WeasyPrint is not installed. Run: pip install weasyprint") from e
 
         html_content = self.generate_invoice_html(invoice, tenant, plan)
 
@@ -330,7 +363,10 @@ class InvoicePDFGenerator:
         css = CSS(string="""
             @font-face {
                 font-family: 'DejaVu Sans';
-                src: url('https://fonts.gstatic.com/s/dejavusans/v25/0YwdF9Tj3S2uQcM5sffJTBjpKQ.woff2') format('woff2');
+                src: url(
+                    'https://fonts.gstatic.com/s/dejavusans/v25/'
+                    '0YwdF9Tj3S2uQcM5sffJTBjpKQ.woff2'
+                ) format('woff2');
             }
         """, font_config=font_config)
 

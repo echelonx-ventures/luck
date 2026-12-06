@@ -1,11 +1,7 @@
 """Billing API router."""
 
 from datetime import UTC, datetime
-
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from decimal import Decimal
 
 from apps.auth.dependencies import get_current_user, require_admin
 from apps.auth.models import User
@@ -55,6 +51,10 @@ from apps.billing.tax import tax_service
 from apps.tenant.models import Tenant
 from core.config import settings
 from core.database import get_db
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 
 async def get_dunning_service(
@@ -134,9 +134,9 @@ async def list_plans(
     """List all billing plans (admin only)."""
     query = select(BillingPlan)
     if active_only:
-        query = query.where(BillingPlan.is_active == True)
+        query = query.where(BillingPlan.is_active)
     if public_only:
-        query = query.where(BillingPlan.is_public == True)
+        query = query.where(BillingPlan.is_public)
     query = query.order_by(BillingPlan.sort_order, BillingPlan.id)
 
     result = await session.execute(query)
@@ -508,7 +508,7 @@ async def get_invoice_pdf(
         raise HTTPException(
             status_code=status.HTTP_501_NOT_IMPLEMENTED,
             detail=str(e),
-        )
+        ) from e
 
 
 # =============================================================================
@@ -523,9 +523,8 @@ async def list_dunning_invoices(
     current_user: User = Depends(require_admin),
 ):
     """List all invoices currently in dunning (admin only)."""
-    from sqlalchemy import and_, select
-
     from apps.billing.models import Invoice, InvoiceStatus
+    from sqlalchemy import and_, select
 
     result = await session.execute(
         select(Invoice)
@@ -576,9 +575,8 @@ async def retry_invoice_payment(
     current_user: User = Depends(require_admin),
 ):
     """Manually retry payment for an invoice in dunning (admin only)."""
-    from sqlalchemy import select
-
     from apps.billing.models import Invoice, InvoiceStatus
+    from sqlalchemy import select
 
     result = await session.execute(
         select(Invoice).where(Invoice.id == invoice_id)
@@ -615,9 +613,8 @@ async def resolve_dunning_manually(
     dunning_service: DunningService = Depends(get_dunning_service),
 ):
     """Manually resolve dunning for an invoice (mark as paid) (admin only)."""
-    from sqlalchemy import select
-
     from apps.billing.models import Invoice
+    from sqlalchemy import select
 
     result = await session.execute(
         select(Invoice).where(Invoice.id == invoice_id)
@@ -673,7 +670,12 @@ async def get_usage_summary(
     """Get usage summary for current billing period."""
     # Default to current period
     if not period_start:
-        period_start = subscription.current_period_start or datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        period_start = (
+            subscription.current_period_start
+            or datetime.now(UTC).replace(
+                day=1, hour=0, minute=0, second=0, microsecond=0
+            )
+        )
     if not period_end:
         period_end = subscription.current_period_end or datetime.now(UTC)
 
@@ -910,16 +912,16 @@ async def stripe_webhook(
             # No verification in dev
             import json
             event = stripe.Event.construct_from(json.loads(payload), stripe.Event)
-    except stripe.error.SignatureVerificationError:
+    except stripe.error.SignatureVerificationError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid webhook signature",
-        )
+        ) from e
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Webhook error: {e!s}",
-        )
+        ) from e
 
     # Log the event
     webhook_event = await billing_service.log_webhook_event(
@@ -948,7 +950,12 @@ async def list_webhook_events(
     current_user: User = Depends(require_admin),
 ):
     """List webhook events (admin only)."""
-    query = select(WebhookEvent).order_by(WebhookEvent.created_at.desc()).limit(limit).offset(offset)
+    query = (
+        select(WebhookEvent)
+        .order_by(WebhookEvent.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
 
     if processed is not None:
         query = query.where(WebhookEvent.processed == processed)
@@ -1003,7 +1010,13 @@ async def list_all_subscriptions(
     current_user: User = Depends(require_admin),
 ):
     """List all subscriptions across tenants (admin only)."""
-    query = select(Subscription).options(selectinload(Subscription.plan)).order_by(Subscription.created_at.desc()).limit(limit).offset(offset)
+    query = (
+        select(Subscription)
+        .options(selectinload(Subscription.plan))
+        .order_by(Subscription.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
 
     if status_filter:
         query = query.where(Subscription.status == status_filter)
@@ -1086,20 +1099,23 @@ async def list_refunds(
     )
     payments = result.scalars().all()
 
-    return [{
-        "id": p.id,
-        "invoice_id": p.invoice_id,
-        "tenant_id": p.tenant_id,
-        "stripe_payment_intent_id": p.stripe_payment_intent_id,
-        "stripe_charge_id": p.stripe_charge_id,
-        "stripe_refund_id": p.stripe_refund_id,
-        "amount": str(p.amount),
-        "currency": p.currency.value,
-        "refund_amount": str(p.refund_amount) if p.refund_amount else None,
-        "refund_reason": p.refund_reason,
-        "refunded_at": p.refunded_at,
-        "status": p.status.value,
-    } for p in payments]
+    return [
+        {
+            "id": p.id,
+            "invoice_id": p.invoice_id,
+            "tenant_id": p.tenant_id,
+            "stripe_payment_intent_id": p.stripe_payment_intent_id,
+            "stripe_charge_id": p.stripe_charge_id,
+            "stripe_refund_id": p.stripe_refund_id,
+            "amount": str(p.amount),
+            "currency": p.currency.value,
+            "refund_amount": str(p.refund_amount) if p.refund_amount else None,
+            "refund_reason": p.refund_reason,
+            "refunded_at": p.refunded_at,
+            "status": p.status.value,
+        }
+        for p in payments
+    ]
 
 
 @router.get("/admin/disputes")
@@ -1112,7 +1128,13 @@ async def list_disputes(
 ):
     """List all disputes/chargebacks (admin only)."""
     from sqlalchemy import select
-    query = select(Payment).where(Payment.dispute_id.is_not(None)).order_by(Payment.dispute_initiated_at.desc()).limit(limit).offset(offset)
+    query = (
+        select(Payment)
+        .where(Payment.dispute_id.is_not(None))
+        .order_by(Payment.dispute_initiated_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
 
     if status_filter:
         query = query.where(Payment.dispute_status == status_filter)
@@ -1168,7 +1190,11 @@ async def submit_dispute_evidence(
     # This would require integrating with Stripe's dispute evidence API
     # For now, just mark as submitted locally
     payment.dispute_evidence_submitted = True
-    payment.meta_data = {**(payment.meta_data or {}), "evidence_submitted_at": datetime.now(UTC).isoformat(), "evidence_files": evidence_files}
+    payment.meta_data = {
+        **(payment.meta_data or {}),
+        "evidence_submitted_at": datetime.now(UTC).isoformat(),
+        "evidence_files": evidence_files,
+    }
     await session.flush()
 
     return {
@@ -1241,7 +1267,7 @@ async def process_refund(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Stripe error: {e!s}",
-        )
+        ) from e
 
 
 # =============================================================================
