@@ -155,6 +155,8 @@
 | DEP6 | Documentation (API docs, tenant setup, architecture) | ✅ | (existing) | ✅ |
 | DEP7 | Health checks (liveness + readiness probes hitting DB/Redis) | ✅ | (existing) | ✅ |
 | DEP8 | Automated DB backups (pg_dump loop, S3 upload; PITR requires WAL archiving — open) | ⚠️ | (new commit) | ⬜ |
+| DEP9 | Grafana dashboards for Prometheus metrics (Overview, Astrology, Billing, AI Chat) | ✅ | 63e1b11 | ✅ |
+| DEP10 | Prometheus scrape configs for all services + custom exporters | ✅ | 63e1b11 | ✅ |
 
 ---
 
@@ -215,5 +217,5 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-06 (T6: Frontend component tests added - ChartVisualization, Navbar, AuthProvider; 28 tests passing; CI7-CI15 complete; all Phase 3 operational tasks complete)*
+*Last Updated: 2026-12-06 (DEP9/DEP10: Grafana dashboards + Prometheus monitoring stack added; 4 dashboards, custom exporters, postgres queries; T6, CI7-CI15 complete)*
 *Next Review: After each commit*
