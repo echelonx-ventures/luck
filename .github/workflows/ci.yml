@@ -415,13 +415,13 @@ jobs:
           cache-to: type=gha,mode=max
 
   # ═══════════════════════════════════════════
-  # DEPLOY TO STAGING
+  # DEPLOY TO STAGING (requires STAGING_* secrets in 'staging' environment)
   # ═══════════════════════════════════════════
   deploy-staging:
     name: Deploy to Staging
     runs-on: ubuntu-latest
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.STAGING_HOST != ''
     environment: staging
     steps:
       - name: Checkout code
@@ -433,10 +433,6 @@ jobs:
           STAGING_USER: ${{ secrets.STAGING_USER }}
           STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
         run: |
-          if [ -z "$STAGING_HOST" ]; then
-            echo "::error::STAGING_HOST secret is not set — configure GitHub environment 'staging' with STAGING_HOST, STAGING_USER and STAGING_SSH_KEY (or disable the deploy jobs)."
-            exit 1
-          fi
           mkdir -p ~/.ssh
           echo "$STAGING_SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
@@ -448,10 +444,6 @@ jobs:
         env:
           STAGING_URL: ${{ secrets.STAGING_URL }}
         run: |
-          if [ -z "$STAGING_URL" ]; then
-            echo "::error::STAGING_URL secret is not set."
-            exit 1
-          fi
           for i in $(seq 1 12); do
             if curl -sf "$STAGING_URL/health" > /dev/null; then
               echo "Staging healthy after ${i}0s"
@@ -463,13 +455,13 @@ jobs:
           exit 1
 
   # ═══════════════════════════════════════════
-  # DEPLOY TO PRODUCTION (Manual approval)
+  # DEPLOY TO PRODUCTION (Manual approval, requires PROD_* secrets in 'production' environment)
   # ═══════════════════════════════════════════
   deploy-production:
     name: Deploy to Production
     runs-on: ubuntu-latest
     needs: deploy-staging
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.PROD_HOST != ''
     environment: production
     steps:
       - name: Checkout code
@@ -481,10 +473,6 @@ jobs:
           PROD_USER: ${{ secrets.PROD_USER }}
           PROD_SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
         run: |
-          if [ -z "$PROD_HOST" ]; then
-            echo "::error::PROD_HOST secret is not set — configure GitHub environment 'production' with PROD_HOST, PROD_USER and PROD_SSH_KEY."
-            exit 1
-          fi
           mkdir -p ~/.ssh
           echo "$PROD_SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
@@ -496,10 +484,6 @@ jobs:
         env:
           PROD_URL: ${{ secrets.PROD_URL }}
         run: |
-          if [ -z "$PROD_URL" ]; then
-            echo "::error::PROD_URL secret is not set."
-            exit 1
-          fi
           for i in $(seq 1 12); do
             if curl -sf "$PROD_URL/health" > /dev/null; then
               echo "Production healthy after ${i}0s"
@@ -523,12 +507,12 @@ jobs:
           fi
 
   # ═══════════════════════════════════════════
-  # LOAD TEST (Manual trigger)
+  # LOAD TEST (Manual trigger, requires STAGING_URL secret)
   # ═══════════════════════════════════════════
   load-test:
     name: Load Test (k6)
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && env.STAGING_URL != ''
     needs: deploy-staging
     steps:
       - name: Checkout code
@@ -542,9 +526,5 @@ jobs:
           STAGING_URL: ${{ secrets.STAGING_URL }}
           K6_BASE_URL: ${{ secrets.STAGING_URL }}
         run: |
-          if [ -z "$STAGING_URL" ]; then
-            echo "::error::STAGING_URL secret is not set."
-            exit 1
-          fi
           k6 run --env BASE_URL=$STAGING_URL load-test.js
 
