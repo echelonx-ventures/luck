@@ -311,6 +311,53 @@
     "validationError": "Please check your input and try again.",
     "unknownError": "An unknown error occurred."
   },
+  "home": {
+    "hero": {
+      "title": "AI-Powered Vedic Astrology",
+      "subtitle": "Discover your cosmic blueprint with precision calculations, AI insights, and human astrologer consultations — all in one platform.",
+      "ctaPrimary": "Start Free",
+      "ctaSecondary": "Sign In"
+    },
+    "features": {
+      "title": "Everything You Need for Astrological Mastery",
+      "subtitle": "From birth charts to predictive analytics, our platform combines ancient wisdom with modern technology.",
+      "charts": {
+        "title": "Birth Charts",
+        "desc": "Precise planetary positions, houses, aspects, yogas, and dashas using Swiss Ephemeris."
+      },
+      "chat": {
+        "title": "AI Astrology Chat",
+        "desc": "Ask questions about your chart, get instant insights powered by LLMs with astrological context."
+      },
+      "matching": {
+        "title": "Kundali Matching",
+        "desc": "Comprehensive compatibility analysis with Ashtakoot, Manglik, Nadi, and 15+ factors."
+      },
+      "predictions": {
+        "title": "Predictions & Transits",
+        "desc": "Yearly, monthly, and daily forecasts with transit timeline and dasha analysis."
+      },
+      "marketplace": {
+        "title": "Expert Astrologers",
+        "desc": "Book live consultations with verified Vedic astrologers worldwide."
+      },
+      "billing": {
+        "title": "Flexible Plans",
+        "desc": "Free tier for hobbyists, Pro for practitioners, Enterprise for teams."
+      }
+    },
+    "stats": {
+      "charts": "Charts Generated",
+      "users": "Active Users",
+      "languages": "Languages",
+      "uptime": "Uptime"
+    },
+    "cta": {
+      "title": "Ready to Explore Your Cosmic Blueprint?",
+      "subtitle": "Join thousands discovering their astrological path. Start free, upgrade anytime.",
+      "button": "Get Started Free"
+    }
+  },
   "astrology": {
     "planets": {
       "sun": "Sun",

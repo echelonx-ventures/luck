@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
 const backendUrl = process.env.BACKEND_URL || 'http://localhost:8000';
+const withNextIntl = require('next-intl/plugin')('./i18n/request.ts');
 
 const nextConfig = {
   reactStrictMode: true,
@@ -38,4 +39,4 @@ const nextConfig = {
   },
 };
 
-module.exports = nextConfig;
+module.exports = withNextIntl(nextConfig);

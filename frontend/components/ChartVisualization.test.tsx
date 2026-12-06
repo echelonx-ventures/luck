@@ -1,19 +1,21 @@
+import { vi, describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { ChartVisualization } from "./ChartVisualization";
+import type { PlanetPosition, HouseData } from "@/app/charts/[id]/page";
 
-const mockPlanets = [
-  { name: "Sun", sign: "Aries", longitude: 15.5, retrograde: false },
-  { name: "Moon", sign: "Taurus", longitude: 45.2, retrograde: false },
-  { name: "Mercury", sign: "Gemini", longitude: 75.8, retrograde: true },
-  { name: "Venus", sign: "Cancer", longitude: 105.3, retrograde: false },
-  { name: "Mars", sign: "Leo", longitude: 135.7, retrograde: false },
-  { name: "Jupiter", sign: "Virgo", longitude: 165.1, retrograde: false },
-  { name: "Saturn", sign: "Libra", longitude: 195.9, retrograde: true },
-  { name: "Ascendant", sign: "Scorpio", longitude: 225.4, retrograde: false },
-  { name: "Midheaven", sign: "Leo", longitude: 135.7, retrograde: false },
+const mockPlanets: PlanetPosition[] = [
+  { name: "Sun", sign: "Aries", longitude: 15.5, retrograde: false, house: 1 },
+  { name: "Moon", sign: "Taurus", longitude: 45.2, retrograde: false, house: 2 },
+  { name: "Mercury", sign: "Gemini", longitude: 75.8, retrograde: true, house: 3 },
+  { name: "Venus", sign: "Cancer", longitude: 105.3, retrograde: false, house: 4 },
+  { name: "Mars", sign: "Leo", longitude: 135.7, retrograde: false, house: 5 },
+  { name: "Jupiter", sign: "Virgo", longitude: 165.1, retrograde: false, house: 6 },
+  { name: "Saturn", sign: "Libra", longitude: 195.9, retrograde: true, house: 7 },
+  { name: "Ascendant", sign: "Scorpio", longitude: 225.4, retrograde: false, house: 1 },
+  { name: "Midheaven", sign: "Leo", longitude: 135.7, retrograde: false, house: 10 },
 ];
 
-const mockHouses = Array.from({ length: 12 }, (_, i) => ({
+const mockHouses: HouseData[] = Array.from({ length: 12 }, (_, i) => ({
   house: i + 1,
   cusp: i * 30,
   sign: ["Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces"][i],
