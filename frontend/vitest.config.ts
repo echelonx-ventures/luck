@@ -11,11 +11,7 @@ export default defineConfig({
     alias: {
       "@": path.resolve(__dirname, "./"),
     },
-    pool: "vmThreads",
-    poolOptions: {
-      threads: {
-        singleThread: true,
-      },
-    },
+    pool: "threads",
+    singleThread: true,
   },
 });
