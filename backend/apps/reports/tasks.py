@@ -19,7 +19,7 @@ from apps.reports.schemas import (
 )
 from apps.reports.service import ReportService
 from celery import shared_task
-from core.database import async_session_maker
+from core.database import async_session as async_session_maker
 from sqlalchemy import select
 
 
