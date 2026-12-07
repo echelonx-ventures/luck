@@ -246,7 +246,7 @@ jobs:
 
       - name: Run Safety (Python dependency audit)
         run: |
-          pip install safety
+          pip install "safety<3.0"
           safety check --json --output safety-report.json || true
 
       # Frontend SAST

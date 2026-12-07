@@ -12,10 +12,6 @@
 # Error details
 
 ```
-Error: Channel closed
-```
-
-```
 Error: expect(locator).toBeVisible() failed
 
 Locator:  locator('body')

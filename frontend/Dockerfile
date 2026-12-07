@@ -32,6 +32,7 @@ ENV HOSTNAME=0.0.0.0
 # no node_modules needed at runtime.
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
+# Copy public directory if it exists and has content
 COPY --from=build /app/public ./public
 
 RUN chown -R appuser:appuser /app
