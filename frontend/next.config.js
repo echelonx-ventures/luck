@@ -5,6 +5,9 @@ const withNextIntl = require('next-intl/plugin')('./i18n/request.ts');
 const nextConfig = {
   reactStrictMode: true,
   output: 'standalone',
+  turbopack: false,
+  skipProxyUrlNormalize: true,
+  trailingSlash: true,
   images: {
     remotePatterns: [{ protocol: 'http', hostname: 'localhost' }],
   },
