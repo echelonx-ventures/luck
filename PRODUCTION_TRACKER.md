@@ -16,7 +16,7 @@
 | F2 | Fix database migrations & seeder (async, tenant_id FK) | ✅ | d291673 | ✅ |
 | F3 | Fix settings service (encryption, cache, audit log) | ✅ | 29c1452 | ✅ |
 | F4 | Implement provider configuration endpoints (SMTP, Stripe, Resend) | ✅ | 8d14b92 | ✅ |
-| F5 | Fix Ruff lint issues (E501, E712, B904, F821, F841, SIM102, RUF059) across backend | ✅ | 77ccc50 | ✅ |
+| F5 | Fix Ruff lint issues (E501, E712, B904, F821, F841, SIM102, RUF059) across backend | ✅ | 18a716b | ✅ |
 
 ### Phase 1: Critical Security (P0) — Week 1-2
 | # | Task | Status | Commit | Verified |
