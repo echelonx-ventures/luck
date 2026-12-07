@@ -9,7 +9,7 @@ Create Date: 2026-12-01
 from alembic import op
 
 revision = "008"
-down_revision = "007"
+down_revision = "0075"
 branch_labels = None
 depends_on = None
 

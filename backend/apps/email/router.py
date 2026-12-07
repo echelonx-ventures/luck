@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import secrets
+
 from apps.auth.dependencies import get_current_user, requires_permission
 from apps.auth.models import User
 from apps.email.service import EmailService
@@ -27,10 +29,12 @@ async def test_email(
         raise HTTPException(status_code=400, detail="Recipient email is required")
 
     email_service = EmailService(Settings(), db=db)
+    # Generate a one-time random token instead of a hardcoded string
+    test_token = secrets.token_urlsafe(32)
     result = await email_service.send_password_reset(
         to=to,
         name=current_user.name or "Admin",
-        reset_token="TEST_TOKEN_123",
+        reset_token=test_token,
     )
     if result.sent:
         return {"ok": True, "message": f"Test email sent to {to}"}

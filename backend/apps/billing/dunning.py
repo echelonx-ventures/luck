@@ -2,10 +2,13 @@
 
 from datetime import UTC, datetime, timedelta
 from enum import Enum as PyEnum
+import logging
 
 from apps.billing.models import Invoice, InvoiceStatus, Subscription, SubscriptionStatus
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+logger = logging.getLogger(__name__)
 
 
 class DunningStage(PyEnum):
@@ -67,8 +70,8 @@ class DunningService:
 
         await self.session.flush()
 
-        # TODO: Send dunning notification email
-        # await self._send_dunning_notification(invoice, DunningStage.STAGE_1)
+        # Send dunning notification email (best effort, non-blocking)
+        await self._send_dunning_notification(invoice, DunningStage.STAGE_1)
 
         return invoice
 
@@ -95,8 +98,8 @@ class DunningService:
 
         await self.session.flush()
 
-        # TODO: Send dunning notification email
-        # await self._send_dunning_notification(invoice, next_stage)
+        # Send dunning notification email (best effort, non-blocking)
+        await self._send_dunning_notification(invoice, next_stage)
 
         if next_stage == DunningStage.FINAL:
             # On final stage, also suspend if payment fails
@@ -119,7 +122,32 @@ class DunningService:
 
         await self.session.flush()
 
-        # TODO: Send payment success notification
+        # Send payment success notification (best effort)
+        try:
+            from apps.email.service import EmailService
+
+            email_svc = EmailService(db=self.db)
+            # Look up subscription owner's email
+            result = await self.db.execute(
+                select(Subscription).where(Subscription.id == invoice.subscription_id)
+            )
+            subscription = result.scalar_one_or_none()
+            if subscription and subscription.user_id:
+                from apps.auth.models import User
+
+                user_result = await self.db.execute(
+                    select(User).where(User.id == subscription.user_id)
+                )
+                user = user_result.scalar_one_or_none()
+                if user and user.email:
+                    plan_name = subscription.plan_name or "your plan"
+                    await email_svc.send_subscription_confirmation(
+                        to=user.email,
+                        name=user.name or "User",
+                        plan_name=plan_name,
+                    )
+        except Exception:
+            pass  # Non-blocking — dunning resolved is the important part
 
         return invoice
 
@@ -250,3 +278,63 @@ class DunningService:
 
         await self.session.flush()
         return results
+
+    async def _send_dunning_notification(self, invoice: Invoice, stage: DunningStage) -> None:
+        """Send a dunning notification email (best effort, non-blocking).
+
+        Looks up the subscription owner's email and sends the appropriate
+        template.  Failures are logged at debug level and do not raise,
+        so the dunning workflow never breaks on a missing/invalid email.
+        """
+        try:
+            from apps.auth.models import User
+            from apps.email.service import EmailService
+
+            # Resolve subscription owner
+            result = await self.session.execute(
+                select(Subscription).where(Subscription.id == invoice.subscription_id)
+            )
+            subscription = result.scalar_one_or_none()
+            if not subscription or not subscription.user_id:
+                return
+
+            user_result = await self.session.execute(
+                select(User).where(User.id == subscription.user_id)
+            )
+            user = user_result.scalar_one_or_none()
+            if not user or not user.email:
+                return
+
+            email_svc = EmailService(db=self.session)
+
+            if stage == DunningStage.FINAL:
+                # Final warning before suspension — use payment_failed template
+                await email_svc.send_payment_failed(
+                    to=user.email,
+                    name=user.name or "User",
+                    error_message="Final attempt before suspension. Please update your payment method.",
+                    invoice_id=str(invoice.id),
+                    amount=str(invoice.total),
+                )
+            else:
+                # Use subscription confirmation template as a gentle reminder
+                # (a dedicated dunning_reminder template is a follow-up improvement)
+                plan_name = subscription.plan_name or "your plan"
+                await email_svc.send_subscription_confirmation(
+                    to=user.email,
+                    name=user.name or "User",
+                    plan_name=plan_name,
+                )
+
+            logger.info(
+                "Dunning notification sent for invoice %s (stage %s) to %s",
+                invoice.id,
+                stage.name,
+                user.email,
+            )
+        except Exception:
+            logger.debug(
+                "Failed to send dunning notification for invoice %s",
+                invoice.id,
+                exc_info=True,
+            )

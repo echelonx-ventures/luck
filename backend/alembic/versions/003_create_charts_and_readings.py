@@ -1,4 +1,3 @@
-
 """create birth_charts, dasha_periods, transit_readings, yoga_readings.
 
 Revision ID: 003
@@ -60,7 +59,7 @@ def upgrade():
                   server_default=sa.func.now(), nullable=False),
         sa.PrimaryKeyConstraint("id"),
     )
-    op.create_index("ix_birth_charts_user_id", "birth_charts", ["user_id"])
+    # Index already created by index=True on column definition
 
     # ── Dasha Periods ─────────────────────────────────────────────────────────
     op.create_table(
@@ -81,8 +80,6 @@ def upgrade():
                   server_default=sa.func.now(), nullable=False),
         sa.PrimaryKeyConstraint("id"),
     )
-    op.create_index("ix_dasha_periods_chart_id", "dasha_periods",
-                    ["chart_id"])
 
     # ── Transit Readings ──────────────────────────────────────────────────────
     op.create_table(
@@ -106,8 +103,6 @@ def upgrade():
                   server_default=sa.func.now(), nullable=False),
         sa.PrimaryKeyConstraint("id"),
     )
-    op.create_index("ix_transit_readings_chart_id", "transit_readings",
-                    ["chart_id"])
 
     # ── Yoga Readings ─────────────────────────────────────────────────────────
     op.create_table(
@@ -129,8 +124,6 @@ def upgrade():
                   server_default=sa.func.now(), nullable=False),
         sa.PrimaryKeyConstraint("id"),
     )
-    op.create_index("ix_yoga_readings_chart_id", "yoga_readings",
-                    ["chart_id"])
 
 
 def downgrade():

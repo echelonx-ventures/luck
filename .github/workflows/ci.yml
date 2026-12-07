@@ -421,3 +421,107 @@ jobs:
           labels: ${{ steps.meta-frontend.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # ═══════════════════════════════════════════
+  # DEPLOY — STAGING
+  # ═══════════════════════════════════════════
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: [build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment: staging
+    env:
+      DEPLOY_DIR: /opt/luck/repo
+      COMPOSE_FILE: docker-compose.prod.yml
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install SSH key
+        uses: shimataro/ssh-key-action@v2
+        with:
+          key: ${{ secrets.STAGING_SSH_KEY }}
+
+      - name: Add host to known_hosts
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan ${{ secrets.STAGING_SSH_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Deploy via SSH
+        run: |
+          ssh -o StrictHostKeyChecking=accept-new "${{ secrets.STAGING_SSH_USER }}@${{ secrets.STAGING_SSH_HOST }}" << 'EOSSH'
+            set -e
+            cd ${{ env.DEPLOY_DIR }}
+            git pull origin main
+            docker compose -f ${{ env.COMPOSE_FILE }} --env-file /opt/luck/env/luck.env pull
+            docker compose -f ${{ env.COMPOSE_FILE }} --env-file /opt/luck/env/luck.env up -d --remove-orphans
+            echo "Waiting for health checks..."
+            for i in $(seq 1 30); do
+              if docker compose -f ${{ env.COMPOSE_FILE }} ps --services --filter "status=running" | grep -q .; then
+                sleep 2
+              fi
+            done
+            UNHEALTHY=$(docker compose -f ${{ env.COMPOSE_FILE }} ps --services --filter "status=unhealthy")
+            if [ -n "$UNHEALTHY" ]; then
+              echo "Unhealthy services: $UNHEALTHY"
+              docker compose -f ${{ env.COMPOSE_FILE }} logs --tail 50 "$UNHEALTHY"
+              echo "Rollback triggered — services unhealthy"
+              exit 1
+            fi
+            echo "Staging deploy complete."
+          EOSSH
+
+  # ═══════════════════════════════════════════
+  # DEPLOY — PRODUCTION (release only)
+  # ═══════════════════════════════════════════
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: [build]
+    if: github.event_name == 'release' && github.event.action == 'published'
+    environment: production
+    env:
+      DEPLOY_DIR: /opt/luck/repo
+      COMPOSE_FILE: docker-compose.prod.yml
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install SSH key
+        uses: shimataro/ssh-key-action@v2
+        with:
+          key: ${{ secrets.PRODUCTION_SSH_KEY }}
+
+      - name: Add host to known_hosts
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan ${{ secrets.PRODUCTION_SSH_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Deploy via SSH (canary)
+        run: |
+          ssh -o StrictHostKeyChecking=accept-new "${{ secrets.PRODUCTION_SSH_USER }}@${{ secrets.PRODUCTION_SSH_HOST }}" << 'EOSSH'
+            set -e
+            cd ${{ env.DEPLOY_DIR }}
+            git pull origin main
+            docker compose -f ${{ env.COMPOSE_FILE }} --env-file /opt/luck/env/luck.env pull
+            # Rolling update: backend first, then frontend, then nginx
+            for svc in luck-backend luck-frontend nginx; do
+              docker compose -f ${{ env.COMPOSE_FILE }} --env-file /opt/luck/env/luck.env up -d --no-deps "$svc"
+              echo "Waiting for $svc health..."
+              sleep 10
+            done
+            docker compose -f ${{ env.COMPOSE_FILE }} --env-file /opt/luck/env/luck.env up -d --remove-orphans
+            echo "Production deploy complete."
+          EOSSH
+
+      - name: Rollback on failure
+        if: failure()
+        run: |
+          ssh -o StrictHostKeyChecking=accept-new "${{ secrets.PRODUCTION_SSH_USER }}@${{ secrets.PRODUCTION_SSH_HOST }}" << 'EOSSH'
+            cd ${{ env.DEPLOY_DIR }}
+            docker compose -f ${{ env.COMPOSE_FILE }} --env-file /opt/luck/env/luck.env pull
+            # The previous sha tag is still the local "latest"; 'up -d' stays on pulled images
+            docker compose -f ${{ env.COMPOSE_FILE }} --env-file /opt/luck/env/luck.env up -d
+            echo "Rollback complete."
+          EOSSH

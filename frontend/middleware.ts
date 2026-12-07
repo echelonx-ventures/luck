@@ -9,15 +9,29 @@ const intlMiddleware = createMiddleware({
 });
 
 export default function middleware(request: NextRequest) {
-  console.log("[MIDDLEWARE] Request:", request.url, request.nextUrl.pathname);
-  const response = intlMiddleware(request);
-  console.log("[MIDDLEWARE] Response:", response.headers.get("location") || "no redirect");
-  return response;
+  const pathname = request.nextUrl.pathname;
+  
+  // Check if locale is in path
+  const pathnameHasLocale = locales.some(
+    (locale) => pathname.startsWith(`/${locale}/`) || pathname === `/${locale}`
+  );
+  
+  // If no locale prefix and not root, redirect to default locale
+  if (!pathnameHasLocale && pathname !== "/") {
+    return NextResponse.redirect(new URL(`/${defaultLocale}${pathname}`, request.url));
+  }
+  
+  // If root, redirect to default locale
+  if (pathname === "/") {
+    return NextResponse.redirect(new URL(`/${defaultLocale}/`, request.url));
+  }
+  
+  // Let next-intl middleware handle valid locales
+  return intlMiddleware(request);
 }
 
 export const config = {
   matcher: [
-    // Match all paths except static files, api routes, and next internals
     "/((?!_next|api|.*\\..*).*)",
   ],
 };

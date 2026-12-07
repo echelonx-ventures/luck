@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { locales, defaultLocale, rtlLocales, type Locale } from "@/i18n/request";
-import { NextIntlClientProvider } from "next-intl";
+import { LocaleProviders } from "@/components/locale-providers";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +36,9 @@ export default async function LocaleLayout({ children, params }: Props) {
         ))}
       </head>
       <body className={`min-h-screen bg-gray-50 text-gray-900 ${isRtl ? "rtl" : ""}`}>
-        <NextIntlClientProvider locale={locale}>{children}</NextIntlClientProvider>
+        <LocaleProviders locale={locale as Locale}>
+          {children}
+        </LocaleProviders>
       </body>
     </html>
   );
