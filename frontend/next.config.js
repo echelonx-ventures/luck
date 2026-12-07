@@ -7,7 +7,7 @@ const nextConfig = {
   output: 'standalone',
   turbopack: false,
   skipProxyUrlNormalize: true,
-  trailingSlash: true,
+  
   images: {
     remotePatterns: [{ protocol: 'http', hostname: 'localhost' }],
   },
