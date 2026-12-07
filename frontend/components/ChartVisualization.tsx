@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import type { PlanetPosition, HouseData } from "@/app/charts/[id]/page";
+import type { PlanetPosition, HouseData } from "@/lib/chart-types";
 
 interface ChartVisualizationProps {
   planets: PlanetPosition[];

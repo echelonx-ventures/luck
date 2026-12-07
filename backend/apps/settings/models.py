@@ -5,6 +5,7 @@ from datetime import datetime
 
 from core.database import Base
 from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Integer, String, Text, func
+from sqlalchemy.dialects.postgresql import ENUM as PGEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 
@@ -232,7 +233,7 @@ class PlatformSetting(Base):
     value: Mapped[str] = mapped_column(Text, nullable=True)
 
     category: Mapped[SettingCategory] = mapped_column(
-        Enum(SettingCategory, name="setting_category"), nullable=False
+        PGEnum(SettingCategory, name="settingcategory", create_type=False), nullable=False
     )
 
     # If True, the value is a secret and won't be returned in list endpoints

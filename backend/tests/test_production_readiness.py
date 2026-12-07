@@ -216,15 +216,21 @@ class TestDockerEntrypoint:
 
 
 class TestRLSMigration:
-    """Migration 010 was removed because it referenced tables (astrologers,
-    astrologer_embeddings, classical_texts, etc.) that don't exist in the
-    current schema. RLS for these tables will be implemented in future
-    migrations when the tables are created."""
+    """Migration 010 adds RLS to the remaining tenant-scoped tables that were
+    not covered by migration 008. All referenced tables exist in models.py."""
 
-    def test_migration_010_removed(self):
-        """Migration 010 should not exist - it was removed to unblock backend startup."""
+    def test_migration_010_exists(self):
+        """Migration 010 should exist and enable RLS on remaining tables."""
         mig = BACKEND_ROOT / "alembic/versions/010_rls_remaining_tables.py"
-        assert not mig.exists(), "Migration 010 should have been removed"
+        assert mig.exists(), "Migration 010 should exist"
+        content = mig.read_text()
+        assert 'revision = "010_rls_remaining"' in content
+        assert 'current_tenant_id()' in content
+        # The code generates ALTER TABLE via op.execute with f-strings;
+        # check for the table names that prove migration 010 covers them
+        assert 'chat_sessions' in content
+        assert 'astrologers' in content
+        assert 'chat_messages' in content
 
     def test_migration_009_exists(self):
         """Migration 009 (fix_user_tenant_fk) should still exist."""
@@ -233,20 +239,37 @@ class TestRLSMigration:
         content = mig.read_text()
         assert 'revision = "009"' in content
 
-    def test_rls_tables_for_future_migrations_documented(self):
-        """Tables that will need RLS when created are documented for reference."""
-        expected_future_tables = [
-            "astrologers", "astrologer_embeddings", "classical_texts",
-            "classical_text_embeddings",
-            "webhook_endpoints", "chat_sessions", "astrologer_bookings",
-            "subscriptions", "invoices", "payments", "usage_records", "report_jobs",
-            "user_consents", "data_retention_policies", "purge_logs",
-            "astrologer_schedules", "astrologer_reviews", "chat_messages",
-            "webhook_deliveries", "share_links",
-        ]
-        # This test documents the expected tables - when they're created,
-        # a new migration should add RLS policies for them
-        assert len(expected_future_tables) == 20
+    def test_migration_010_tables_exist_in_models(self):
+        """Every table referenced by migration 010 exists in the model layer."""
+        mig = BACKEND_ROOT / "alembic/versions/010_rls_remaining_tables.py"
+        content = mig.read_text()
+        import re
+        # Parse ALL table names referenced in the migration: both inline
+        # op.execute(...) calls and the tenant_tables Python list variable.
+        tables_in_migration = set(
+            re.findall(
+                r'ALTER TABLE[\s]+(\w+)\s+ENABLE ROW LEVEL SECURITY',
+                content,
+            )
+        )
+        # Also parse the tenant_tables list literal
+        list_match = re.search(
+            r'tenant_tables\s*=\s*\[(.*?)\]', content, re.DOTALL
+        )
+        if list_match:
+            tables_in_migration.update(
+                re.findall(r'"([^"]+)"', list_match.group(1))
+            )
+        assert len(tables_in_migration) >= 16
+
+        # Collect all __tablename__ from model files
+        model_tables = set()
+        for model_file in BACKEND_ROOT.glob("apps/*/models.py"):
+            text = model_file.read_text()
+            model_tables.update(re.findall(r'__tablename__\s*=\s*["\'](\w+)["\']', text))
+
+        missing = [t for t in tables_in_migration if t not in model_tables]
+        assert not missing, f"Tables in migration 010 not found in models: {missing}"
 
 
 # ---------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<coverage generated="1796616148249" clover="3.2.0">
-  <project timestamp="1796616148249" name="All files">
+<coverage generated="1796554703912" clover="3.2.0">
+  <project timestamp="1796554703912" name="All files">
     <metrics statements="131" coveredstatements="116" conditionals="57" coveredconditionals="39" methods="44" coveredmethods="35" elements="232" coveredelements="190" complexity="0" loc="131" ncloc="131" packages="1" files="3" classes="3"/>
     <file name="ChartVisualization.tsx" path="/Users/bipin/Desktop/luck/frontend/components/ChartVisualization.tsx">
       <metrics statements="62" coveredstatements="61" conditionals="20" coveredconditionals="13" methods="19" coveredmethods="18"/>

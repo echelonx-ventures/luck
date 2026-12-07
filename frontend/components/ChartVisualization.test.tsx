@@ -1,7 +1,7 @@
 import { vi, describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { ChartVisualization } from "./ChartVisualization";
-import type { PlanetPosition, HouseData } from "@/app/charts/[id]/page";
+import type { PlanetPosition, HouseData } from "@/lib/chart-types";
 
 const mockPlanets: PlanetPosition[] = [
   { name: "Sun", sign: "Aries", longitude: 15.5, retrograde: false, house: 1 },

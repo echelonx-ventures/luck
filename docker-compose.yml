@@ -82,6 +82,10 @@ services:
     command: ["sh", "-c", "alembic upgrade head"]
     environment:
       LUCK_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-luck_dev}
+      LUCK_JWT_SECRET: ${LUCK_JWT_SECRET:?set LUCK_JWT_SECRET in .env (see .env.example)}
+      LUCK_JWT_REFRESH_SECRET: ${LUCK_JWT_REFRESH_SECRET:?set LUCK_JWT_REFRESH_SECRET in .env (see .env.example)}
+      LUCK_SETTINGS_ENCRYPTION_KEY: ${LUCK_SETTINGS_ENCRYPTION_KEY:-}
+      LUCK_PII_ENCRYPTION_KEY: ${LUCK_PII_ENCRYPTION_KEY:-}
     depends_on:
       db:
         condition: service_healthy
