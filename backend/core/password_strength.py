@@ -169,8 +169,8 @@ async def check_breached_password(password: str) -> bool:
     Returns True if password was found in breaches, False otherwise.
     """
     try:
-        # Hash the password with SHA-1
-        sha1_hash = hashlib.sha1(password.encode('utf-8')).hexdigest().upper()
+        # Hash the password with SHA-1 (required by HIBP API k-anonymity model)
+        sha1_hash = hashlib.sha1(password.encode('utf-8'), usedforsecurity=False).hexdigest().upper()  # nosec B324
         prefix = sha1_hash[:5]
         suffix = sha1_hash[5:]
 

@@ -131,7 +131,7 @@ class EphemerisCache:
     def _make_key(self, *parts: Any) -> str:
         """Create cache key from parts."""
         key_data = ":".join(str(p) for p in parts)
-        return f"{self._prefix}{hashlib.md5(key_data.encode()).hexdigest()}"
+        return f"{self._prefix}{hashlib.sha256(key_data.encode(), usedforsecurity=False).hexdigest()}"
 
     async def get_planet_positions(
         self,
@@ -514,7 +514,7 @@ def cached(
             key_parts = [key_prefix, func.__name__]
             key_parts.extend(str(arg) for arg in args[1:])  # Skip self/cls
             key_parts.extend(f"{k}={v}" for k, v in sorted(kwargs.items()) if k != "tenant_id")
-            _cache_key = hashlib.md5(":".join(key_parts).encode()).hexdigest()
+            _cache_key = hashlib.sha256(":".join(key_parts).encode(), usedforsecurity=False).hexdigest()
 
             # Try to get from cache
             if tenant_id and "tenant" in globals():

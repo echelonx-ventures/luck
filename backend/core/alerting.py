@@ -55,10 +55,10 @@ class Alert:
 
     def __post_init__(self):
         if not self.fingerprint:
-            # Generate fingerprint for deduplication
+            # Generate fingerprint for deduplication (not for security)
             import hashlib
             fp_data = f"{self.name}:{self.source}:{json.dumps(self.labels, sort_keys=True)}"
-            self.fingerprint = hashlib.md5(fp_data.encode()).hexdigest()[:16]
+            self.fingerprint = hashlib.sha256(fp_data.encode(), usedforsecurity=False).hexdigest()[:16]
 
 
 @dataclass
@@ -367,7 +367,7 @@ class AlertManager:
         """Generate fingerprint for a rule."""
         import hashlib
         fp_data = f"{rule.name}:alert_manager:{json.dumps(rule.labels, sort_keys=True)}"
-        return hashlib.md5(fp_data.encode()).hexdigest()[:16]
+        return hashlib.sha256(fp_data.encode(), usedforsecurity=False).hexdigest()[:16]
 
     async def _notify(self, alert: Alert) -> None:
         """Send alert to all channels."""
