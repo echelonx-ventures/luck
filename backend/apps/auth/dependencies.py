@@ -2,13 +2,12 @@
 
 import logging
 
+from core.database import get_db
+from core.security import decode_token
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from core.database import get_db
-from core.security import decode_token
 
 from .models import User
 
@@ -28,8 +27,8 @@ async def get_current_user(
 
     try:
         payload = decode_token(token)
-    except Exception:
-        raise HTTPException(status_code=401, detail="Invalid token")
+    except Exception as err:
+        raise HTTPException(status_code=401, detail="Invalid token") from err
 
     email: str | None = payload.get("sub")
     if not email:
@@ -73,8 +72,8 @@ def requires_permission(*needed: str):
 
         try:
             payload = decode_token(token)
-        except Exception:
-            raise HTTPException(status_code=401, detail="Invalid token")
+        except Exception as err:
+            raise HTTPException(status_code=401, detail="Invalid token") from err
 
         permissions: list[str] = payload.get("permissions") or []
         permissions_set = set(permissions)

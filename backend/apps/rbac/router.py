@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from apps.auth.dependencies import get_current_user
 from apps.auth.models import User
 from core.database import get_db
 from core.errors import AppError, ConflictError, NotFoundError
 from core.pagination import PaginatedResponse
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from .models import Permission, Role
 from .schemas import (
@@ -140,7 +139,7 @@ async def delete_role_endpoint(
     try:
         await delete_role(db, role_id)
     except AppError as exc:
-        raise HTTPException(status_code=403, detail=exc.message)
+        raise HTTPException(status_code=403, detail=exc.message) from exc
 
 
 # ---------------------------------------------------------------------------
@@ -167,7 +166,7 @@ async def assign_role_permission(
     try:
         await assign_permission(db, data.role_id, data.permission_id)
     except ConflictError as exc:
-        raise HTTPException(status_code=409, detail=exc.message)
+        raise HTTPException(status_code=409, detail=exc.message) from exc
 
 
 @router.delete("/roles/{role_id}/permissions/{permission_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -184,7 +183,7 @@ async def remove_role_permission(
     try:
         await remove_permission(db, role_id, permission_id)
     except NotFoundError as exc:
-        raise HTTPException(status_code=404, detail=exc.message)
+        raise HTTPException(status_code=404, detail=exc.message) from exc
 
 
 # ---------------------------------------------------------------------------
@@ -216,7 +215,7 @@ async def create_permission_endpoint(
     try:
         perm = await create_permission(db, name=data.name, description=data.description)
     except ConflictError as exc:
-        raise HTTPException(status_code=409, detail=exc.message)
+        raise HTTPException(status_code=409, detail=exc.message) from exc
 
     await db.refresh(perm, ['roles'])
     return _perm_response(perm)

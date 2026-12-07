@@ -5,10 +5,6 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from fastapi.responses import StreamingResponse
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from apps.ai_chat.schemas import (
     AIModelList,
     AstrologerBookingCreate,
@@ -49,6 +45,9 @@ from apps.ai_chat.service import (
 from apps.auth.dependencies import get_current_user
 from apps.auth.models import User
 from core.database import get_db
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/ai-chat", tags=["AI Chat"])
 
@@ -114,7 +113,11 @@ async def delete_session(
 # Chat Messages
 # ---------------------------------------------------------------------------
 
-@router.post("/sessions/{session_id}/messages", response_model=ChatMessageRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/sessions/{session_id}/messages",
+    response_model=ChatMessageRead,
+    status_code=status.HTTP_201_CREATED,
+)
 async def add_session_message(
     session_id: uuid.UUID,
     data: ChatMessageCreate,
@@ -137,7 +140,10 @@ async def list_session_messages(
     return await get_messages(db, session_id, current_user.id, page, page_size)
 
 
-@router.delete("/sessions/{session_id}/messages/{message_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/sessions/{session_id}/messages/{message_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
 async def delete_session_message(
     session_id: uuid.UUID,
     message_id: uuid.UUID,
@@ -277,8 +283,11 @@ async def get_astrologer_slots(
     from datetime import datetime
     try:
         target_date = datetime.fromisoformat(date.replace("Z", "+00:00"))
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid date format. Use ISO format (YYYY-MM-DD).")
+    except ValueError as err:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid date format. Use ISO format (YYYY-MM-DD).",
+        ) from err
 
     slots = await get_available_slots(db, astrologer_id, target_date, duration_minutes)
     return [slot.isoformat() for slot in slots]

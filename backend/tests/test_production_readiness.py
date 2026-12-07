@@ -116,7 +116,7 @@ class TestLLMFallback:
 
         monkeypatch.setattr("httpx.AsyncClient", BrokenClient)
 
-        response, tokens, _ = await service._call_llm(
+        response, _, _ = await service._call_llm(
             [{"role": "user", "content": "hello"}]
         )
         assert "No LLM server configured" in response  # graceful fallback

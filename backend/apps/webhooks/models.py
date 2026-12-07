@@ -3,10 +3,9 @@
 import enum
 from datetime import UTC, datetime
 
+from core.database import Base
 from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-
-from core.database import Base
 
 
 class WebhookEventType(str, enum.Enum):

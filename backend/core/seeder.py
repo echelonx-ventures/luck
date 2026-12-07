@@ -11,15 +11,14 @@ import logging
 import os
 import secrets
 
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from apps.auth.models import User
 from apps.rbac.service import create_default_roles
 from apps.settings.models import PlatformSetting, SettingCategory
 from apps.tenant.models import Tenant
 from core.config import Settings
 from core.security import get_jwt_secret, hash_password
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 

@@ -7,10 +7,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__)))
 
 from datetime import timedelta
 
-from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-from sqlalchemy.orm import sessionmaker
-
 from api.app import app
 from apps.auth.dependencies import get_current_user
 from apps.auth.models import User
@@ -18,6 +14,9 @@ from apps.rbac.service import create_default_roles
 from core.config import settings
 from core.database import Base, get_db
 from core.security import create_access_token
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.orm import sessionmaker
 
 
 async def main():
@@ -25,7 +24,7 @@ async def main():
     engine = create_async_engine(settings.database_url, echo=True)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    
+
     sm = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
     # Seed roles

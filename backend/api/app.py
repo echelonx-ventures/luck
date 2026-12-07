@@ -5,15 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
-from contextlib import asynccontextmanager
-
-from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from pydantic import ValidationError
-from sqlalchemy import text
-from starlette.middleware.base import BaseHTTPMiddleware
+from contextlib import asynccontextmanager, suppress
 
 from core.alerting import init_alerting, start_alert_evaluation
 from core.cache_operations import close_cache_clients, create_cache_clients
@@ -25,6 +17,13 @@ from core.middleware import TenantMiddleware
 from core.security_headers import add_security_headers_middleware
 from core.sentry import configure_sentry_from_settings
 from core.waf import create_waf_middleware
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import ValidationError
+from sqlalchemy import text
+from starlette.middleware.base import BaseHTTPMiddleware
 
 # Module logger
 logger = logging.getLogger(__name__)
@@ -86,10 +85,8 @@ async def _lifespan(app: FastAPI):
     eval_task = getattr(app.state, "alert_eval_task", None)
     if eval_task:
         eval_task.cancel()
-        try:
+        with suppress(asyncio.CancelledError):
             await eval_task
-        except asyncio.CancelledError:
-            pass
 
     # Close cache clients
     try:
@@ -167,7 +164,15 @@ def create_application() -> FastAPI:
         create_waf_middleware(
             enabled=not settings.debug,  # Disable in debug mode
             block_on_detection=True,
-            excluded_paths=["/health", "/health/ready", "/health/live", "/metrics", "/docs", "/openapi.json", "/redoc"],
+            excluded_paths=[
+                "/health",
+                "/health/ready",
+                "/health/live",
+                "/metrics",
+                "/docs",
+                "/openapi.json",
+                "/redoc",
+            ],
         )
     )
 
@@ -183,7 +188,9 @@ def create_application() -> FastAPI:
         )
 
     @app.exception_handler(RequestValidationError)
-    async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    async def validation_error_handler(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
         errors = []
         for error in exc.errors():
             errors.append({
@@ -197,7 +204,9 @@ def create_application() -> FastAPI:
         )
 
     @app.exception_handler(ValidationError)
-    async def pydantic_validation_handler(request: Request, exc: ValidationError) -> JSONResponse:
+    async def pydantic_validation_handler(
+        request: Request, exc: ValidationError
+    ) -> JSONResponse:
         errors = []
         for error in exc.errors():
             errors.append({
@@ -211,11 +220,13 @@ def create_application() -> FastAPI:
         )
 
     @app.exception_handler(Exception)
-    async def generic_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    async def generic_exception_handler(
+        request: Request, exc: Exception
+    ) -> JSONResponse:
         import traceback
 
         tb = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
-        logger.exception("Unhandled exception: %s\n%s", exc, tb)
+        logger.error("Unhandled exception: %s\n%s", exc, tb)
         return JSONResponse(
             status_code=500,
             content={"detail": f"{type(exc).__name__}: {exc}"},

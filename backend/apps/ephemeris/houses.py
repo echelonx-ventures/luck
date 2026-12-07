@@ -116,8 +116,8 @@ def _hour_angle_for_altitude(alt: float, lat: float, obliquity: float,
     sin_mc = math.sin(math.radians(mc))
 
     # Right ascension of the point at this altitude
-    tan_ra = (sin_mc * cos(alt_rad) - sin(lat_rad) * sin(obl_rad)) / (
-        cos_mc * cos(obl_rad)
+    tan_ra = (sin_mc * math.cos(alt_rad) - math.sin(lat_rad) * math.sin(obl_rad)) / (
+        cos_mc * math.cos(obl_rad)
     )
     ra = math.degrees(math.atan(tan_ra))
 
@@ -137,7 +137,6 @@ def _house_placidus(asc: float, mc: float, lat: float, obliquity: float) -> list
     """
     lat_rad = math.radians(lat)
     obl_rad = math.radians(obliquity)
-    mc_rad = math.radians(mc)
 
     cusps = [0.0] * 12
 
@@ -155,7 +154,7 @@ def _house_placidus(asc: float, mc: float, lat: float, obliquity: float) -> list
 
     # Houses 2, 3, 5, 6, 8, 9 via quadrant interpolation
     # Placidus uses the time from MC/IC/ASC to the intermediate cusps
-    for i, house_idx in enumerate([1, 2, 4, 5, 7, 8]):
+    for house_idx in [1, 2, 4, 5, 7, 8]:
         # The Placidus house distance in "time" (90° RA divided by 3)
         # House 2, 3: between ASC and IC
         # House 5, 6: between ASC and MC
@@ -289,6 +288,7 @@ def _koch_intermediate(start: float, end: float, lat_rad: float,
         ))
     )
 
+    _ = cos_lat  # suppress unused variable warning
     return (weighted_ra + 360.0) % 360.0
 
 
@@ -308,7 +308,6 @@ def _house_regiomontanus(asc: float, mc: float, lat: float,
     """
     lat_rad = math.radians(lat)
     obl_rad = math.radians(obliquity)
-    mc_rad = math.radians(mc)
 
     cusps = [0.0] * 12
     cusps[0] = asc % 360.0

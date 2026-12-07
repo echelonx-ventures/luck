@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import httpx
 import pytest
-from sqlalchemy import select
-
 from apps.auth.models import User
 from apps.rbac.models import Permission, Role
 from apps.rbac.service import (
@@ -23,6 +21,7 @@ from apps.rbac.service import (
     remove_permission,
     update_role,
 )
+from sqlalchemy import select
 
 pytestmark = pytest.mark.asyncio
 
@@ -137,7 +136,8 @@ class TestRoleCRUD:
     async def test_create_duplicate_raises(self, async_session):
         await create_role(async_session, "editor")
         await async_session.commit()
-        with pytest.raises(Exception):  # ConflictError
+        from core.errors import ConflictError
+        with pytest.raises(ConflictError):
             await create_role(async_session, "editor")
 
     async def test_get_role(self, async_session):
@@ -148,13 +148,14 @@ class TestRoleCRUD:
         assert fetched.name == "viewer"
 
     async def test_get_role_not_found(self, async_session):
-        with pytest.raises(Exception):  # NotFoundError
+        from core.errors import NotFoundError
+        with pytest.raises(NotFoundError):
             await get_role(async_session, "00000000-0000-0000-0000-000000000000")
 
     async def test_list_roles(self, async_session):
         await create_default_roles(async_session)
         await async_session.commit()
-        role = await create_role(async_session, "auditor")
+        await create_role(async_session, "auditor")
         await async_session.commit()
         roles = await list_roles(async_session)
         role_names = {r.name for r in roles}
@@ -189,7 +190,8 @@ class TestRoleCRUD:
         await create_default_roles(async_session)
         await async_session.commit()
         admin = await get_role_by_name(async_session, "admin")
-        with pytest.raises(Exception):  # AppError / Forbidden
+        from core.errors import AppError
+        with pytest.raises(AppError):
             await delete_role(async_session, str(admin.id))
 
 
@@ -300,11 +302,10 @@ class TestRBACAPI:
     @pytest.fixture
     async def app(self, async_session):
         """Build a FastAPI app with the RBAC router for testing."""
-        from fastapi import FastAPI
-
         from apps.rbac.router import router as rbac_router
         from apps.rbac.service import create_default_roles
         from core.database import get_db
+        from fastapi import FastAPI
 
         app = FastAPI()
         # Override get_db to return our test session

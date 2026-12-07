@@ -1,8 +1,10 @@
-"""Birth Chart model – stores birth data and computed chart results."""
+"""Birth Chart model - stores birth data and computed chart results."""
 
 import uuid
 from datetime import UTC, datetime
 
+from apps.auth.models import Base
+from core.pii_encryption import EncryptedString, EncryptedText
 from sqlalchemy import (
     Boolean,
     Column,
@@ -14,9 +16,6 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import relationship
 
-from apps.auth.models import Base
-from core.pii_encryption import EncryptedString, EncryptedText
-
 
 class BirthChart(Base):
     """A user's computed birth (horoscope) chart."""
@@ -24,8 +23,12 @@ class BirthChart(Base):
     __tablename__ = "birth_charts"
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=True, index=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    tenant_id = Column(
+        Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=True, index=True
+    )
 
     # PII fields encrypted at rest
     name = Column(EncryptedString(255), nullable=False)
@@ -66,9 +69,15 @@ class BirthChart(Base):
     # relationships
     user = relationship("User", backref="birth_charts")
     tenant = relationship("Tenant", backref="birth_charts")
-    dasha_periods = relationship("DashaPeriod", back_populates="birth_chart", cascade="all, delete-orphan")
-    transit_readings = relationship("TransitReading", back_populates="birth_chart", cascade="all, delete-orphan")
-    yoga_readings = relationship("YogaReading", back_populates="birth_chart", cascade="all, delete-orphan")
+    dasha_periods = relationship(
+        "DashaPeriod", back_populates="birth_chart", cascade="all, delete-orphan"
+    )
+    transit_readings = relationship(
+        "TransitReading", back_populates="birth_chart", cascade="all, delete-orphan"
+    )
+    yoga_readings = relationship(
+        "YogaReading", back_populates="birth_chart", cascade="all, delete-orphan"
+    )
 
     def __repr__(self):
         return f"<BirthChart(id={self.id}, name={self.name!r})>"

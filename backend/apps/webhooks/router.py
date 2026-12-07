@@ -4,12 +4,11 @@ from __future__ import annotations
 
 from datetime import UTC
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from apps.auth.dependencies import get_current_user
 from apps.auth.models import User
 from core.database import get_db
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from .models import WebhookDelivery, WebhookEndpoint
 from .schemas import (
@@ -211,7 +210,7 @@ async def test_webhook(
     await service.session.flush()
 
     # Actually deliver it
-    result = await service.deliver_webhook(delivery.id)
+    await service.deliver_webhook(delivery.id)
 
     return WebhookDeliveryOut.model_validate(delivery)
 

@@ -67,7 +67,7 @@ class WebhookService:
         """List webhook endpoints for a tenant."""
         query = select(WebhookEndpoint).where(WebhookEndpoint.tenant_id == tenant_id)
         if active_only:
-            query = query.where(WebhookEndpoint.is_active == True)
+            query = query.where(WebhookEndpoint.is_active)
         query = query.order_by(WebhookEndpoint.created_at.desc()).offset(offset).limit(limit)
         result = await self.session.execute(query)
         return list(result.scalars().all())
@@ -123,7 +123,7 @@ class WebhookService:
         # Find endpoints subscribed to this event
         query = select(WebhookEndpoint).where(
             WebhookEndpoint.tenant_id == tenant_id,
-            WebhookEndpoint.is_active == True,
+            WebhookEndpoint.is_active,
         )
         result = await self.session.execute(query)
         endpoints = list(result.scalars().all())
@@ -171,7 +171,7 @@ class WebhookService:
 
         # Deliver asynchronously (fire and forget - actual delivery happens in background)
         # In production, this would be queued to a task queue
-        for delivery in deliveries:
+        for _ in deliveries:
             # We don't await here to avoid blocking; delivery is handled by background worker
             pass
 
@@ -312,7 +312,7 @@ class WebhookService:
         query = (
             select(WebhookDelivery)
             .where(
-                WebhookDelivery.success == False,
+                ~WebhookDelivery.success,
                 WebhookDelivery.next_retry_at.is_not(None),
                 WebhookDelivery.next_retry_at <= now,
             )

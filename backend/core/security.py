@@ -96,7 +96,7 @@ def decode_token(token: str) -> dict[str, Any]:
     try:
         return jwt.decode(token, get_jwt_secret(), algorithms=[get_jwt_algorithm()])
     except JWTError as e:
-        raise ValueError(f"Invalid token: {e}")
+        raise ValueError(f"Invalid token: {e}") from e
 
 
 def get_jwt_secret() -> str:

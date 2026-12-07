@@ -3,10 +3,9 @@
 import uuid
 from datetime import UTC, datetime
 
+from apps.auth.models import Base
 from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
-
-from apps.auth.models import Base
 
 
 class TransitReading(Base):

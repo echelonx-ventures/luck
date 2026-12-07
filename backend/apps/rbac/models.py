@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
+from core.database import Base
 from sqlalchemy import (
     Boolean,
     Column,
@@ -16,8 +17,6 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
-
-from core.database import Base
 
 # ---------------------------------------------------------------------------
 # Association table (many-to-many: Role <-> Permission)

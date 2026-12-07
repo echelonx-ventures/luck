@@ -90,7 +90,7 @@ def _ayanamsa_ram_anushasana(dt: datetime) -> float:
     Uses a slightly faster precession rate than Lahiri.
     """
     jd = _to_jd(dt)
-    T = (jd - 2451545.0) / 36525.0
+    _T = (jd - 2451545.0) / 36525.0
     # Raman: ayanamsa = 20.0277 + 0.013042 * T_centuries * 36525 * ...
     # Simplified: at J2000 it's ~19.98°, advancing ~0.013°/year
     base = 19.978
@@ -100,10 +100,10 @@ def _ayanamsa_ram_anushasana(dt: datetime) -> float:
 def _ayanamsa_krishnamurti(dt: datetime) -> float:
     """Krishnamurti (KP) ayanamsa.
 
-    KP ayanamsa is approximately 0.5°–0.7° ahead of Lahiri.
+    KP ayanamsa is approximately 0.5°-0.7° ahead of Lahiri.
     """
     jd = _to_jd(dt)
-    T = (jd - 2451545.0) / 36525.0
+    _T = (jd - 2451545.0) / 36525.0
     # At J2000: ~20.72°
     base = 20.72
     return (base + 0.013048 * (jd - 2451545.0)) % 360.0
@@ -116,7 +116,7 @@ def _ayanamsa_fagan_bradley(dt: datetime) -> float:
     At J2000: ~20.38°.
     """
     jd = _to_jd(dt)
-    T = (jd - 2451545.0) / 36525.0
+    _T = (jd - 2451545.0) / 36525.0
     base = 20.38
     return (base + 0.01397 * (jd - 2451545.0)) % 360.0
 
@@ -128,7 +128,7 @@ def _ayanamsa_yeshoda(dt: datetime) -> float:
     sidereal year. At J2000: ~19.6°.
     """
     jd = _to_jd(dt)
-    T = (jd - 2451545.0) / 36525.0
+    _T = (jd - 2451545.0) / 36525.0
     base = 19.61
     return (base + 0.01324 * (jd - 2451545.0)) % 360.0
 
@@ -140,7 +140,7 @@ def _ayanamsa_deluce(dt: datetime) -> float:
     At J2000: ~19.58°.
     """
     jd = _to_jd(dt)
-    T = (jd - 2451545.0) / 36525.0
+    _T = (jd - 2451545.0) / 36525.0
     base = 19.58
     return (base + 0.01323 * (jd - 2451545.0)) % 360.0
 
@@ -151,7 +151,7 @@ def _ayanamsa_usha_shashi(dt: datetime) -> float:
     Also known as the "Bhasin" system. At J2000: ~18.58°.
     """
     jd = _to_jd(dt)
-    T = (jd - 2451545.0) / 36525.0
+    _T = (jd - 2451545.0) / 36525.0
     base = 18.58
     return (base + 0.01313 * (jd - 2451545.0)) % 360.0
 

@@ -71,10 +71,7 @@ class TransitAnalyzer:
         We check if the transiting planet is moving toward the exact aspect
         by comparing its current position with where it was 7 days ago.
         """
-        if "moon" in planet.lower():
-            past_days = 1
-        else:
-            past_days = 7
+        past_days = 1 if "moon" in planet.lower() else 7
 
         past_dt = self.transit_dt - __import__("datetime").timedelta(days=past_days)
         past_lon = get_planet_position(

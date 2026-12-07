@@ -6,10 +6,6 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from apps.astrologer_marketplace.schemas import (
     AstrologerCreate,
     AstrologerList,
@@ -49,6 +45,9 @@ from apps.astrologer_marketplace.service import (
 from apps.auth.dependencies import get_current_user, require_admin
 from apps.auth.models import User
 from core.database import get_db
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/marketplace", tags=["Astrologer Marketplace"])
 
@@ -174,7 +173,11 @@ async def admin_suspend_astrologer(
 # Schedule Endpoints
 # ---------------------------------------------------------------------------
 
-@router.post("/astrologers/me/schedules", response_model=AstrologerScheduleRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/astrologers/me/schedules",
+    response_model=AstrologerScheduleRead,
+    status_code=status.HTTP_201_CREATED,
+)
 async def create_my_schedule(
     data: AstrologerScheduleCreate,
     db: AsyncSession = Depends(get_db),
@@ -240,8 +243,11 @@ async def get_astrologer_available_slots(
     """Get available time slots for an astrologer on a specific date."""
     try:
         target_date = datetime.fromisoformat(date.replace("Z", "+00:00"))
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid date format. Use ISO format (YYYY-MM-DD).")
+    except ValueError as err:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid date format. Use ISO format (YYYY-MM-DD).",
+        ) from err
 
     return await get_available_slots(db, astrologer_id, target_date, duration_minutes)
 

@@ -1,8 +1,7 @@
 """Dependency providers for the tenant app."""
+from core.database import get_db
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from core.database import get_db
 
 from .service import TenantService
 

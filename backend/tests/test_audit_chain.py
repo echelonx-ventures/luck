@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-
 from apps.auth.models import User
 from apps.settings.models import DataRetentionTarget
 from apps.settings.service import settings_service
@@ -105,13 +104,13 @@ class TestAuditLogHashChain:
         user = await _create_test_user(async_session, "admin@test.com", "admin")
 
         # Create entries
-        _entry1 = await settings_service.log_audit(
+        await settings_service.log_audit(
             async_session, user_id=user.id, action="action_1", resource_type="test"
         )
         entry2 = await settings_service.log_audit(
             async_session, user_id=user.id, action="action_2", resource_type="test"
         )
-        entry3 = await settings_service.log_audit(
+        _entry3 = await settings_service.log_audit(
             async_session, user_id=user.id, action="action_3", resource_type="test"
         )
         await async_session.flush()
@@ -133,7 +132,6 @@ class TestAuditLogHashChain:
     async def test_verify_audit_chain_with_tenant_filter(self, async_session):
         """Test verification works with tenant filtering."""
         user1 = await _create_test_user(async_session, "admin1@test.com", "admin1")
-        user2 = await _create_test_user(async_session, "admin2@test.com", "admin2")
 
         # Create entries for user1 (tenant 1)
         await settings_service.log_audit(

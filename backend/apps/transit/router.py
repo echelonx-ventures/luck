@@ -1,9 +1,6 @@
 """Router for Transit readings."""
 
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from apps.auth.dependencies import get_current_user
 from apps.auth.models import User
 from apps.transit.schemas import TransitQuery, TransitReadingResponse, TransitResponse
@@ -13,6 +10,8 @@ from apps.transit.service import (
     store_transit_readings,
 )
 from core.database import get_db
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 def get_transit_router() -> APIRouter:

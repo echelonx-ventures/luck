@@ -8,9 +8,8 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
-from cryptography.hazmat.primitives import serialization
-
 from core.config import Settings
+from cryptography.hazmat.primitives import serialization
 
 from .push_models import DevicePlatform, DeviceToken
 

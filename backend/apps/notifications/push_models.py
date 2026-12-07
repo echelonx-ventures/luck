@@ -3,10 +3,9 @@
 import enum
 from datetime import UTC, datetime
 
+from core.database import Base
 from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
-
-from core.database import Base
 
 
 class DevicePlatform(str, enum.Enum):

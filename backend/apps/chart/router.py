@@ -1,7 +1,5 @@
 """API router for Birth Chart endpoints."""
 
-from fastapi import APIRouter, Depends, status
-
 from apps.auth.dependencies import get_current_user
 from apps.chart.models import BirthChart as Chart
 from apps.chart.schemas import (
@@ -18,6 +16,7 @@ from apps.chart.service import (
 )
 from core.database import get_db
 from core.pagination import PaginatedResponse
+from fastapi import APIRouter, Depends, status
 
 router = APIRouter(prefix="/charts", tags=["charts"])
 

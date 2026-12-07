@@ -2,9 +2,8 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, field_validator
-
 from core.xss import sanitize_plain_text
+from pydantic import BaseModel, field_validator
 
 
 class DashaQuery(BaseModel):

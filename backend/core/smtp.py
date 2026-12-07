@@ -20,7 +20,6 @@ from email.mime.text import MIMEText
 from typing import Any
 
 import aiosmtplib
-
 from core.config import Settings
 
 logger = logging.getLogger(__name__)

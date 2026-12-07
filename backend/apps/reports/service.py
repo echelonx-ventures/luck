@@ -11,6 +11,13 @@ import io
 from datetime import UTC, date, datetime
 from typing import Any
 
+from apps.reports.i18n import get_loader, set_language
+from apps.reports.schemas import (
+    MatchReportConfig,
+    ReportConfig,
+    WhiteLabelConfig,
+    YearlyPredictionConfig,
+)
 from reportlab.lib.colors import HexColor
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -22,14 +29,6 @@ from reportlab.platypus import (
     Spacer,
     Table,
     TableStyle,
-)
-
-from apps.reports.i18n import get_loader, set_language
-from apps.reports.schemas import (
-    MatchReportConfig,
-    ReportConfig,
-    WhiteLabelConfig,
-    YearlyPredictionConfig,
 )
 
 # ── Default Colour palette ──────────────────────────────────────────────────

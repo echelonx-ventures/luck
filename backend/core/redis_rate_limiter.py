@@ -12,9 +12,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 
 import redis.asyncio as redis
-from redis.asyncio.connection import ConnectionPool
-
 from core.config import settings
+from redis.asyncio.connection import ConnectionPool
 
 
 class RateLimitAlgorithm(Enum):

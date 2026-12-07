@@ -2,8 +2,6 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field, field_validator
-
 from apps.settings.models import (
     ConsentStatus,
     ConsentType,
@@ -11,6 +9,7 @@ from apps.settings.models import (
     SettingCategory,
 )
 from core.xss import sanitize_plain_text
+from pydantic import BaseModel, Field, field_validator
 
 
 class SettingCreate(BaseModel):

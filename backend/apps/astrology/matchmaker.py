@@ -170,13 +170,22 @@ def _check_manglik_dosha(planets: list[dict], ascendant: float) -> dict[str, Any
         description = "No Manglik Dosha — Mars is in a benign house"
     elif mars_house in {1, 8}:
         intensity = "high"
-        description = f"Strong Manglik Dosha — Mars in the {mars_house}st house (very intense energy, may cause aggression in relationships)"
+        description = (
+            f"Strong Manglik Dosha — Mars in the {mars_house}st house "
+            f"(very intense energy, may cause aggression in relationships)"
+        )
     elif mars_house in {4, 7, 12}:
         intensity = "medium"
-        description = f"Moderate Manglik Dosha — Mars in the {mars_house}th house (affects marriage timing and stability)"
+        description = (
+            f"Moderate Manglik Dosha — Mars in the {mars_house}th house "
+            f"(affects marriage timing and stability)"
+        )
     else:
         intensity = "low"
-        description = f"Mild Manglik Dosha — Mars in the {mars_house}rd house (minor effects, easily mitigated)"
+        description = (
+            f"Mild Manglik Dosha — Mars in the {mars_house}rd house "
+            f"(minor effects, easily mitigated)"
+        )
 
     return {
         "is_manglik": is_manglik,
@@ -298,17 +307,31 @@ class Matchmaker:
 
         # Manglik compatibility note
         if manglik1["is_manglik"] and manglik2["is_manglik"]:
-            manglik_note = "Both are Manglik — this can actually neutralise the dosha and is traditionally considered auspicious"
+            manglik_note = (
+                "Both are Manglik — this can actually neutralise the dosha "
+                "and is traditionally considered auspicious"
+            )
         elif manglik1["is_manglik"] != manglik2["is_manglik"]:
-            manglik_note = "Only one partner is Manglik — may require remedial measures for a harmonious marriage"
+            manglik_note = (
+                "Only one partner is Manglik — may require remedial measures "
+                "for a harmonious marriage"
+            )
         else:
             manglik_note = "Neither is Manglik — no Manglik Dosha concerns"
 
         # --- Planetary compatibilities ---
-        venus_compat = _planetary_compatibility(planets1, planets2, "venus", "love and romance")
-        mercury_compat = _planetary_compatibility(planets1, planets2, "mercury", "mental and communication")
-        jupiter_compat = _planetary_compatibility(planets1, planets2, "jupiter", "spiritual and wisdom")
-        mars_compat = _planetary_compatibility(planets1, planets2, "mars", "energy and passion")
+        venus_compat = _planetary_compatibility(
+            planets1, planets2, "venus", "love and romance"
+        )
+        mercury_compat = _planetary_compatibility(
+            planets1, planets2, "mercury", "mental and communication"
+        )
+        jupiter_compat = _planetary_compatibility(
+            planets1, planets2, "jupiter", "spiritual and wisdom"
+        )
+        mars_compat = _planetary_compatibility(
+            planets1, planets2, "mars", "energy and passion"
+        )
 
         # --- Overall assessment ---
         total = ashtakoot_result["total_score"]
@@ -324,16 +347,28 @@ class Matchmaker:
         # Assessment levels
         if composite >= 75:
             overall = "Excellent"
-            overall_desc = "This is a highly compatible match with strong potential for a lasting, harmonious relationship"
+            overall_desc = (
+                "This is a highly compatible match with strong potential for a "
+                "lasting, harmonious relationship"
+            )
         elif composite >= 55:
             overall = "Good"
-            overall_desc = "A good match with solid foundations; some areas may need attention and understanding"
+            overall_desc = (
+                "A good match with solid foundations; some areas may need "
+                "attention and understanding"
+            )
         elif composite >= 35:
             overall = "Fair"
-            overall_desc = "Moderate compatibility; the relationship will require effort, patience and mutual growth"
+            overall_desc = (
+                "Moderate compatibility; the relationship will require effort, "
+                "patience and mutual growth"
+            )
         else:
             overall = "Not Compatible"
-            overall_desc = "Significant challenges in compatibility; careful consideration and possibly remedial measures advised"
+            overall_desc = (
+                "Significant challenges in compatibility; careful consideration "
+                "and possibly remedial measures advised"
+            )
 
         # --- Recommendations ---
         recommendations = self._generate_recommendations(
@@ -392,68 +427,107 @@ class Matchmaker:
             recs.append({
                 "type": "warning",
                 "title": "Low Ashtakoot Score",
-                "detail": f"Ashtakoot score is {total}/36 ({percentage}%). A score below 18 is traditionally considered below the minimum for a harmonious marriage. Consider consulting an astrologer for remedial measures.",
+                "detail": (
+                    f"Ashtakoot score is {total}/36 ({percentage}%). "
+                    f"A score below 18 is traditionally considered below the "
+                    f"minimum for a harmonious marriage. Consider consulting an "
+                    f"astrologer for remedial measures."
+                ),
             })
 
         if venus["score"] < 4 and not venus.get("missing"):
             recs.append({
                 "type": "advice",
                 "title": "Romantic Compatibility Needs Work",
-                "detail": f"Venus compatibility is low ({venus['score']}/10). Focus on building emotional intimacy and understanding each other's love languages.",
+                "detail": (
+                    f"Venus compatibility is low ({venus['score']}/10). "
+                    f"Focus on building emotional intimacy and understanding "
+                    f"each other's love languages."
+                ),
             })
 
         if mercury["score"] < 4 and not mercury.get("missing"):
             recs.append({
                 "type": "advice",
                 "title": "Communication May Be Challenging",
-                "detail": f"Mercury alignment is weak ({mercury['score']}/10). Practice active listening and be patient in expressing your thoughts.",
+                "detail": (
+                    f"Mercury alignment is weak ({mercury['score']}/10). "
+                    f"Practice active listening and be patient in expressing "
+                    f"your thoughts."
+                ),
             })
 
         if jupiter["score"] < 4 and not jupiter.get("missing"):
             recs.append({
                 "type": "advice",
                 "title": "Spiritual Alignment Is Weak",
-                "detail": f"Jupiter compatibility is low ({jupiter['score']}/10). Shared spiritual or philosophical practices could strengthen your bond.",
+                "detail": (
+                    f"Jupiter compatibility is low ({jupiter['score']}/10). "
+                    f"Shared spiritual or philosophical practices could "
+                    f"strengthen your bond."
+                ),
             })
 
         if mars["score"] < 4 and not mars.get("missing"):
             recs.append({
                 "type": "advice",
                 "title": "Energy and Passion May Clash",
-                "detail": f"Mars alignment is challenging ({mars['score']}/10). Find healthy outlets for physical energy and practice conflict resolution.",
+                "detail": (
+                    f"Mars alignment is challenging ({mars['score']}/10). "
+                    f"Find healthy outlets for physical energy and practice "
+                    f"conflict resolution."
+                ),
             })
 
         if manglik1["is_manglik"] and manglik2["is_manglik"]:
             recs.append({
                 "type": "positive",
                 "title": "Manglik Dosha Cancelled",
-                "detail": "Both partners have Manglik Dosha, which traditionally neutralises each other. This is considered auspicious for marriage.",
+                "detail": (
+                    "Both partners have Manglik Dosha, which traditionally "
+                    "neutralises each other. This is considered auspicious "
+                    "for marriage."
+                ),
             })
         elif manglik1["is_manglik"] or manglik2["is_manglik"]:
             recs.append({
                 "type": "warning",
                 "title": "Partial Manglik Dosha",
-                "detail": "Only one partner has Manglik Dosha. Traditional remedies include marrying at an older age, specific rituals, or wearing gemstones.",
+                "detail": (
+                    "Only one partner has Manglik Dosha. Traditional remedies "
+                    "include marrying at an older age, specific rituals, or "
+                    "wearing gemstones."
+                ),
             })
         else:
             recs.append({
                 "type": "positive",
                 "title": "No Manglik Dosha",
-                "detail": "Neither partner has Manglik Dosha — this removes a common obstacle to marital harmony.",
+                "detail": (
+                    "Neither partner has Manglik Dosha — this removes a "
+                    "common obstacle to marital harmony."
+                ),
             })
 
         if total >= 24:
             recs.append({
                 "type": "positive",
                 "title": "Strong Ashtakoot Match",
-                "detail": f"Your Ashtakoot score of {total}/36 indicates strong compatibility in temperament, health, and family welfare.",
+                "detail": (
+                    f"Your Ashtakoot score of {total}/36 indicates strong "
+                    f"compatibility in temperament, health, and family "
+                    f"welfare."
+                ),
             })
 
         if not recs:
             recs.append({
                 "type": "info",
                 "title": "Balanced Match",
-                "detail": "Your charts show a reasonably balanced match. Focus on mutual respect, understanding, and growing together.",
+                "detail": (
+                    "Your charts show a reasonably balanced match. Focus on "
+                    "mutual respect, understanding, and growing together."
+                ),
             })
 
         return recs

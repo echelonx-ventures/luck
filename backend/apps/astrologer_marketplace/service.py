@@ -5,10 +5,6 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, or_, select
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
-
 from apps.astrologer_marketplace.models import (
     Astrologer,
     AstrologerReview,
@@ -34,6 +30,9 @@ from apps.astrologer_marketplace.schemas import (
     AvailableSlot,
 )
 from core.errors import NotFoundError, ValidationError
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 # ---------------------------------------------------------------------------
 # Astrologer Service
@@ -301,7 +300,7 @@ async def create_schedule(
         select(AstrologerSchedule).where(
             AstrologerSchedule.astrologer_id == astrologer_id,
             AstrologerSchedule.day_of_week == data.day_of_week,
-            AstrologerSchedule.is_active == True,
+            AstrologerSchedule.is_active,
         )
     )
     for sched in existing.scalars().all():
@@ -405,7 +404,7 @@ async def get_available_slots(
         select(AstrologerSchedule).where(
             AstrologerSchedule.astrologer_id == astrologer_id,
             AstrologerSchedule.day_of_week == day_of_week,
-            AstrologerSchedule.is_active == True,
+            AstrologerSchedule.is_active,
         )
     )
     schedules = result.scalars().all()
@@ -529,7 +528,7 @@ async def _update_astrologer_rating(
         select(func.avg(AstrologerReview.rating), func.count(AstrologerReview.id))
         .where(
             AstrologerReview.astrologer_id == astrologer_id,
-            AstrologerReview.is_public == True,
+            AstrologerReview.is_public,
         )
     )
     avg_rating, total = result.one()
@@ -556,7 +555,7 @@ async def list_reviews(
         AstrologerReview.astrologer_id == astrologer_id,
     )
     if public_only:
-        query = query.where(AstrologerReview.is_public == True)
+        query = query.where(AstrologerReview.is_public)
 
     count_result = await db.execute(select(func.count()).select_from(query.subquery()))
     total = count_result.scalar_one()

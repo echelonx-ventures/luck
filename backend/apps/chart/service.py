@@ -2,10 +2,6 @@
 
 from datetime import UTC, datetime
 
-from fastapi import HTTPException, status
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from apps.auth.models import User
 from apps.chart.models import BirthChart
 from apps.chart.schemas import (
@@ -20,6 +16,9 @@ from apps.chart.schemas import (
 from apps.ephemeris.aspects import calculate_aspects
 from apps.ephemeris.houses import calculate_houses, get_planet_houses
 from apps.ephemeris.planets import get_all_planet_positions
+from fastapi import HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 # ---------------------------------------------------------------------------
 # Calculation helpers
@@ -81,7 +80,7 @@ def calculate_chart_data(chart: BirthChart) -> BirthChartData:
             longitude=round(lon, 4),
             latitude=round(p.get("latitude", 0.0), 4),
             sign=sign,
-            house=0,  # placeholder – filled below
+            house=0,  # placeholder - filled below
             retrograde=p.get("retrograde", False),
         ))
 

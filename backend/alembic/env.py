@@ -1,13 +1,13 @@
 """Alembic environment configuration — async SQLAlchemy 2.0 + FastAPI."""
 
+import contextlib
 import sys
 from logging.config import fileConfig
 
+from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
-
-from alembic import context
 
 # ---------------------------------------------------------------------------
 # Path setup — ensure the *backend* package is importable regardless of cwd.
@@ -19,19 +19,16 @@ if str(BACKEND_DIR) not in sys.path:
 # ---------------------------------------------------------------------------
 # Import project config and base metadata.
 # ---------------------------------------------------------------------------
-from core.config import settings
-from core.database import Base
+from core.config import settings  # noqa: E402
+from core.database import Base  # noqa: E402
 
 config = context.config
 
 # Override sqlalchemy.url with the actual database URL from settings.
 # The placeholder in alembic.ini is replaced so that `alembic upgrade` works
 # out-of-the-box when LUCK_DATABASE_URL (or LUCK_DATABASE_URL) is set.
-try:
+with contextlib.suppress(AttributeError, ImportError, KeyError):
     config.set_main_option("sqlalchemy.url", settings.database_url)
-except (AttributeError, ImportError, KeyError):
-    # If settings can't be loaded (missing env vars), fall back to alembic.ini.
-    pass
 
 # Interpret the config file for loggers.
 if config.config_file_name is not None:

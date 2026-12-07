@@ -187,7 +187,7 @@ async def check_breached_password(password: str) -> bool:
 
         # Check if our suffix is in the response
         for line in response.text.splitlines():
-            hash_suffix, count = line.split(':')
+            hash_suffix, _count = line.split(':')
             if hash_suffix == suffix:
                 return True
 

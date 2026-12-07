@@ -14,7 +14,6 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import pytest
-
 from apps.ephemeris.planets import get_planet_position
 from apps.ephemeris.swiss import SWISS_AVAILABLE, planet_position_tropical
 
@@ -109,7 +108,9 @@ class TestSwissReferenceValues:
 class TestGetPlanetPositionUsesSwiss:
     """The public API must return the same dict shape from either backend."""
 
-    REQUIRED_KEYS: set[str] = {
+    from typing import ClassVar
+
+    REQUIRED_KEYS: ClassVar[set[str]] = {
         "planet",
         "tropical_longitude",
         "sidereal_longitude",

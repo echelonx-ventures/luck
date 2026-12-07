@@ -7,6 +7,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from core.database import Base
 from sqlalchemy import (
     JSON,
     Boolean,
@@ -21,8 +22,6 @@ from sqlalchemy import (
 from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-
-from core.database import Base
 
 # pgvector import (optional - requires pgvector extension)
 try:
@@ -69,8 +68,12 @@ class Astrologer(Base):
     id: Mapped[uuid.UUID] = mapped_column(
         PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
-    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False, unique=True, index=True)
-    tenant_id: Mapped[int] = mapped_column(Integer, ForeignKey("tenants.id"), nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id"), nullable=False, unique=True, index=True
+    )
+    tenant_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("tenants.id"), nullable=False, index=True
+    )
 
     # Profile info
     display_name: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -82,7 +85,9 @@ class Astrologer(Base):
     years_experience: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     certifications: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     education: Mapped[str] = mapped_column(Text, nullable=True)
-    languages: Mapped[list] = mapped_column(JSON, default=list, nullable=False)  # ["en", "hi", "ta"]
+    languages: Mapped[list] = mapped_column(
+        JSON, default=list, nullable=False
+    )  # ["en", "hi", "ta"]
 
     # Specializations
     primary_specialization: Mapped[Specialization] = mapped_column(
@@ -109,9 +114,15 @@ class Astrologer(Base):
     total_sessions: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     # Settings
-    auto_accept_bookings: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    requires_chart_for_booking: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    buffer_minutes_between_sessions: Mapped[int] = mapped_column(Integer, default=10, nullable=False)
+    auto_accept_bookings: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+    requires_chart_for_booking: Mapped[bool] = mapped_column(
+        Boolean, default=True, nullable=False
+    )
+    buffer_minutes_between_sessions: Mapped[int] = mapped_column(
+        Integer, default=10, nullable=False
+    )
 
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(
@@ -130,10 +141,16 @@ class Astrologer(Base):
     user: Mapped[User] = relationship("User", backref="astrologer_profile", lazy="raise")
     tenant: Mapped[Tenant] = relationship("Tenant", lazy="raise")
     schedules: Mapped[list[AstrologerSchedule]] = relationship(
-        "AstrologerSchedule", back_populates="astrologer", lazy="dynamic", cascade="all, delete-orphan"
+        "AstrologerSchedule",
+        back_populates="astrologer",
+        lazy="dynamic",
+        cascade="all, delete-orphan",
     )
     reviews: Mapped[list[AstrologerReview]] = relationship(
-        "AstrologerReview", back_populates="astrologer", lazy="dynamic", cascade="all, delete-orphan"
+        "AstrologerReview",
+        back_populates="astrologer",
+        lazy="dynamic",
+        cascade="all, delete-orphan",
     )
 
     def __repr__(self) -> str:
@@ -149,7 +166,10 @@ class AstrologerSchedule(Base):
         PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     astrologer_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("astrologers.id", ondelete="CASCADE"), nullable=False, index=True
+        PGUUID(as_uuid=True),
+        ForeignKey("astrologers.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
 
     # Day of week (0=Monday, 6=Sunday)
@@ -176,10 +196,15 @@ class AstrologerSchedule(Base):
     )
 
     # Relationships
-    astrologer: Mapped[Astrologer] = relationship("Astrologer", back_populates="schedules", lazy="raise")
+    astrologer: Mapped[Astrologer] = relationship(
+        "Astrologer", back_populates="schedules", lazy="raise"
+    )
 
     def __repr__(self) -> str:
-        return f"<AstrologerSchedule(astrologer_id={self.astrologer_id}, day={self.day_of_week}, {self.start_time}-{self.end_time})>"
+        return (
+            f"<AstrologerSchedule(astrologer_id={self.astrologer_id}, "
+            f"day={self.day_of_week}, {self.start_time}-{self.end_time})>"
+        )
 
 
 class AstrologerReview(Base):
@@ -191,11 +216,19 @@ class AstrologerReview(Base):
         PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     astrologer_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("astrologers.id", ondelete="CASCADE"), nullable=False, index=True
+        PGUUID(as_uuid=True),
+        ForeignKey("astrologers.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
-    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     booking_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("astrologer_bookings.id", ondelete="SET NULL"), nullable=True, unique=True
+        PGUUID(as_uuid=True),
+        ForeignKey("astrologer_bookings.id", ondelete="SET NULL"),
+        nullable=True,
+        unique=True,
     )
 
     # Review content
@@ -212,7 +245,9 @@ class AstrologerReview(Base):
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_public: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     astrologer_response: Mapped[str] = mapped_column(Text, nullable=True)
-    astrologer_responded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
+    astrologer_responded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(
@@ -226,7 +261,9 @@ class AstrologerReview(Base):
     )
 
     # Relationships
-    astrologer: Mapped[Astrologer] = relationship("Astrologer", back_populates="reviews", lazy="raise")
+    astrologer: Mapped[Astrologer] = relationship(
+        "Astrologer", back_populates="reviews", lazy="raise"
+    )
     user: Mapped[User] = relationship("User", lazy="raise")
 
     def __repr__(self) -> str:
@@ -246,9 +283,15 @@ class AstrologerEmbedding(Base):
         PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     astrologer_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("astrologers.id", ondelete="CASCADE"), nullable=False, unique=True, index=True
+        PGUUID(as_uuid=True),
+        ForeignKey("astrologers.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+        index=True,
     )
-    tenant_id: Mapped[int] = mapped_column(Integer, ForeignKey("tenants.id"), nullable=False, index=True)
+    tenant_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("tenants.id"), nullable=False, index=True
+    )
 
     # Embedding vector (768 dimensions for sentence-transformers models)
     # Only available when pgvector is installed
@@ -259,8 +302,12 @@ class AstrologerEmbedding(Base):
         embedding: Mapped[list] = mapped_column(JSON, nullable=False)
 
     # Metadata
-    model_name: Mapped[str] = mapped_column(String(100), nullable=False)  # e.g., "sentence-transformers/all-MiniLM-L6-v2"
-    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)  # SHA256 of source content
+    model_name: Mapped[str] = mapped_column(
+        String(100), nullable=False
+    )  # e.g., "sentence-transformers/all-MiniLM-L6-v2"
+    content_hash: Mapped[str] = mapped_column(
+        String(64), nullable=False
+    )  # SHA256 of source content
 
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(
@@ -285,10 +332,15 @@ class ClassicalText(Base):
     id: Mapped[uuid.UUID] = mapped_column(
         PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
-    tenant_id: Mapped[int] = mapped_column(Integer, ForeignKey("tenants.id"), nullable=False, index=True)
+    tenant_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("tenants.id"), nullable=False, index=True
+    )
 
     # Text identification
-    source: Mapped[str] = mapped_column(String(100), nullable=False, index=True)  # "parashara", "phaladeepika", "saravali", "brihat_parashara_hora_shastra", "jaimini_sutras"
+    source: Mapped[str] = mapped_column(
+        String(100), nullable=False, index=True
+    )  # "parashara", "phaladeepika", "saravali",
+       # "brihat_parashara_hora_shastra", "jaimini_sutras"
     book: Mapped[str] = mapped_column(String(100), nullable=True)  # Book/section name
     chapter: Mapped[str] = mapped_column(String(100), nullable=True)  # Chapter/adhikara
     verse: Mapped[str] = mapped_column(String(50), nullable=True)  # Verse/sutra number
@@ -296,10 +348,14 @@ class ClassicalText(Base):
     # Content
     title: Mapped[str] = mapped_column(String(500), nullable=True)
     content: Mapped[str] = mapped_column(Text, nullable=False)
-    language: Mapped[str] = mapped_column(String(10), default="sa", nullable=False)  # Sanskrit, English, Hindi, etc.
+    language: Mapped[str] = mapped_column(
+        String(10), default="sa", nullable=False
+    )  # Sanskrit, English, Hindi, etc.
 
     # Metadata
-    tags: Mapped[list] = mapped_column(JSON, default=list, nullable=False)  # ["dasha", "yoga", "planet", "house"]
+    tags: Mapped[list] = mapped_column(
+        JSON, default=list, nullable=False
+    )  # ["dasha", "yoga", "planet", "house"]
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     # Timestamps
@@ -326,9 +382,14 @@ class ClassicalTextEmbedding(Base):
         PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     text_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("classical_texts.id", ondelete="CASCADE"), nullable=False, index=True
+        PGUUID(as_uuid=True),
+        ForeignKey("classical_texts.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
-    tenant_id: Mapped[int] = mapped_column(Integer, ForeignKey("tenants.id"), nullable=False, index=True)
+    tenant_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("tenants.id"), nullable=False, index=True
+    )
 
     # Chunk info
     chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)

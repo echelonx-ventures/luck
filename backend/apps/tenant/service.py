@@ -1,10 +1,9 @@
 """Tenant business logic."""
 import logging
 
+from core.errors import ConflictError, NotFoundError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from core.errors import ConflictError, NotFoundError
 
 from .models import Tenant
 

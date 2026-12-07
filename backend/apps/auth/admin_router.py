@@ -5,13 +5,12 @@ Uses RBAC permission *users:admin* (configurable via the UI's roles/permissions)
 
 import logging
 
+from apps.rbac.dependencies import require_permission
+from core.database import get_db
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from apps.rbac.dependencies import require_permission
-from core.database import get_db
 
 from .models import User
 from .schemas import UserOut

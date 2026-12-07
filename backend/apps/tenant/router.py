@@ -1,10 +1,9 @@
 """Tenant router — CRUD endpoints for managing tenants."""
 import logging
 
-from fastapi import APIRouter, Depends, Query
-
 from apps.auth.dependencies import requires_permission
 from core.errors import NotFoundError
+from fastapi import APIRouter, Depends, Query
 
 from .dependencies import get_tenant_service
 from .schemas import TenantCreate, TenantList, TenantOut, TenantUpdate

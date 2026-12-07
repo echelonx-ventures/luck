@@ -2,16 +2,15 @@
 import logging
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from apps.chart.models import BirthChart
 from apps.chart.schemas import BirthChartResponse
 from apps.chart.share_models import ShareLink
 from core.database import get_db
 from core.security import hash_password, verify_password
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/charts", tags=["chart-sharing"])
@@ -81,7 +80,7 @@ async def access_shared_chart(
     result = await db.execute(
         select(ShareLink).where(
             ShareLink.token == token,
-            ShareLink.is_active == True,
+            ShareLink.is_active,
             ShareLink.expires_at > datetime.now(UTC),
         )
     )
@@ -129,7 +128,7 @@ async def get_share_info(token: str, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         select(ShareLink).where(
             ShareLink.token == token,
-            ShareLink.is_active == True,
+            ShareLink.is_active,
         )
     )
     share = result.scalar_one_or_none()

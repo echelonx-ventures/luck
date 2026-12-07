@@ -125,7 +125,7 @@ def get_logger(name: str) -> logging.Logger:
         handler.setFormatter(JSONFormatter())
         handler.addFilter(ContextFilter())
         logger.addHandler(handler)
-        logger.setLevel(getattr(logging, settings.debug and "DEBUG" or "INFO"))
+        logger.setLevel(getattr(logging, (settings.debug and "DEBUG") or "INFO"))
         logger.propagate = False
     return logger
 
@@ -231,7 +231,7 @@ def setup_logging() -> None:
     handler.setFormatter(JSONFormatter())
     handler.addFilter(ContextFilter())
     root_logger.addHandler(handler)
-    root_logger.setLevel(getattr(logging, settings.debug and "DEBUG" or "INFO"))
+    root_logger.setLevel(getattr(logging, (settings.debug and "DEBUG") or "INFO"))
 
     # Reduce noise from third-party libraries
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)

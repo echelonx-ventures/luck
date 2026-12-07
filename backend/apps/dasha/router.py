@@ -2,12 +2,11 @@
 
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Query
-
 from apps.auth.dependencies import get_current_user
 from apps.dasha.schemas import DashaResponse
 from apps.dasha.service import get_dasha_periods
 from core.database import get_db
+from fastapi import APIRouter, Depends, Query
 
 router = APIRouter(prefix="/dasha", tags=["dasha"])
 

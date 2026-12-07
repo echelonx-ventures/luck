@@ -1,12 +1,11 @@
-"""Dasha Period model – stores computed Vimshopaka and other dasha periods."""
+"""Dasha Period model - stores computed Vimshopaka and other dasha periods."""
 
 import uuid
 from datetime import UTC, datetime
 
+from apps.auth.models import Base
 from sqlalchemy import Column, DateTime, ForeignKey, String
 from sqlalchemy.orm import relationship
-
-from apps.auth.models import Base
 
 
 class DashaPeriod(Base):
@@ -15,7 +14,9 @@ class DashaPeriod(Base):
     __tablename__ = "dasha_periods"
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    chart_id = Column(String(36), ForeignKey("birth_charts.id", ondelete="CASCADE"), nullable=False, index=True)
+    chart_id = Column(
+        String(36), ForeignKey("birth_charts.id", ondelete="CASCADE"), nullable=False, index=True
+    )
 
     dasha_type = Column(String(50), nullable=False, default="vimsopaka")
     mahadasha_planet = Column(String(30), nullable=False)

@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from apps.email.service import EmailService
 from core.config import Settings
 from core.database import get_db
+from fastapi import APIRouter, Depends
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from .dependencies import get_current_user
 from .models import User
@@ -146,7 +145,7 @@ async def reset_password(
     body: ResetPasswordRequest,
     service: AuthService = Depends(_get_service),
 ):
-    user = await service.reset_password(body.token, body.new_password)
+    await service.reset_password(body.token, body.new_password)
     await service.session.commit()
     return {"detail": "Password reset successfully"}
 

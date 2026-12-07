@@ -154,7 +154,12 @@ def calculate_birth_chart(
     if planets:
         planet_ayanamsa = planets[0].get("ayanamsa", "lahiri")
         from apps.ephemeris.ayanamsa import get_ayanamsa as _get_av
-        chart.ayanamsa_value = _get_av(planet_ayanamsa, dt) if isinstance(planet_ayanamsa, str) else float(planet_ayanamsa)
+
+        chart.ayanamsa_value = (
+            _get_av(planet_ayanamsa, dt)
+            if isinstance(planet_ayanamsa, str)
+            else float(planet_ayanamsa)
+        )
 
     chart.enrich_planets()
     chart.enrich_houses()

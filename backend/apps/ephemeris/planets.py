@@ -149,7 +149,7 @@ def _planet_ecliptic_position(name: str, T: float) -> tuple[float, float, bool]:
     if key not in PLANET_ELEMENTS:
         raise ValueError(f"Unknown planet: {name!r}")
 
-    a, e, i, Omega0, omega0, M0, Omega_rate, omega_rate, M_rate, period = PLANET_ELEMENTS[key]
+    _a, e, i, Omega0, omega0, M0, Omega_rate, omega_rate, M_rate, _period = PLANET_ELEMENTS[key]
 
     # Propagate elements to current epoch
     Omega = Omega0 + Omega_rate * T  # longitude of ascending node
@@ -177,8 +177,8 @@ def _planet_ecliptic_position(name: str, T: float) -> tuple[float, float, bool]:
     )
 
     # Ecliptic longitude and latitude
-    sin_nu = math.sin(nu)
-    cos_nu = math.cos(nu)
+    _sin_nu = math.sin(nu)
+    _cos_nu = math.cos(nu)
 
     # For near-zero inclination (e.g. Sun), simplify to: lon = nu + omega + Omega
     if abs(i) < 0.01:
@@ -208,7 +208,7 @@ def _planet_ecliptic_position_quick(name: str, T: float) -> float:
     if key not in PLANET_ELEMENTS:
         return 0.0
 
-    a, e, i, Omega0, omega0, M0, Omega_rate, omega_rate, M_rate, period = PLANET_ELEMENTS[key]
+    _a, e, i, Omega0, omega0, M0, Omega_rate, omega_rate, M_rate, _period = PLANET_ELEMENTS[key]
 
     Omega = Omega0 + Omega_rate * T
     omega = omega0 + omega_rate * T
@@ -228,12 +228,12 @@ def _planet_ecliptic_position_quick(name: str, T: float) -> float:
         math.sqrt(1.0 - e) * math.cos(E / 2.0),
     )
 
-    sin_nu = math.sin(nu)
-    cos_nu = math.cos(nu)
+    _sin_nu = math.sin(nu)
+    _cos_nu = math.cos(nu)
 
     lon_rad = math.atan2(
-        sin_nu * math.cos(omega_rad) + math.tan(i_rad) * math.sin(omega_rad) * cos_nu,
-        cos_nu,
+        _sin_nu * math.cos(omega_rad) + math.tan(i_rad) * math.sin(omega_rad) * _cos_nu,
+        _cos_nu,
     ) + omega_rad + Omega_rad
 
     return math.degrees(lon_rad) % 360.0

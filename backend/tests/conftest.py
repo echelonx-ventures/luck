@@ -102,10 +102,9 @@ async def _engine() -> AsyncIterator[AsyncEngine]:
 @pytest_asyncio.fixture(autouse=True)
 async def _truncate_tables(_engine: AsyncEngine) -> None:
     """Remove all data before each test so prior runs leave no residue."""
-    from sqlalchemy import select
-
     from apps.settings.models import DEFAULT_SETTINGS, PlatformSetting
     from core.rate_limiter import reset_rate_limiter_cache
+    from sqlalchemy import select
 
     reset_rate_limiter_cache()
 

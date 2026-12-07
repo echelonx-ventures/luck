@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     import redis.asyncio as redis
+    from apps.settings.models import Settings
 
 logger = logging.getLogger(__name__)
 
@@ -513,7 +514,7 @@ def cached(
             key_parts = [key_prefix, func.__name__]
             key_parts.extend(str(arg) for arg in args[1:])  # Skip self/cls
             key_parts.extend(f"{k}={v}" for k, v in sorted(kwargs.items()) if k != "tenant_id")
-            cache_key = hashlib.md5(":".join(key_parts).encode()).hexdigest()
+            _cache_key = hashlib.md5(":".join(key_parts).encode()).hexdigest()
 
             # Try to get from cache
             if tenant_id and "tenant" in globals():

@@ -12,9 +12,6 @@ from __future__ import annotations
 import hashlib
 import uuid
 
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from apps.astrologer_marketplace.models import (
     _HAS_PGVECTOR,
     Astrologer,
@@ -22,6 +19,8 @@ from apps.astrologer_marketplace.models import (
     ClassicalText,
     ClassicalTextEmbedding,
 )
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 # ---------------------------------------------------------------------------
 # Embedding Model (Lazy Loading)
@@ -38,10 +37,11 @@ def _get_embedding_model():
         try:
             from sentence_transformers import SentenceTransformer
             _embedding_model = SentenceTransformer(_embedding_model_name)
-        except ImportError:
+        except ImportError as err:
             raise RuntimeError(
-                "sentence-transformers not installed. Install with: pip install sentence-transformers"
-            )
+                "sentence-transformers not installed. "
+                "Install with: pip install sentence-transformers"
+            ) from err
     return _embedding_model
 
 
@@ -149,7 +149,7 @@ async def search_astrologers_by_embedding(
             select(Astrologer).where(
                 Astrologer.tenant_id == tenant_id,
                 Astrologer.status == "active",
-                Astrologer.is_available == True,
+                Astrologer.is_available,
             ).where(
                 (Astrologer.display_name.ilike(search_term)) |
                 (Astrologer.bio.ilike(search_term)) |
@@ -162,12 +162,17 @@ async def search_astrologers_by_embedding(
 
     # Use pgvector cosine similarity (1 - cosine distance)
     result = await db.execute(
-        select(Astrologer, AstrologerEmbedding.embedding.cosine_distance(query_embedding).label("distance"))
+        select(
+            Astrologer,
+            AstrologerEmbedding.embedding.cosine_distance(query_embedding).label(
+                "distance"
+            ),
+        )
         .join(AstrologerEmbedding, Astrologer.id == AstrologerEmbedding.astrologer_id)
         .where(
             Astrologer.tenant_id == tenant_id,
             Astrologer.status == "active",
-            Astrologer.is_available == True,
+            Astrologer.is_available,
             AstrologerEmbedding.tenant_id == tenant_id,
         )
         .order_by("distance")
@@ -335,7 +340,13 @@ async def search_classical_texts(
 
     # Use pgvector cosine similarity
     query_builder = (
-        select(ClassicalText, ClassicalTextEmbedding, ClassicalTextEmbedding.embedding.cosine_distance(query_embedding).label("distance"))
+        select(
+            ClassicalText,
+            ClassicalTextEmbedding,
+            ClassicalTextEmbedding.embedding.cosine_distance(query_embedding).label(
+                "distance"
+            ),
+        )
         .join(ClassicalTextEmbedding, ClassicalText.id == ClassicalTextEmbedding.text_id)
         .where(
             ClassicalText.tenant_id == tenant_id,

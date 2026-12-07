@@ -4,13 +4,12 @@ from __future__ import annotations
 
 from datetime import UTC
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from apps.auth.dependencies import get_current_user
 from apps.auth.models import User
 from core.database import get_db
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from .push_models import DevicePlatform, DeviceToken
 from .push_schemas import (
@@ -188,7 +187,7 @@ async def send_push_to_users(
 
     query = select(DeviceToken).where(
         DeviceToken.user_id.in_(user_ids),
-        DeviceToken.is_active == True,
+        DeviceToken.is_active,
     )
     if platforms:
         query = query.where(DeviceToken.platform.in_(platforms))

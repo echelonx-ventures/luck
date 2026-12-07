@@ -45,7 +45,7 @@ class PIIEncryption:
         try:
             self._keys[self._current_version] = Fernet(current_key_b64.encode())
         except Exception as e:
-            raise ValueError(f"Invalid LUCK_PII_ENCRYPTION_KEY: {e}")
+            raise ValueError(f"Invalid LUCK_PII_ENCRYPTION_KEY: {e}") from e
 
         # Load previous key versions for rotation support
         # Format: LUCK_PII_ENCRYPTION_KEY_v2, LUCK_PII_ENCRYPTION_KEY_v3, etc.

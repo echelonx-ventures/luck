@@ -8,10 +8,6 @@ import os
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
-from cryptography.fernet import Fernet
-from sqlalchemy import and_, delete, select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from apps.settings.models import (
     DEFAULT_SETTINGS,
     AuditLog,
@@ -25,6 +21,9 @@ from apps.settings.models import (
     UserConsent,
 )
 from core.database import async_session
+from cryptography.fernet import Fernet
+from sqlalchemy import and_, delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class _SettingsService:

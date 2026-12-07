@@ -10,10 +10,9 @@ import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 
+from core.security import hash_password, verify_password
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from core.security import hash_password, verify_password
 
 from .share_models import ShareLink
 
@@ -113,5 +112,9 @@ async def validate_share_link(
     share_link.view_count += 1
     await db.flush()
 
-    logger.info("Share link validated for chart %s (views=%d)", share_link.chart_id, share_link.view_count)
+    logger.info(
+        "Share link validated for chart %s (views=%d)",
+        share_link.chart_id,
+        share_link.view_count,
+    )
     return share_link.chart_id

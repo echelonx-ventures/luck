@@ -3,10 +3,6 @@
 import logging
 from datetime import UTC, datetime, timedelta
 
-from fastapi import HTTPException
-from sqlalchemy import delete, select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from core.config import Settings
 from core.password_strength import PasswordStrengthResult, validate_password
 from core.security import (
@@ -16,6 +12,9 @@ from core.security import (
     hash_refresh_token,
     verify_password,
 )
+from fastapi import HTTPException
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from .models import RefreshToken, User, permissions_for_role
 
@@ -40,7 +39,7 @@ def _raise_password_errors(result: PasswordStrengthResult) -> None:
 
 
 class AuthService:
-    """Stateful service – one instance per request, holding the DB session."""
+    """Stateful service - one instance per request, holding the DB session."""
 
     def __init__(self, session: AsyncSession):
         self.session = session
@@ -68,7 +67,9 @@ class AuthService:
         await self.session.flush()
 
         access = create_access_token(
-            subject=email, token_data={"role": role, "permissions": permissions_for_role(role)}, expires_delta=_token_exp()
+            subject=email,
+            token_data={"role": role, "permissions": permissions_for_role(role)},
+            expires_delta=_token_exp(),
         )
         refresh_token, refresh_hash = generate_refresh_token()
         # Store refresh token hash in DB
@@ -95,7 +96,9 @@ class AuthService:
             raise HTTPException(status_code=403, detail="Account is disabled")
 
         access = create_access_token(
-            subject=email, token_data={"role": user.role, "permissions": permissions_for_role(user.role)}, expires_delta=_token_exp()
+            subject=email,
+            token_data={"role": user.role, "permissions": permissions_for_role(user.role)},
+            expires_delta=_token_exp(),
         )
         refresh_token, refresh_hash = generate_refresh_token()
         # Store refresh token hash in DB
@@ -143,7 +146,7 @@ class AuthService:
         """Create a password-reset token for the given email.
 
         Returns the token (plaintext) or ``None`` if the user doesn't exist
-        (silent – no info leakage).
+        (silent - no info leakage).
         """
         import secrets
 
@@ -524,7 +527,8 @@ class AuthService:
         counts["refresh_tokens"] = len(refresh_result.scalars().all())
 
         # Delete in correct order (children first due to FK constraints)
-        # 1. Delete related chart data (Dasha, Transit, Yoga) - cascade from chart delete handles this
+        # 1. Delete related chart data (Dasha, Transit, Yoga) -
+        #    cascade from chart delete handles this
         # 2. Delete birth charts (cascade will delete Dasha, Transit, Yoga)
         if chart_ids:
             for chart in charts:

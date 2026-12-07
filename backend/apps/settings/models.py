@@ -3,10 +3,9 @@
 import enum
 from datetime import datetime
 
+from core.database import Base
 from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-
-from core.database import Base
 
 
 class AuditLog(Base):

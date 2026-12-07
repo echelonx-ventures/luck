@@ -215,8 +215,8 @@ class TestMoonNakshatra:
 
     def test_different_dates_different_nakshatra(self):
         # Moon moves fast, different dates should give different nakshatras
-        idx1, _ = _moon_nakshatra_at_birth(datetime(1990, 6, 15))
-        idx2, _ = _moon_nakshatra_at_birth(datetime(1990, 6, 28))
+        _, _ = _moon_nakshatra_at_birth(datetime(1990, 6, 15))
+        _, _ = _moon_nakshatra_at_birth(datetime(1990, 6, 28))
         # 13 days apart, moon moves ~13*13.2 = ~171 degrees = ~12 nakshatras
         # Nakshatras cycle 27, so indices will differ
         assert True  # might be same if wrapped; at least no crash

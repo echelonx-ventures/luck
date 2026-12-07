@@ -7,12 +7,11 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from core.database import Base
 from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-
-from core.database import Base
 
 if TYPE_CHECKING:
     from apps.auth.models import User
@@ -41,17 +40,26 @@ class ChatSession(Base):
     id: Mapped[uuid.UUID] = mapped_column(
         PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
-    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False, index=True)
-    tenant_id: Mapped[int] = mapped_column(Integer, ForeignKey("tenants.id"), nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id"), nullable=False, index=True
+    )
+    tenant_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("tenants.id"), nullable=False, index=True
+    )
 
     title: Mapped[str] = mapped_column(String(255), nullable=False, default="New Chat")
     status: Mapped[ChatSessionStatus] = mapped_column(
-        SQLEnum(ChatSessionStatus), default=ChatSessionStatus.ACTIVE, nullable=False, index=True
+        SQLEnum(ChatSessionStatus),
+        default=ChatSessionStatus.ACTIVE,
+        nullable=False,
+        index=True,
     )
 
     # Context/config
     system_prompt: Mapped[str] = mapped_column(Text, nullable=True)
-    context_chart_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), nullable=True, index=True)
+    context_chart_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), nullable=True, index=True
+    )
     language: Mapped[str] = mapped_column(String(10), default="en", nullable=False)
 
     # Usage tracking
@@ -90,7 +98,10 @@ class ChatMessage(Base):
         PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     session_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("chat_sessions.id", ondelete="CASCADE"), nullable=False, index=True
+        PGUUID(as_uuid=True),
+        ForeignKey("chat_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
 
     role: Mapped[ChatMessageRole] = mapped_column(
@@ -109,7 +120,9 @@ class ChatMessage(Base):
     )
 
     # Relationships
-    session: Mapped[ChatSession] = relationship("ChatSession", back_populates="messages", lazy="raise")
+    session: Mapped[ChatSession] = relationship(
+        "ChatSession", back_populates="messages", lazy="raise"
+    )
 
     def __repr__(self) -> str:
         return f"<ChatMessage(id={self.id}, role={self.role}, session_id={self.session_id})>"
@@ -123,8 +136,12 @@ class AstrologerBooking(Base):
     id: Mapped[uuid.UUID] = mapped_column(
         PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
-    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False, index=True)
-    tenant_id: Mapped[int] = mapped_column(Integer, ForeignKey("tenants.id"), nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id"), nullable=False, index=True
+    )
+    tenant_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("tenants.id"), nullable=False, index=True
+    )
 
     # Astrologer info
     astrologer_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
@@ -132,12 +149,16 @@ class AstrologerBooking(Base):
     astrologer_specialization: Mapped[str] = mapped_column(String(255), nullable=True)
 
     # Booking details
-    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    scheduled_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
     duration_minutes: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
     timezone: Mapped[str] = mapped_column(String(50), default="UTC", nullable=False)
 
     # Status
-    status: Mapped[str] = mapped_column(String(50), default="pending", nullable=False, index=True)  # pending, confirmed, cancelled, completed
+    status: Mapped[str] = mapped_column(
+        String(50), default="pending", nullable=False, index=True
+    )  # pending, confirmed, cancelled, completed
 
     # Payment
     price_cents: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -167,4 +188,7 @@ class AstrologerBooking(Base):
     cancelled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
 
     def __repr__(self) -> str:
-        return f"<AstrologerBooking(id={self.id}, user_id={self.user_id}, astrologer={self.astrologer_name}, status={self.status})>"
+        return (
+            f"<AstrologerBooking(id={self.id}, user_id={self.user_id}, "
+            f"astrologer={self.astrologer_name}, status={self.status})>"
+        )

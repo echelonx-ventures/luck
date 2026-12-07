@@ -1,14 +1,13 @@
 """Matchmaking API endpoints — Ashtakoot Gunam Milan and compatibility."""
 import logging
 
+from apps.astrology.matchmaking import get_nakshatra, match_kundlis
+from apps.chart.models import BirthChart
+from core.database import get_db
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from apps.astrology.matchmaking import get_nakshatra, match_kundlis
-from apps.chart.models import BirthChart
-from core.database import get_db
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/astrology", tags=["matchmaking"])

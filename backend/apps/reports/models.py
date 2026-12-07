@@ -5,13 +5,17 @@ from __future__ import annotations
 import enum
 import uuid
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
+from core.database import Base
+
+if TYPE_CHECKING:
+    from apps.auth.models import User
+    from apps.tenant.models import Tenant
 from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-
-from core.database import Base
 
 
 class ReportType(str, enum.Enum):

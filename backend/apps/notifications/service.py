@@ -41,7 +41,7 @@ class NotificationService:
         unread_result = await self.session.execute(
             select(sa_func.count(Notification.id)).where(
                 Notification.user_id == user_id,
-                Notification.is_read == False,
+                ~Notification.is_read,
             )
         )
         unread_count: int = unread_result.scalar() or 0
@@ -49,7 +49,7 @@ class NotificationService:
         # Total count
         base_q = select(sa_func.count(Notification.id)).where(Notification.user_id == user_id)
         if unread_only:
-            base_q = base_q.where(Notification.is_read == False)
+            base_q = base_q.where(~Notification.is_read)
         total_result = await self.session.execute(base_q)
         total: int = total_result.scalar() or 0
 
@@ -62,7 +62,7 @@ class NotificationService:
             .limit(limit)
         )
         if unread_only:
-            q = q.where(Notification.is_read == False)
+            q = q.where(~Notification.is_read)
         result = await self.session.execute(q)
         items = list(result.scalars().all())
         return items, total, unread_count
@@ -91,7 +91,7 @@ class NotificationService:
         result = await self.session.execute(
             select(Notification).where(
                 Notification.user_id == user_id,
-                Notification.is_read == False,
+                ~Notification.is_read,
             )
         )
         notifs = list(result.scalars().all())

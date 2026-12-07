@@ -1,16 +1,15 @@
 """create platform_settings table.
 
 Revision ID: 001
-Revises: 
+Revises:
 Create Date: 2026-01-01 00:00:00.000000
 
 """
 
+from alembic import op
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-
-from alembic import op
 
 # revision identifiers
 revision: str = "001"

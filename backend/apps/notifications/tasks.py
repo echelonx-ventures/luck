@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from datetime import UTC
 
-from celery import shared_task
-
-from apps.notifications.models import NotificationType
+from apps.notifications.models import Notification, NotificationType
 from apps.notifications.schemas import NotificationCreate
 from apps.notifications.service import NotificationService
+from celery import shared_task
 from core.database import async_session_maker
 
 
@@ -73,7 +72,7 @@ def cleanup_old_notifications(days: int = 90) -> dict:
 
             result = await session.execute(
                 delete(Notification).where(
-                    Notification.is_read == True,
+                    Notification.is_read,
                     Notification.read_at < cutoff,
                 )
             )

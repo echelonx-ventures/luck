@@ -7,14 +7,13 @@ from __future__ import annotations
 
 import time
 
-from fastapi import Request, Response
-from fastapi.responses import JSONResponse
-from starlette.middleware.base import BaseHTTPMiddleware
-
 from core.redis_rate_limiter import (
     RateLimitConfig,
     get_redis_rate_limiter,
 )
+from fastapi import Request, Response
+from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
 
 
 class TenantRateLimitMiddleware(BaseHTTPMiddleware):

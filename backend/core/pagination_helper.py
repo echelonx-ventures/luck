@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from typing import Any, TypeVar
 
+from core.pagination import PaginatedResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import DeclarativeBase
-
-from core.pagination import PaginatedResponse
 
 T = TypeVar("T", bound=DeclarativeBase)
 

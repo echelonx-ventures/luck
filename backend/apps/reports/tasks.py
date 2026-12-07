@@ -7,9 +7,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from celery import shared_task
-from sqlalchemy import select
-
 from apps.notifications.models import NotificationType
 from apps.notifications.schemas import NotificationCreate
 from apps.notifications.service import NotificationService
@@ -21,7 +18,9 @@ from apps.reports.schemas import (
     YearlyPredictionConfig,
 )
 from apps.reports.service import ReportService
-from core.database import async_session
+from celery import shared_task
+from core.database import async_session_maker
+from sqlalchemy import select
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=60)
@@ -63,7 +62,7 @@ def _generate_report_sync(
     import asyncio
 
     async def _run():
-        async with async_session() as session:
+        async with async_session_maker() as session:
             # Get job
             result = await session.execute(
                 select(ReportJob).where(ReportJob.id == uuid.UUID(job_id))

@@ -2,12 +2,6 @@
 import logging
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import Response
-from pydantic import BaseModel
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from apps.astrology.matchmaking import match_kundlis
 from apps.auth.dependencies import get_current_user
 from apps.auth.models import User
@@ -25,6 +19,11 @@ from apps.reports.tasks import (
     generate_yearly_report,
 )
 from core.database import get_db
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/reports", tags=["reports"])

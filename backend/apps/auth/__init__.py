@@ -1,1 +1,1 @@
-# Auth application – user registration, login, token management
+# Auth application - user registration, login, token management

@@ -3,9 +3,8 @@
 import re
 from datetime import datetime
 
-from pydantic import BaseModel, Field, field_validator
-
 from core.xss import sanitize_plain_text
+from pydantic import BaseModel, Field, field_validator
 
 # Minimal email regex to avoid the email-validator dependency
 EMAIL_RE = re.compile(r"^[^@]+@[^@]+\.[^@]+$")

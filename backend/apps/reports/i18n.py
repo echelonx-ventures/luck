@@ -36,7 +36,7 @@ class TranslationLoader:
             # Fallback to default
             file_path = self.translations_dir / f"{DEFAULT_LANGUAGE}.json"
 
-        with open(file_path, "r", encoding="utf-8") as f:
+        with open(file_path, encoding="utf-8") as f:
             translations = json.load(f)
 
         self._cache[language] = translations

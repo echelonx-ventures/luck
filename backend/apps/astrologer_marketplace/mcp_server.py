@@ -287,7 +287,10 @@ async def call_tool_handler(request: CallToolRequest) -> CallToolResult:
             content=[
                 TextContent(
                     type="text",
-                    text=f"Available slots for {arguments.get('astrologer_id')} on {arguments.get('date')}",
+                    text=(
+                        f"Available slots for {arguments.get('astrologer_id')} "
+                        f"on {arguments.get('date')}"
+                    ),
                 )
             ]
         )

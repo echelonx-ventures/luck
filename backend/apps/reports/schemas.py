@@ -1,8 +1,7 @@
 """Pydantic schemas for report generation configuration and results."""
 
-from pydantic import BaseModel, Field, field_validator
-
 from core.xss import sanitize_plain_text
+from pydantic import BaseModel, Field, field_validator
 
 
 class WhiteLabelConfig(BaseModel):

@@ -14,14 +14,14 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from apps.astrologer_marketplace.models import ClassicalText
 from apps.astrologer_marketplace.vector_store import (
     compute_content_hash,
     create_classical_text_embeddings,
+    rebuild_all_classical_text_embeddings,
 )
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 # ---------------------------------------------------------------------------
 # Data Structures
@@ -53,7 +53,11 @@ CLASSICAL_TEXTS_SEED = [
         chapter="Chapter 1",
         verse="1",
         title="Invocation and Purpose",
-        content="Having paid obeisance to the lotus feet of the Supreme Lord, I shall now expound the science of Hora (astrology) as taught by the sages, for the welfare of all beings.",
+        content=(
+            "Having paid obeisance to the lotus feet of the Supreme Lord, "
+            "I shall now expound the science of Hora (astrology) as taught by "
+            "the sages, for the welfare of all beings."
+        ),
         language="sa",
         tags=["introduction", "purpose", "astrology"],
     ),
@@ -63,7 +67,12 @@ CLASSICAL_TEXTS_SEED = [
         chapter="Chapter 3",
         verse="1-5",
         title="Planetary Characters",
-        content="The Sun is the king of planets, represents the soul, has bilious temperament, is strong during day, and represents the father. The Moon is the queen, represents the mind, has phlegmatic temperament, is strong during night, and represents the mother.",
+        content=(
+            "The Sun is the king of planets, represents the soul, has bilious "
+            "temperament, is strong during day, and represents the father. "
+            "The Moon is the queen, represents the mind, has phlegmatic "
+            "temperament, is strong during night, and represents the mother."
+        ),
         language="sa",
         tags=["planets", "sun", "moon", "characteristics"],
     ),
@@ -73,7 +82,13 @@ CLASSICAL_TEXTS_SEED = [
         chapter="Chapter 10",
         verse="1-10",
         title="Vimshottari Dasha System",
-        content="The Vimshottari Dasha system spans 120 years. The order of planetary periods is: Ketu (7), Venus (20), Sun (6), Moon (10), Mars (7), Rahu (18), Jupiter (16), Saturn (19), Mercury (17). The starting point is determined by the Moon's nakshatra at birth.",
+        content=(
+            "The Vimshottari Dasha system spans 120 years. "
+            "The order of planetary periods is: Ketu (7), Venus (20), Sun (6), "
+            "Moon (10), Mars (7), Rahu (18), Jupiter (16), Saturn (19), "
+            "Mercury (17). The starting point is determined by the Moon's "
+            "nakshatra at birth."
+        ),
         language="sa",
         tags=["dasha", "vimshottari", "nakshatra", "periods"],
     ),
@@ -83,7 +98,13 @@ CLASSICAL_TEXTS_SEED = [
         chapter="Chapter 13",
         verse="1-15",
         title="Raja Yoga Formations",
-        content="When the lords of Kendra (1, 4, 7, 10) and Trikona (1, 5, 9) associate by conjunction, mutual aspect, or exchange, Raja Yoga is formed. This bestows kingship, authority, and success. The most powerful is when the 9th and 10th lords conjoin in a Kendra or Trikona.",
+        content=(
+            "When the lords of Kendra (1, 4, 7, 10) and Trikona (1, 5, 9) "
+            "associate by conjunction, mutual aspect, or exchange, Raja Yoga is "
+            "formed. This bestows kingship, authority, and success. The most "
+            "powerful is when the 9th and 10th lords conjoin in a Kendra or "
+            "Trikona."
+        ),
         language="sa",
         tags=["yoga", "raja_yoga", "kendra", "trikona", "lordship"],
     ),
@@ -93,7 +114,12 @@ CLASSICAL_TEXTS_SEED = [
         chapter="Chapter 14",
         verse="1-12",
         title="Dhana Yoga (Wealth Combinations)",
-        content="When the 2nd lord (wealth) and 11th lord (gains) associate with the 1st, 5th, or 9th lords, Dhana Yoga forms. Also when the 9th lord is in the 2nd house with benefic aspect, or when Jupiter (significator of wealth) is strong in Kendra/Trikona.",
+        content=(
+            "When the 2nd lord (wealth) and 11th lord (gains) associate with "
+            "the 1st, 5th, or 9th lords, Dhana Yoga forms. Also when the 9th "
+            "lord is in the 2nd house with benefic aspect, or when Jupiter "
+            "(significator of wealth) is strong in Kendra/Trikona."
+        ),
         language="sa",
         tags=["yoga", "dhana_yoga", "wealth", "jupiter"],
     ),
@@ -105,7 +131,12 @@ CLASSICAL_TEXTS_SEED = [
         chapter="Chapter 1",
         verse="1-3",
         title="Planetary Strengths",
-        content="A planet is strong when in its own sign, exaltation, Moolatrikona, or friendly sign. It is weak in debilitation, enemy sign, or combust. The Sun is exalted in Aries, debilitated in Libra. The Moon is exalted in Taurus, debilitated in Scorpio.",
+        content=(
+            "A planet is strong when in its own sign, exaltation, Moolatrikona, "
+            "or friendly sign. It is weak in debilitation, enemy sign, or "
+            "combust. The Sun is exalted in Aries, debilitated in Libra. "
+            "The Moon is exalted in Taurus, debilitated in Scorpio."
+        ),
         language="sa",
         tags=["planets", "strength", "exaltation", "debilitation", "moolatrikona"],
     ),
@@ -115,7 +146,12 @@ CLASSICAL_TEXTS_SEED = [
         chapter="Chapter 6",
         verse="1-8",
         title="Gaja Kesari Yoga",
-        content="When Jupiter is in a Kendra (1, 4, 7, 10) from the Moon, Gaja Kesari Yoga is formed. The native becomes wealthy, intelligent, and respected like an elephant among men. This yoga is cancelled if Jupiter is debilitated, combust, or in enemy sign.",
+        content=(
+            "When Jupiter is in a Kendra (1, 4, 7, 10) from the Moon, "
+            "Gaja Kesari Yoga is formed. The native becomes wealthy, "
+            "intelligent, and respected like an elephant among men. This yoga "
+            "is cancelled if Jupiter is debilitated, combust, or in enemy sign."
+        ),
         language="sa",
         tags=["yoga", "gaja_kesari", "jupiter", "moon", "kendra"],
     ),
@@ -125,7 +161,12 @@ CLASSICAL_TEXTS_SEED = [
         chapter="Chapter 6",
         verse="9-12",
         title="Chandra Mangal Yoga",
-        content="When Moon and Mars are together in the same house, or mutually aspect each other, Chandra Mangal Yoga forms. The native gains wealth through liquids, real estate, or maternal relatives. This yoga is strong when both planets are in own/exaltation signs.",
+        content=(
+            "When Moon and Mars are together in the same house, or mutually "
+            "aspect each other, Chandra Mangal Yoga forms. The native gains "
+            "wealth through liquids, real estate, or maternal relatives. This "
+            "yoga is strong when both planets are in own/exaltation signs."
+        ),
         language="sa",
         tags=["yoga", "chandra_mangal", "moon", "mars", "wealth"],
     ),
@@ -137,7 +178,20 @@ CLASSICAL_TEXTS_SEED = [
         chapter="Chapter 12",
         verse="1-6",
         title="House Significations",
-        content="The 1st house represents body, appearance, character. The 2nd: wealth, speech, family. The 3rd: siblings, courage, communication. The 4th: mother, home, vehicles, happiness. The 5th: children, intelligence, creativity, past life merit. The 6th: enemies, debts, diseases. The 7th: spouse, partnerships, business. The 8th: longevity, transformation, inheritance. The 9th: father, guru, fortune, dharma. The 10th: career, reputation, authority. The 11th: gains, friends, aspirations. The 12th: losses, moksha, foreign lands.",
+        content=(
+            "The 1st house represents body, appearance, character. "
+            "The 2nd: wealth, speech, family. "
+            "The 3rd: siblings, courage, communication. "
+            "The 4th: mother, home, vehicles, happiness. "
+            "The 5th: children, intelligence, creativity, past life merit. "
+            "The 6th: enemies, debts, diseases. "
+            "The 7th: spouse, partnerships, business. "
+            "The 8th: longevity, transformation, inheritance. "
+            "The 9th: father, guru, fortune, dharma. "
+            "The 10th: career, reputation, authority. "
+            "The 11th: gains, friends, aspirations. "
+            "The 12th: losses, moksha, foreign lands."
+        ),
         language="sa",
         tags=["houses", "bhava", "significations"],
     ),
@@ -147,7 +201,13 @@ CLASSICAL_TEXTS_SEED = [
         chapter="Chapter 18",
         verse="1-10",
         title="Planetary Aspects (Drishti)",
-        content="All planets aspect the 7th house (full aspect). Additionally: Mars aspects 4th and 8th; Jupiter aspects 5th and 9th; Saturn aspects 3rd and 10th; Rahu/Ketu aspect 5th and 9th (like Jupiter). The aspect strength is full at exact degree, half at halfway, quarter at quarter.",
+        content=(
+            "All planets aspect the 7th house (full aspect). "
+            "Additionally: Mars aspects 4th and 8th; Jupiter aspects 5th and 9th; "
+            "Saturn aspects 3rd and 10th; Rahu/Ketu aspect 5th and 9th "
+            "(like Jupiter). The aspect strength is full at exact degree, "
+            "half at halfway, quarter at quarter."
+        ),
         language="sa",
         tags=["aspects", "drishti", "mars", "jupiter", "saturn", "rahu", "ketu"],
     ),
@@ -159,7 +219,13 @@ CLASSICAL_TEXTS_SEED = [
         chapter="Chapter 1",
         verse="1.1.1-5",
         title="Karaka (Significator) System",
-        content="In Jaimini system, planets become karakas based on degrees: Atmakaraka (highest degree), Amatyakaraka (2nd highest), Bhratrikaraka (3rd), Matrikaraka (4th), Putrakaraka (5th), Gnathikaraka (6th), Darakaraka (7th). The Atmakaraka represents the soul's desire and is the most important.",
+        content=(
+            "In Jaimini system, planets become karakas based on degrees: "
+            "Atmakaraka (highest degree), Amatyakaraka (2nd highest), "
+            "Bhratrikaraka (3rd), Matrikaraka (4th), Putrakaraka (5th), "
+            "Gnathikaraka (6th), Darakaraka (7th). The Atmakaraka represents "
+            "the soul's desire and is the most important."
+        ),
         language="sa",
         tags=["jaimini", "karaka", "atmakaraka", "significators"],
     ),
@@ -169,7 +235,13 @@ CLASSICAL_TEXTS_SEED = [
         chapter="Chapter 1",
         verse="1.2.1-4",
         title="Raja Yoga in Jaimini",
-        content="When Atmakaraka and Amatyakaraka are in Kendra/Trikona to each other, or conjoin, or mutually aspect, Raja Yoga forms. Also when Atmakaraka is in a Kendra from Lagna and Amatyakaraka is in a Trikona from it. The strength depends on the signs and aspects involved.",
+        content=(
+            "When Atmakaraka and Amatyakaraka are in Kendra/Trikona to each "
+            "other, or conjoin, or mutually aspect, Raja Yoga forms. Also "
+            "when Atmakaraka is in a Kendra from Lagna and Amatyakaraka is in "
+            "a Trikona from it. The strength depends on the signs and aspects "
+            "involved."
+        ),
         language="sa",
         tags=["jaimini", "raja_yoga", "atmakaraka", "amatyakara", "kendra", "trikona"],
     ),
@@ -181,7 +253,18 @@ CLASSICAL_TEXTS_SEED = [
         chapter="Chapter 1",
         verse="1-4",
         title="Nakshatra Characteristics",
-        content="The 27 nakshatras each have unique characteristics. Ashwini: swift healing, transportation. Bharani: bearing, creativity, death/rebirth. Krittika: cutting, purification, leadership. Rohini: growth, beauty, fertility. Mrigashira: searching, curiosity, gentleness. Ardra: storm, transformation, intensity. Punarvasu: renewal, return, wisdom. Pushya: nourishment, support, priesthood. Ashlesha: coiling, penetration, mysticism.",
+        content=(
+            "The 27 nakshatras each have unique characteristics. "
+            "Ashwini: swift healing, transportation. "
+            "Bharani: bearing, creativity, death/rebirth. "
+            "Krittika: cutting, purification, leadership. "
+            "Rohini: growth, beauty, fertility. "
+            "Mrigashira: searching, curiosity, gentleness. "
+            "Ardra: storm, transformation, intensity. "
+            "Punarvasu: renewal, return, wisdom. "
+            "Pushya: nourishment, support, priesthood. "
+            "Ashlesha: coiling, penetration, mysticism."
+        ),
         language="sa",
         tags=["nakshatra", "characteristics", "ashwini", "rohini", "pushya"],
     ),
@@ -193,7 +276,14 @@ CLASSICAL_TEXTS_SEED = [
         chapter="Principles",
         verse="1-3",
         title="Naadi Leaf Reading Principles",
-        content="Naadi astrology uses ancient palm leaf manuscripts containing predictions for individuals based on thumb impressions. The leaves are organized by planetary combinations and nakshatra positions. Each leaf contains specific life events: birth details, family, career, marriage, children, health, and spiritual path. The readings are remarkably specific to the individual.",
+        content=(
+            "Naadi astrology uses ancient palm leaf manuscripts containing "
+            "predictions for individuals based on thumb impressions. "
+            "The leaves are organized by planetary combinations and nakshatra "
+            "positions. Each leaf contains specific life events: birth details, "
+            "family, career, marriage, children, health, and spiritual path. "
+            "The readings are remarkably specific to the individual."
+        ),
         language="sa",
         tags=["naadi", "palm_leaf", "thumb_impression", "predictions"],
     ),
@@ -278,7 +368,7 @@ async def load_texts_from_json(
 
     Returns number of texts inserted.
     """
-    with open(file_path, "r", encoding="utf-8") as f:
+    with file_path.open(encoding="utf-8") as f:
         data = json.load(f)
 
     count = 0
@@ -402,7 +492,10 @@ def parse_chapter_text(text: str, source: str) -> list[TextSegment]:
         chapter_content = chapters[i + 1] if i + 1 < len(chapters) else ""
 
         # Split by verse
-        verse_pattern = r"(?:Verse|Sloka|Shloka)\s+(\d+(?:\.\d+)?)\.?\s*(.*?)(?=(?:Verse|Sloka|Shloka)\s+\d+|$)"
+        verse_pattern = (
+            r"(?:Verse|Sloka|Shloka)\s+(\d+(?:\.\d+)?)\.?\s*"
+            r"(.*?)(?=(?:Verse|Sloka|Shloka)\s+\d+|$)"
+        )
         verses = re.findall(verse_pattern, chapter_content, re.DOTALL)
 
         for verse_num, verse_content in verses:

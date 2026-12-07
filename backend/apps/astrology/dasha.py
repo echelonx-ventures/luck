@@ -122,7 +122,7 @@ def _moon_nakshatra_at_birth(
 
     # Find the current nakshatra
     idx = 0
-    for i, (name, lord, start_deg) in enumerate(nakshatras):
+    for i, (_name, _lord, start_deg) in enumerate(nakshatras):
         next_start = nakshatras[(i + 1) % len(nakshatras)][2]
         if next_start > start_deg:
             if moon_lon >= start_deg and moon_lon < next_start:
@@ -146,10 +146,7 @@ def _moon_nakshatra_at_birth(
         nakshatra_width = next_start - start_deg
 
     # Completed fraction of this nakshatra
-    if moon_lon >= start_deg:
-        completed = moon_lon - start_deg
-    else:
-        completed = (360 - start_deg) + moon_lon
+    completed = moon_lon - start_deg if moon_lon >= start_deg else 360 - start_deg + moon_lon
 
     fraction = completed / nakshatra_width
 

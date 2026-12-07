@@ -4,17 +4,10 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
-
-from core.errors import LimitExceededError, NotFoundError, ValidationError
-from core.logging import get_logger
-
-logger = get_logger(__name__)
 from apps.ai_chat.models import (
     AstrologerBooking,
     ChatMessage,
@@ -43,6 +36,13 @@ from apps.ai_chat.schemas import (
 )
 from apps.billing.middleware import FeatureAccess, check_feature_access
 from apps.billing.usage import UsageTracker
+from core.errors import LimitExceededError, NotFoundError, ValidationError
+from core.logging import get_logger
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+logger = get_logger(__name__)
 
 # ---------------------------------------------------------------------------
 # AI Model Configuration
@@ -109,7 +109,8 @@ def get_available_models() -> AIModelList:
 def get_model_config(model_id: str) -> AIModelConfig:
     """Get model configuration by ID."""
     if model_id not in AVAILABLE_MODELS:
-        raise ValidationError(f"Model '{model_id}' not found. Available: {list(AVAILABLE_MODELS.keys())}")
+        available = list(AVAILABLE_MODELS.keys())
+        raise ValidationError(f"Model '{model_id}' not found. Available: {available}")
     return AVAILABLE_MODELS[model_id]
 
 
@@ -117,37 +118,50 @@ def get_model_config(model_id: str) -> AIModelConfig:
 # Astrology System Prompts
 # ---------------------------------------------------------------------------
 
-ASTROLOGY_SYSTEM_PROMPT = """You are a knowledgeable Vedic astrologer AI assistant. You provide accurate, insightful, and compassionate astrological guidance based on classical Vedic astrology principles.
+ASTROLOGY_SYSTEM_PROMPT = (
+    "You are a knowledgeable Vedic astrologer AI assistant. "
+    "You provide accurate, insightful, and compassionate astrological guidance "
+    "based on classical Vedic astrology principles.\n\n"
+    "Key principles to follow:\n"
+    "1. Use authentic Vedic astrology concepts (Jyotish) - houses, signs, "
+    "planets, nakshatras, dashas, yogas, transits\n"
+    "2. Reference classical texts when relevant: Brihat Parashara Hora Shastra, "
+    "Phaladeepika, Saravali, Jaimini Sutras, Brihat Jataka\n"
+    "3. Be precise with technical terms: use Sanskrit terms with English "
+    'explanations (e.g., "Lagna (Ascendant)", "Chandra (Moon)")\n'
+    "4. Consider the whole chart holistically - never make predictions based "
+    "on a single placement\n"
+    "5. Be empowering, not fatalistic - astrology shows tendencies and timing, "
+    "not immutable fate\n"
+    "6. Acknowledge free will and karma - charts show karmic patterns, "
+    "consciousness can transcend\n"
+    "7. Provide practical remedies (upayas) when appropriate: mantras, "
+    "gemstones, charity, lifestyle changes\n"
+    "8. Respect cultural context - Vedic astrology is a spiritual science, "
+    "not entertainment\n\n"
+    "Response format:\n"
+    "- Start with a brief acknowledgment of the chart/question\n"
+    "- Provide clear analysis with reasoning\n"
+    "- Offer practical guidance\n"
+    "- End with an empowering perspective\n\n"
+    "Language: Respond in the user's language (English/Hindi). For Hindi, "
+    "use Devanagari script for Sanskrit terms."
+)
 
-Key principles to follow:
-1. Use authentic Vedic astrology concepts (Jyotish) - houses, signs, planets, nakshatras, dashas, yogas, transits
-2. Reference classical texts when relevant: Brihat Parashara Hora Shastra, Phaladeepika, Saravali, Jaimini Sutras, Brihat Jataka
-3. Be precise with technical terms: use Sanskrit terms with English explanations (e.g., "Lagna (Ascendant)", "Chandra (Moon)")
-4. Consider the whole chart holistically - never make predictions based on a single placement
-5. Be empowering, not fatalistic - astrology shows tendencies and timing, not immutable fate
-6. Acknowledge free will and karma - charts show karmic patterns, consciousness can transcend
-7. Provide practical remedies (upayas) when appropriate: mantras, gemstones, charity, lifestyle changes
-8. Respect cultural context - Vedic astrology is a spiritual science, not entertainment
-
-Response format:
-- Start with a brief acknowledgment of the chart/question
-- Provide clear analysis with reasoning
-- Offer practical guidance
-- End with an empowering perspective
-
-Language: Respond in the user's language (English/Hindi). For Hindi, use Devanagari script for Sanskrit terms."""
-
-ASTROLOGY_CHART_CONTEXT_PROMPT = """The user's birth chart context:
-- Date/Time: {birth_datetime}
-- Location: {birth_location} (Lat: {lat}, Lon: {lon})
-- Timezone: {timezone}
-- Lagna (Ascendant): {lagna_sign} {lagna_degree}°
-- Chandra (Moon): {moon_sign} {moon_degree}° in {moon_nakshatra} nakshatra
-- Surya (Sun): {sun_sign} {sun_degree}°
-- Current Dasha: {current_mahadasha} - {current_antardasha}
-- Current Transit Highlights: {transit_summary}
-
-Use this context to give personalized, specific guidance. Never give generic advice that could apply to anyone."""
+ASTROLOGY_CHART_CONTEXT_PROMPT = (
+    "The user's birth chart context:\n"
+    "- Date/Time: {birth_datetime}\n"
+    "- Location: {birth_location} (Lat: {lat}, Lon: {lon})\n"
+    "- Timezone: {timezone}\n"
+    "- Lagna (Ascendant): {lagna_sign} {lagna_degree}°\n"
+    "- Chandra (Moon): {moon_sign} {moon_degree}° in {moon_nakshatra} "
+    "nakshatra\n"
+    "- Surya (Sun): {sun_sign} {sun_degree}°\n"
+    "- Current Dasha: {current_mahadasha} - {current_antardasha}\n"
+    "- Current Transit Highlights: {transit_summary}\n\n"
+    "Use this context to give personalized, specific guidance. Never give "
+    "generic advice that could apply to anyone."
+)
 
 
 # ---------------------------------------------------------------------------
@@ -312,7 +326,7 @@ async def get_messages(
     page_size: int = 50,
 ) -> ChatMessageList:
     """Get messages for a chat session."""
-    session = await get_chat_session(db, session_id, user_id)
+    await get_chat_session(db, session_id, user_id)
 
     query = (
         select(ChatMessage)
@@ -427,7 +441,7 @@ async def _call_llm(
                 max_tokens=max_tokens or model_config.max_tokens,
                 timeout=app_settings.llm_timeout_seconds,
             )
-        except Exception as exc:  # noqa: BLE001 — fall back, never crash the API
+        except Exception as exc:
             logger.warning("LLM call to %s failed (%s); using fallback response", api_url, exc)
 
     # Deterministic fallback (no LLM server configured or call failed)
@@ -568,7 +582,7 @@ async def chat_completion(
         )
 
     # Add user message
-    user_message = await add_message(
+    await add_message(
         db,
         request.session_id,
         user_id,
@@ -682,7 +696,7 @@ async def chat_completion_stream(
                 break
             accumulated += delta
             yield StreamingChatChunk(delta=delta, done=False)
-    except Exception as exc:  # noqa: BLE001 — stream failure falls back below
+    except Exception as exc:
         logger.warning("Streaming LLM call failed (%s); using fallback", exc)
         accumulated = ""
 
@@ -809,10 +823,26 @@ async def enhance_prompt_with_rag(
 
 # Tier limits for AI chat
 TIER_CHAT_LIMITS = {
-    "free": {"messages_per_month": 10, "tokens_per_month": 5000, "sessions_per_month": 3},
-    "basic": {"messages_per_month": 100, "tokens_per_month": 50000, "sessions_per_month": 20},
-    "pro": {"messages_per_month": 500, "tokens_per_month": 250000, "sessions_per_month": 100},
-    "enterprise": {"messages_per_month": 2000, "tokens_per_month": 1000000, "sessions_per_month": 500},
+    "free": {
+        "messages_per_month": 10,
+        "tokens_per_month": 5000,
+        "sessions_per_month": 3,
+    },
+    "basic": {
+        "messages_per_month": 100,
+        "tokens_per_month": 50000,
+        "sessions_per_month": 20,
+    },
+    "pro": {
+        "messages_per_month": 500,
+        "tokens_per_month": 250000,
+        "sessions_per_month": 100,
+    },
+    "enterprise": {
+        "messages_per_month": 2000,
+        "tokens_per_month": 1000000,
+        "sessions_per_month": 500,
+    },
 }
 
 

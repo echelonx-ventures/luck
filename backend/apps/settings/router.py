@@ -4,10 +4,6 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from apps.auth.dependencies import get_current_user, requires_permission
 from apps.settings.models import AuditLog, SettingCategory
 from apps.settings.provider_schemas import (
@@ -48,6 +44,9 @@ from apps.settings.schemas import (
 )
 from apps.settings.service import settings_service
 from core.database import get_db
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/admin/settings", tags=["admin/settings"])
 
@@ -458,7 +457,7 @@ async def effective_settings(
     flat = await settings_service.get_effective_dict(db)
     mapping = await settings_service._get_all(db)
     categories: dict[str, list[str]] = {}
-    for key, val in flat.items():
+    for key, _ in flat.items():
         cat = "system"
         if key in mapping:
             c = mapping[key]["category"]
@@ -581,8 +580,8 @@ async def list_retention_policies(
         try:
             from apps.settings.models import DataRetentionTarget
             target_enum = DataRetentionTarget(target)
-        except ValueError:
-            raise HTTPException(status_code=400, detail=f"Invalid target: {target}")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid target: {target}") from exc
 
     policies = await settings_service.list_retention_policies(
         db, tenant_id=tenant_id, target=target_enum, is_active=is_active
@@ -712,8 +711,8 @@ async def list_purge_logs(
         try:
             from apps.settings.models import DataRetentionTarget
             target_enum = DataRetentionTarget(target)
-        except ValueError:
-            raise HTTPException(status_code=400, detail=f"Invalid target: {target}")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid target: {target}") from exc
 
     logs = await settings_service.list_purge_logs(db, tenant_id=tenant_id, target=target_enum, limit=limit)
     return PurgeLogListResponse(
@@ -739,8 +738,8 @@ async def trigger_purge(
         try:
             from apps.settings.models import DataRetentionTarget
             target_enum = DataRetentionTarget(body.target)
-        except ValueError:
-            raise HTTPException(status_code=400, detail=f"Invalid target: {body.target}")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid target: {body.target}") from exc
 
     result = await settings_service.run_purge(
         db, target=target_enum, tenant_id=body.tenant_id

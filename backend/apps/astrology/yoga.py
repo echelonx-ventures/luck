@@ -127,7 +127,7 @@ def _square_check(lon1: float, lon2: float, orb: float = 5.0) -> bool:
 
 def _check_gaja_kesari(positions: dict[str, float]) -> list[YogaResult]:
     """Gaja Kesari Yoga: Jupiter in kendra (1,4,7,10) from Moon.
-    
+
     This means Jupiter is ~90 or ~180 degrees from the Moon,
     i.e. in the 4th, 7th, or 10th sign from Moon.
     """
@@ -214,10 +214,11 @@ def _check_chandra_kala(positions: dict[str, float]) -> list[YogaResult]:
     involved = []
     for b in benefics:
         b_lon = positions.get(b)
-        if b_lon is not None:
-            if _trine_check(moon, b_lon, 10) or _in_same_sign(moon, b_lon):
-                aspects_count += 1
-                involved.append(b)
+        if b_lon is not None and (
+            _trine_check(moon, b_lon, 10) or _in_same_sign(moon, b_lon)
+        ):
+            aspects_count += 1
+            involved.append(b)
 
     if aspects_count >= 2:
         involved.insert(0, "moon")
@@ -257,7 +258,10 @@ def _check_raj_yoga(positions: dict[str, float], houses_map: dict[str, int]) -> 
         involved = list(set(kendra_benefics + trikona_benefics))
         results.append(YogaResult(
             name="Raja Yoga",
-            description="Benefics in kendra and trikona create a yoga of power, status and authority",
+            description=(
+                "Benefics in kendra and trikona create a yoga of power, "
+                "status and authority"
+            ),
             planets_involved=involved,
             category="power",
         ))
@@ -282,14 +286,19 @@ def _check_dhana_yoga(positions: dict[str, float], houses_map: dict[str, int]) -
     if len(wealth_in_kendra) >= 2:
         results.append(YogaResult(
             name="Dhana Yoga",
-            description="Multiple wealth-giving planets in kendra/trikona grant material prosperity",
+            description=(
+                "Multiple wealth-giving planets in kendra/trikona grant "
+                "material prosperity"
+            ),
             planets_involved=wealth_in_kendra,
             category="wealth",
         ))
     return results
 
 
-def _check_sarala_raj_yoga(positions: dict[str, float], houses_map: dict[str, int]) -> list[YogaResult]:
+def _check_sarala_raj_yoga(
+    positions: dict[str, float], houses_map: dict[str, int]
+) -> list[YogaResult]:
     """Sarala Raja Yoga: two or more planets in one sign/house, or planets in kendra from lagna."""
     results = []
     kendra = [1, 4, 7, 10]
@@ -344,7 +353,9 @@ def _check_brihaspati_bharadi_jaya(positions: dict[str, float]) -> list[YogaResu
     return results
 
 
-def _check_manglik_check(positions: dict[str, float], houses_map: dict[str, int]) -> list[YogaResult]:
+def _check_manglik_check(
+    positions: dict[str, float], houses_map: dict[str, int]
+) -> list[YogaResult]:
     """Manglik Dosha: Mars in 1, 2, 4, 7, 8, 12 from lagna."""
     results = []
     manglik_houses = [1, 2, 4, 7, 8, 12]
@@ -369,7 +380,10 @@ def _check_kaal_tarpa(positions: dict[str, float], houses_map: dict[str, int]) -
     if _in_same_sign(saturn, mars):
         results.append(YogaResult(
             name="Kaal Tarpa Yoga",
-            description="Saturn and Mars conjunction grants discipline, hard work and eventual success",
+            description=(
+                "Saturn and Mars conjunction grants discipline, hard work "
+                "and eventual success"
+            ),
             planets_involved=["saturn", "mars"],
             category="general",
         ))

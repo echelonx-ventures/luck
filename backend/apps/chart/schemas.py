@@ -3,9 +3,8 @@
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, Field, field_validator
-
 from core.xss import sanitize_plain_text
+from pydantic import BaseModel, Field, field_validator
 
 
 class BirthChartCreate(BaseModel):

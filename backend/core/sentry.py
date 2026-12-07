@@ -116,7 +116,7 @@ def _before_send(event, hint):
 
     # Filter out specific exceptions
     if "exc_info" in hint:
-        exc_type, exc_value, _ = hint["exc_info"]
+        exc_type, _, _ = hint["exc_info"]
         # Don't send certain expected exceptions
         if exc_type.__name__ in {
             "HTTPException",  # FastAPI HTTP exceptions

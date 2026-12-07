@@ -1,14 +1,13 @@
 """Router for Yoga readings."""
 
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from apps.auth.dependencies import get_current_user
 from apps.auth.models import User
 from apps.yoga.schemas import YogaQuery, YogaReadingResponse, YogaResponse
 from apps.yoga.service import calculate_yogas, store_yoga_readings
 from core.database import get_db
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 def get_yoga_router() -> APIRouter:

@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi import APIRouter
-
 from apps.astrology.birth_chart import calculate_birth_chart
 from apps.astrology.dasha import calculate_dashas, get_current_dasha
 from apps.astrology.schemas import (
@@ -23,6 +21,7 @@ from apps.astrology.schemas import (
 )
 from apps.astrology.transits import calculate_transits
 from apps.astrology.yoga import detect_yogas
+from fastapi import APIRouter
 
 router = APIRouter(prefix="/astrology", tags=["astrology"])
 

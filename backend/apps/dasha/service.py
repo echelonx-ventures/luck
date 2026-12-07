@@ -2,14 +2,13 @@
 
 from datetime import UTC, datetime, timedelta
 
-from fastapi import HTTPException, status
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from apps.chart.models import BirthChart
 from apps.chart.service import calculate_chart_data
 from apps.dasha.models import DashaPeriod
 from apps.dasha.schemas import DashaPeriodResponse, DashaResponse
+from fastapi import HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 # ---------------------------------------------------------------------------
 # Vimshopaka constants
@@ -86,16 +85,13 @@ def _planet_share(mahadasha_planet: str, chart_data: dict) -> float:
 
     # Compute total years consumed before the mahadasha_planet starts
     years_consumed = 0.0
-    found = False
     for i in range(len(VIMSHOPA_SEQUENCE)):
-        planet_name = VIMSHOPA_SEQUENCE[i][0]
         duration = VIMSHOPA_SEQUENCE[i][1]
         # Rotate the sequence starting from start_idx
         actual_idx = (start_idx + i) % len(VIMSHOPA_SEQUENCE)
         actual_name = PLANET_ORDER[actual_idx]
 
         if actual_name == mahadasha_planet:
-            found = True
             break
         years_consumed += duration
 
