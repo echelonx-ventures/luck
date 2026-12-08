@@ -111,20 +111,36 @@ def upgrade():
 
 
 def downgrade():
-    tables = [
-        "webhook_deliveries",
-        "astrologer_schedules",
-        "astrologer_reviews",
-    ]
+    # Explicit per-table blocks — no string interpolation (SEC020 compliant)
+    op.execute("""
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'webhook_deliveries') THEN
+                EXECUTE 'DROP POLICY IF EXISTS webhook_deliveries_tenant_isolation ON webhook_deliveries;';
+                EXECUTE 'ALTER TABLE webhook_deliveries DISABLE ROW LEVEL SECURITY;';
+            END IF;
+        END
+        $$;
+    """)
 
-    for table in tables:
-        op.execute(f"""
-            DO $$
-            BEGIN
-                IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = '{table}') THEN
-                    EXECUTE 'DROP POLICY IF EXISTS {table}_tenant_isolation ON {table};';
-                    EXECUTE 'ALTER TABLE {table} DISABLE ROW LEVEL SECURITY;';
-                END IF;
-            END
-            $$;
-        """)
+    op.execute("""
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'astrologer_schedules') THEN
+                EXECUTE 'DROP POLICY IF EXISTS astrologer_schedules_tenant_isolation ON astrologer_schedules;';
+                EXECUTE 'ALTER TABLE astrologer_schedules DISABLE ROW LEVEL SECURITY;';
+            END IF;
+        END
+        $$;
+    """)
+
+    op.execute("""
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'astrologer_reviews') THEN
+                EXECUTE 'DROP POLICY IF EXISTS astrologer_reviews_tenant_isolation ON astrologer_reviews;';
+                EXECUTE 'ALTER TABLE astrologer_reviews DISABLE ROW LEVEL SECURITY;';
+            END IF;
+        END
+        $$;
+    """)
