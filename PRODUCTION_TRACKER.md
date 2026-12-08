@@ -149,14 +149,22 @@
 | # | Task | Status | Commit | Verified |
 |---|------|--------|--------|----------|
 | DEP1 | Production Dockerfiles (multi-stage, optimized, entrypoint runs migrations) | ✅ | (new commit) | ✅ |
-| DEP2 | Production docker-compose (SSL termination, envsubst nginx templates, certbot bootstrap) | ✅ | (new commit) | ✅ |
+| DEP2 | Production docker-compose (SSL termination, envsubst nginx templates, certbot bootstrap) | ✅ | cd07ebc | ✅ |
 | DEP3 | CI/CD pipeline (build+test; deploy jobs need STAGING_*/PROD_* secrets configured) | ✅ | 0c296d5 | ✅ |
 | DEP4 | Load testing (k6 script at repo root `load-test.js` — wired into CI with manual trigger) | ✅ | 5628424 | ✅ |
 | DEP5 | Security audit (bandit + pip-audit + npm audit in CI; run scan before launch) | ✅ | ca6e42a | ✅ |
 | DEP6 | Documentation (API docs, tenant setup, architecture) | ✅ | (existing) | ✅ |
 | DEP7 | Health checks (liveness + readiness probes hitting DB/Redis) | ✅ | (existing) | ✅ |
-| DEP8 | Automated DB backups (pg_dump loop, S3 upload; PITR requires WAL archiving — open) | ⚠️ | (new commit) | ⬜ |
+| DEP8 | Automated DB backups (pg_dump loop, S3 upload; PITR requires WAL archiving — open) | ⚠️ | 196ac21 | ⚠️ |
 | DEP9 | Grafana dashboards for Prometheus metrics (Overview, Astrology, Billing, AI Chat) | ✅ | 63e1b11 | ✅ |
+| DEP10 | SMTP env vars fixed (LUCK_ prefix; were silently ignored) | ✅ | cd07ebc | ✅ |
+| DEP11 | Frontend API URL fixed (/api/v1; was /api) | ✅ | cd07ebc | ✅ |
+| DEP12 | Server-side auth middleware (was client-side only, locale-less redirects) | ✅ | 7234f22 | ✅ |
+| DEP13 | Monitoring ports locked to localhost (were publicly exposed) | ✅ | fa798b1 | ✅ |
+| DEP14 | Grafana admin creds required (was admin/admin default) | ✅ | fa798b1 | ✅ |
+| DEP15 | CSP hardened: removed unsafe-eval from production | ✅ | fa798b1 | ✅ |
+| DEP16 | RLS coverage: added join-table policies (webhook_deliveries, astrologer_schedules/reviews) | ✅ | 03369c0 | ✅ |
+| DEP17 | Debug/build artifacts removed from git; .gitignore updated | ✅ | 2017e6e | ✅ |
 | DEP10 | Prometheus scrape configs for all services + custom exporters | ✅ | 63e1b11 | ✅ |
 | DEP11 | Incident response runbooks (7 runbooks: incident-response, database-recovery, deployment-rollback, security-incident, service-degradation, data-breach, pitr-restore-test) | ✅ | 044e41d | ✅ |
 
@@ -219,7 +227,16 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 ---
 
-*Last Updated: 2026-12-06 (Production hardening session: pyswisseph v2.10.3.1 with Kepler fallback; real RAG via pgvector search_classical_texts; OpenAI-compatible LLM streaming; MCP server tools wired to marketplace service + entry script; deploy runbook docs; CI deploy-staging/deploy-production SSH jobs; TEST_TOKEN_123 fixed → secure random; dunning email notifications uncommented + _send_dunning_notification implemented; RLS migration 010 for remaining 16 tables; duplicate EN root route tree deleted (types moved to lib/chart-types.ts); full backend 271 tests passing; frontend tsc and build clean)*
+*Last Updated: 2026-12-08 — Production-readiness fixes applied:*
+- **DEP10** SMTP env vars fixed — `SMTP_*` renamed to `LUCK_SMTP_*` everywhere (backend reads `LUCK_` prefix via pydantic) — 5 compose files + `.env.example` updated
+- **DEP11** `NEXT_PUBLIC_API_URL` now ends with `/api/v1` (matches real router prefix) in prod, local, dev compose
+- **DEP12** Server-side auth middleware protects all locale routes; client-side redirects now locale-aware
+- **DEP13** Prometheus, Grafana, cAdvisor, node-exporter, OTel collector ports bound to `127.0.0.1` only
+- **DEP14** Grafana`GF_SECURITY_ADMIN_PASSWORD` required in prod (no `admin/admin` default); `--web.enable-admin-api` removed from Prometheus
+- **DEP15** Production CSP: removed `'unsafe-eval'` (only present in debug mode)
+- **DEP16** RLS coverage: migration 012 adds policies for `webhook_deliveries`, `astrologer_schedules`, `astrologer_reviews` (join-based tenant scope)
+- **DEP17** `backend/debug_rbac.py`, `.coverage`, `tsconfig.tsbuildinfo`, `playwright-report/`, `test-results/` removed from git; `.gitignore` updated
+- **Tests:** 288 backend tests, 66 frontend tests, tsc clean, build clean, all commits pushed
 *Note: T7 E2E tests - Critical User Journeys 1-5 skipped (require full backend integration with test users/database). 45 tests passing: API Health, Auth, Multi-language (15 locales), Responsive Design, Page Load Tests (12 pages). Chart CRUD API test passes (expects 201 Created). Playwright E2E: 18 passed, 15 skipped (mobile-chrome + mobile-safari + chromium).*
 *Local Testing Complete (2026-12-07): All 20 locale routes return 200 (en, hi, sa, te, ta, kn, ml, mr, gu, bn, ur, ar, fa, es, fr, de, zh, ja, ko); RTL rendering verified for ur, ar, fa (dir="rtl"); Root redirect verified (307 → /en/); Invalid locale paths redirect to default (307 → /en/invalid/); Backend API endpoints working (auth register/login, chart CRUD, health checks); Chart creation returns full Vedic astrology calculations (planets, houses, aspects, nakshatras); Docker images build and docker-compose stack runs with healthy services (PostgreSQL, Redis, backend, frontend).*
 *Next Review: After each commit*
