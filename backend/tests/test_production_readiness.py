@@ -1,5 +1,6 @@
 """Tests for production-readiness fixes: LLM fallback, seeder admin guard,
-docker entrypoint, RLS migration table list, and tenant context params."""
+docker entrypoint, RLS migration table list, tenant context params, and
+a single-head Alembic migration graph."""
 
 from __future__ import annotations
 
@@ -283,3 +284,134 @@ class TestTenantContextSQL:
         assert "set_config('app.current_tenant_id'" in content
         assert "f\"SET LOCAL" not in content
         assert "f'SET LOCAL" not in content
+
+
+# ---------------------------------------------------------------------------
+# 6. Alembic migration graph must have exactly one head
+# ---------------------------------------------------------------------------
+
+
+class TestAlembicSingleHead:
+    """`alembic upgrade head` fails when the version graph has multiple
+    heads, which would crash every fresh deployment at container start."""
+
+    @staticmethod
+    def _parse_graph() -> tuple[dict[str, str], set[str]]:
+        import re
+
+        versions_dir = BACKEND_ROOT / "alembic" / "versions"
+        revisions: dict[str, str] = {}
+        downs: set[str] = set()
+        for path in versions_dir.glob("*.py"):
+            content = path.read_text()
+            rev_match = re.search(
+                r"^revision(?::\s*[^=]+)?\s*=\s*[\"']([^\"']+)[\"']", content, re.M
+            )
+            assert rev_match, f"{path.name}: no revision identifier found"
+            revisions[rev_match.group(1)] = path.name
+            down_match = re.search(
+                r"^down_revision(?::\s*[^=]+)?\s*=\s*(.+)$", content, re.M
+            )
+            if down_match:
+                downs.update(re.findall(r"[\"']([^\"']+)[\"']", down_match.group(1)))
+        return revisions, downs
+
+    def test_migration_graph_has_single_head(self):
+        revisions, downs = self._parse_graph()
+        heads = {rev: name for rev, name in revisions.items() if rev not in downs}
+        assert len(heads) == 1, (
+            f"Alembic graph must have exactly one head, found {len(heads)}: {heads}. "
+            "Run `alembic merge -m merge <head1> <head2>` and commit the result."
+        )
+
+    def test_every_down_revision_exists(self):
+        revisions, downs = self._parse_graph()
+        dangling = downs - set(revisions) - {""}
+        assert not dangling, (
+            f"down_revision points at unknown revisions: {dangling}. "
+            "A missing parent breaks `alembic upgrade head`."
+        )
+
+    def test_no_revision_cycle(self):
+        import re
+
+        versions_dir = BACKEND_ROOT / "alembic" / "versions"
+        parent_of: dict[str, str | None] = {}
+        for path in versions_dir.glob("*.py"):
+            content = path.read_text()
+            rev_match = re.search(
+                r"^revision(?::\s*[^=]+)?\s*=\s*[\"']([^\"']+)[\"']", content, re.M
+            )
+            down_match = re.search(
+                r"^down_revision(?::\s*[^=]+)?\s*=\s*(?:Union\[[^\]]+,\s*None,\s*|"
+                r"Union\[[^\]]+,\s*)?[\"']([^\"']+)[\"']|"
+                r"^down_revision(?::\s*[^=]+)?\s*=\s*(?:Union\[[^\]]+,\s*None\]|None)",
+                content,
+                re.M,
+            )
+            rev = rev_match.group(1)
+            parent = down_match.group(1) if down_match and down_match.group(1) else None
+            parent_of[rev] = parent
+
+        for rev in parent_of:
+            seen = {rev}
+            current = parent_of[rev]
+            while current is not None:
+                assert current not in seen, (
+                    f"Cycle detected in migration graph at revision {rev} "
+                    f"via parent {current}"
+                )
+                seen.add(current)
+                current = parent_of.get(current)
+
+    def test_head_is_merge_of_rls_join_and_2fa(self):
+        """The merge head must list both previous heads as parents so that
+        databases stamped at either branch upgrade correctly."""
+        import re
+
+        versions_dir = BACKEND_ROOT / "alembic" / "versions"
+        revisions, _ = self._parse_graph()
+        heads = [rev for rev in revisions if rev not in
+                 {d for d in self._head_parents(versions_dir)}]
+        assert len(heads) == 1
+        merge_file = next(
+            p for p in versions_dir.glob("*.py")
+            if re.search(
+                rf"^revision(?::\s*[^=]+)?\s*=\s*[\"']{re.escape(heads[0])}[\"']",
+                p.read_text(),
+                re.M,
+            )
+        )
+        content = merge_file.read_text()
+        down_match = re.search(
+            r"^down_revision(?::\s*[^=]+)?\s*=\s*(.+)$", content, re.M
+        )
+        assert down_match, "merge head must declare down_revision"
+        parents = set(re.findall(r"[\"']([^\"']+)[\"']", down_match.group(1)))
+        assert {"012_rls_join", "013_add_2fa"} <= parents, (
+            f"Merge head {merge_file.name} must merge both previous heads "
+            f"012_rls_join and 013_add_2fa; found parents {parents}"
+        )
+
+    @staticmethod
+    def _head_parents(versions_dir) -> set[str]:
+        import re
+
+        downs: set[str] = set()
+        for path in versions_dir.glob("*.py"):
+            content = path.read_text()
+            for m in re.finditer(
+                r"^down_revision(?::\s*[^=]+)?\s*=\s*(?:Union\[[^\]]+,\s*None,\s*|"
+                r"Union\[[^\]]+,\s*)?[(\[]?[\"']([^\"']+)[\"']",
+                content,
+                re.M,
+            ):
+                downs.add(m.group(1))
+            for m in re.finditer(
+                r"^down_revision(?::\s*[^=]+)?\s*=\s*[(\[]\s*[\"']([^\"']+)[\"']\s*,\s*"
+                r"[\"']([^\"']+)[\"']\s*[\])]",
+                content,
+                re.M,
+            ):
+                downs.update(m.groups())
+        return downs
