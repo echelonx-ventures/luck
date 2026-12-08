@@ -7,6 +7,7 @@ secrets have no insecure defaults.
 """
 from pathlib import Path
 
+import pytest
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -104,3 +105,21 @@ class TestNoInsecureProdDefaults:
         assert pw == "${POSTGRES_PASSWORD}", (
             "POSTGRES_PASSWORD must be required (no default) in production"
         )
+
+    def test_monitoring_ports_not_publicly_exposed(self):
+        """Prometheus, Grafana, cAdvisor, node-exporter, OTel must bind to localhost only."""
+        compose = _load_compose(COMPOSE_PROD)
+        monitoring_services = ["prometheus", "grafana", "cadvisor", "node-exporter", "otel-collector"]
+        for svc in monitoring_services:
+            if svc not in compose["services"]:
+                continue
+            ports = compose["services"][svc].get("ports", [])
+            for port_map in ports:
+                # Port mapping is "host:container" — host part must be 127.0.0.1 or absent
+                if isinstance(port_map, str):
+                    host_part = port_map.split(":")[0] if ":" in port_map else None
+                    if host_part and host_part not in ("127.0.0.1", "localhost"):
+                        pytest.fail(
+                            f"Service {svc} exposes port {port_map} on public interface; "
+                            f"bind to 127.0.0.1 or remove"
+                        )

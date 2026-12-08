@@ -83,7 +83,6 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             "script-src": [
                 "'self'",
                 "'unsafe-inline'",  # Required for Next.js inline scripts
-                "'unsafe-eval'",    # Required for Next.js dev mode
                 "https://cdn.jsdelivr.net",
                 "https://unpkg.com",
             ],
