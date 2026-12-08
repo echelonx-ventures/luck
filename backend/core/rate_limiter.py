@@ -110,7 +110,18 @@ class _MemoryRateLimiter:
         await self._load_config(request)
         if self._enabled is False:
             return True, self._max_req
-        window = self._windows[key]
+        # Ensure the window exists with the CURRENT configured max_requests.
+        # defaultdict would create it with the class default (60), ignoring
+        # the DB-configured value — so we create/update explicitly.
+        window = self._windows.get(key)
+        if window is None:
+            window = _SlidingWindow(max_requests=self._max_req, window_sec=self._window_sec)
+            self._windows[key] = window
+        else:
+            # Keep the window's limit in sync with the configured value
+            # (e.g. after an admin changes the setting via reset_cache)
+            window._max_requests = self._max_req
+            window._window_sec = self._window_sec
         allowed = window.allow()
         return allowed, window.remaining
 
