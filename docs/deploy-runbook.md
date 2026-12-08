@@ -79,9 +79,8 @@ LUCK_LLM_API_URL=http://localhost:11434/v1
 LUCK_LLM_API_KEY=
 LUCK_LLM_MODEL=solar-pro
 
-# Stripe
+# Stripe (billing uses server-redirect only; no publishable key needed)
 LUCK_STRIPE_SECRET_KEY=sk_live_...
-LUCK_STRIPE_PUBLISHABLE_KEY=pk_live_...
 LUCK_STRIPE_WEBHOOK_SECRET=whsec_...
 
 # Sentry

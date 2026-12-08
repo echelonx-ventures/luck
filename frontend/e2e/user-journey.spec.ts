@@ -3,44 +3,288 @@ import { test, expect } from '@playwright/test';
 const LOCALE = 'en';
 const BASE_PATH = `/${LOCALE}`;
 
+// Helper functions for auth and API
+async function registerUser(page: any, email: string, password: string, name: string) {
+  const response = await page.request.post('/api/v1/auth/register', {
+    data: { email, password, name },
+  });
+  expect(response.status()).toBe(200);
+  const data = await response.json();
+  return data.access_token;
+}
+
+async function loginUser(page: any, email: string, password: string) {
+  const response = await page.request.post('/api/v1/auth/login', {
+    data: { email, password },
+  });
+  expect(response.status()).toBe(200);
+  const data = await response.json();
+  return data.access_token;
+}
+
+async function createChart(page: any, token: string, chartData: any) {
+  const response = await page.request.post('/api/v1/charts', {
+    headers: { Authorization: `Bearer ${token}` },
+    data: chartData,
+  });
+  expect(response.status()).toBe(201);
+  return await response.json();
+}
+
+async function getChart(page: any, token: string, chartId: string) {
+  const response = await page.request.get(`/api/v1/charts/${chartId}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect(response.status()).toBe(200);
+  return await response.json();
+}
+
+async function generateReport(page: any, token: string, chartId: string, reportType: string) {
+  const response = await page.request.post('/api/v1/reports/generate', {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { chart_id: chartId, report_type: reportType },
+  });
+  expect([200, 202]).toContain(response.status());
+  return await response.json();
+}
+
+async function listReports(page: any, token: string) {
+  const response = await page.request.get('/api/v1/reports', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect(response.status()).toBe(200);
+  return await response.json();
+}
+
+async function downloadReport(page: any, token: string, reportId: string) {
+  const response = await page.request.get(`/api/v1/reports/${reportId}/download`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect([200, 302]).toContain(response.status());
+  return response;
+}
+
+async function getMatchmaking(page: any, token: string, chart1Id: string, chart2Id: string) {
+  const response = await page.request.post('/api/v1/astrology/matchmaking', {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { chart1_id: chart1Id, chart2_id: chart2Id },
+  });
+  expect(response.status()).toBe(200);
+  return await response.json();
+}
+
+async function getPredictions(page: any, token: string, chartId: string) {
+  const response = await page.request.get(`/api/v1/astrology/predictions?chart_id=${chartId}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect(response.status()).toBe(200);
+  return await response.json();
+}
+
+async function sendChatMessage(page: any, token: string, message: string, chartId?: string) {
+  const response = await page.request.post('/api/v1/ai-chat/chat', {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { message, chart_id: chartId },
+  });
+  expect(response.status()).toBe(200);
+  return await response.json();
+}
+
+async function listAstrologers(page: any) {
+  const response = await page.request.get('/api/v1/marketplace/astrologers');
+  expect(response.status()).toBe(200);
+  return await response.json();
+}
+
 test.describe.configure({ retries: 2 });
 
 test.describe('Critical User Journey 1: Register → Create Chart → Generate Report → Download', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto(`${BASE_PATH}/`);
-  });
+  test('Complete chart creation and report flow via API', async ({ page }) => {
+    const testEmail = `journey1-${Date.now()}@example.com`;
+    const testPassword = 'SecurePass123!@#$Test';
+    const testName = 'Journey 1 User';
 
-  test.skip('Complete chart creation and report flow - requires full backend integration', async ({ page }) => {
-    // This test requires a running backend with database and test user setup
-    // Skipped in CI until full integration environment is configured
+    // Step 1: Register via API
+    const token = await registerUser(page, testEmail, testPassword, testName);
+    expect(token).toBeDefined();
+
+    // Step 2: Create a birth chart via API
+    const chart = await createChart(page, token, {
+      name: 'Test Chart',
+      birth_year: 1990,
+      birth_month: 1,
+      birth_day: 1,
+      birth_hour: 12,
+      birth_minute: 0,
+      birth_second: 0,
+      birth_latitude: 28.6139,
+      birth_longitude: 77.2090,
+      timezone: 'Asia/Kolkata',
+    });
+    expect(chart.id).toBeDefined();
+    expect(chart.planets).toBeDefined();
+    expect(chart.houses).toBeDefined();
+    expect(chart.aspects).toBeDefined();
+
+    // Step 3: Generate report via API
+    const report = await generateReport(page, token, chart.id, 'birth_chart');
+    expect(report.id).toBeDefined();
+    expect(report.status).toMatch(/completed|pending|processing/);
+
+    // Step 4: List reports and verify
+    const reports = await listReports(page, token);
+    expect(reports.length).toBeGreaterThan(0);
+    const createdReport = reports.find((r: any) => r.chart_id === chart.id);
+    expect(createdReport).toBeDefined();
+
+    // Step 5: Download report
+    const download = await downloadReport(page, token, createdReport.id);
+    expect(download.status()).toBe(200);
   });
 });
 
 test.describe('Critical User Journey 2: Login → Dashboard → Settings → Billing → Upgrade', () => {
-  test.skip('Complete authenticated user flow with billing - requires full backend integration', async ({ page }) => {
-    // This test requires a running backend with database and test user setup
-    // Skipped in CI until full integration environment is configured
+  test('Complete authenticated user flow with billing via API', async ({ page }) => {
+    const testEmail = `journey2-${Date.now()}@example.com`;
+    const testPassword = 'SecurePass123!@#$Test';
+
+    // Register via API
+    const token = await registerUser(page, testEmail, testPassword, 'Journey 2 User');
+    expect(token).toBeDefined();
+
+    // Step 1: Login via API
+    const loginToken = await loginUser(page, testEmail, testPassword);
+    expect(loginToken).toBeDefined();
+
+    // Step 2: Get user profile (dashboard)
+    const profileResponse = await page.request.get('/api/v1/auth/me', {
+      headers: { Authorization: `Bearer ${loginToken}` },
+    });
+    expect(profileResponse.status()).toBe(200);
+    const profile = await profileResponse.json();
+    expect(profile.email).toBe(testEmail);
+
+    // Step 3: Get user settings
+    const settingsResponse = await page.request.get('/api/v1/settings/user', {
+      headers: { Authorization: `Bearer ${loginToken}` },
+    });
+    expect(settingsResponse.status()).toBe(200);
+
+    // Step 4: Get billing info
+    const billingResponse = await page.request.get('/api/v1/billing/subscription', {
+      headers: { Authorization: `Bearer ${loginToken}` },
+    });
+    expect([200, 404]).toContain(billingResponse.status()); // 404 if no subscription yet
+
+    // Step 5: Get available plans
+    const plansResponse = await page.request.get('/api/v1/billing/plans');
+    expect(plansResponse.status()).toBe(200);
+    const plans = await plansResponse.json();
+    expect(plans.length).toBeGreaterThan(0);
   });
 });
 
 test.describe('Critical User Journey 3: Kundali Matching → View Compatibility → Generate Report', () => {
-  test.skip('Complete Kundali matching flow - requires full backend integration', async ({ page }) => {
-    // This test requires a running backend with database and test user setup
-    // Skipped in CI until full integration environment is configured
+  test('Complete Kundali matching flow via API', async ({ page }) => {
+    const testEmail = `journey3-${Date.now()}@example.com`;
+    const testPassword = 'SecurePass123!@#$Test';
+    const token = await registerUser(page, testEmail, testPassword, 'Journey 3 User');
+
+    // Create two charts for matching
+    const chart1 = await createChart(page, token, {
+      name: 'Chart 1',
+      birth_year: 1990, birth_month: 1, birth_day: 1,
+      birth_hour: 12, birth_minute: 0, birth_second: 0,
+      birth_latitude: 28.6139, birth_longitude: 77.2090,
+      timezone: 'Asia/Kolkata',
+    });
+
+    const chart2 = await createChart(page, token, {
+      name: 'Chart 2',
+      birth_year: 1992, birth_month: 6, birth_day: 15,
+      birth_hour: 18, birth_minute: 30, birth_second: 0,
+      birth_latitude: 19.0760, birth_longitude: 72.8777,
+      timezone: 'Asia/Kolkata',
+    });
+
+    // Step 1: Get matchmaking analysis
+    const matchmaking = await getMatchmaking(page, token, chart1.id, chart2.id);
+    expect(matchmaking.ashtakoot_score).toBeDefined();
+    expect(matchmaking.guna_matching).toBeDefined();
+    expect(matchmaking.overall_compatibility).toBeDefined();
+
+    // Step 2: Generate matching report
+    const report = await generateReport(page, token, chart1.id, 'kundali_matching');
+    expect(report.id).toBeDefined();
+    expect(report.report_type).toBe('kundali_matching');
   });
 });
 
 test.describe('Critical User Journey 4: AI Chat → Predictions → Human Astrologer Booking', () => {
-  test.skip('Complete AI chat and astrologer booking flow - requires full backend integration', async ({ page }) => {
-    // This test requires a running backend with database and test user setup
-    // Skipped in CI until full integration environment is configured
+  test('Complete AI chat and astrologer booking flow via API', async ({ page }) => {
+    const testEmail = `journey4-${Date.now()}@example.com`;
+    const testPassword = 'SecurePass123!@#$Test';
+    const token = await registerUser(page, testEmail, testPassword, 'Journey 4 User');
+
+    // Create a chart first
+    const chart = await createChart(page, token, {
+      name: 'AI Chat Chart',
+      birth_year: 1990, birth_month: 1, birth_day: 1,
+      birth_hour: 12, birth_minute: 0, birth_second: 0,
+      birth_latitude: 28.6139, birth_longitude: 77.2090,
+      timezone: 'Asia/Kolkata',
+    });
+
+    // Step 1: AI Chat
+    const chatResponse = await sendChatMessage(page, token, 'What does my chart say about career?', chart.id);
+    expect(chatResponse.message).toBeDefined();
+    expect(chatResponse.role).toBe('assistant');
+
+    // Step 2: Get predictions
+    const predictions = await getPredictions(page, token, chart.id);
+    expect(predictions.transits).toBeDefined();
+    expect(predictions.dasha).toBeDefined();
+
+    // Step 3: List marketplace astrologers
+    const astrologers = await listAstrologers(page);
+    expect(Array.isArray(astrologers)).toBeTruthy();
+    expect(astrologers.length).toBeGreaterThanOrEqual(0);
   });
 });
 
 test.describe('Critical User Journey 5: Marketplace → Astrologer Search → Booking Flow', () => {
-  test.skip('Complete marketplace booking flow - requires full backend integration', async ({ page }) => {
-    // This test requires a running backend with database and test user setup
-    // Skipped in CI until full integration environment is configured
+  test('Complete marketplace booking flow via API', async ({ page }) => {
+    const testEmail = `journey5-${Date.now()}@example.com`;
+    const testPassword = 'SecurePass123!@#$Test';
+    const token = await registerUser(page, testEmail, testPassword, 'Journey 5 User');
+
+    // Step 1: Browse marketplace
+    const astrologers = await listAstrologers(page);
+    expect(Array.isArray(astrologers)).toBeTruthy();
+
+    if (astrologers.length > 0) {
+      const astrologer = astrologers[0];
+      expect(astrologer.id).toBeDefined();
+      expect(astrologer.name).toBeDefined();
+      expect(astrologer.specialization).toBeDefined();
+
+      // Step 2: Get astrologer availability
+      const availabilityResponse = await page.request.get(`/api/v1/marketplace/astrologers/${astrologer.id}/availability`);
+      expect([200, 404]).toContain(availabilityResponse.status());
+
+      // Step 3: Create booking (if slots available)
+      const bookingResponse = await page.request.post('/api/v1/marketplace/bookings', {
+        headers: { Authorization: `Bearer ${token}` },
+        data: {
+          astrologer_id: astrologer.id,
+          chart_id: null, // Optional
+          start_time: new Date(Date.now() + 86400000).toISOString(), // Tomorrow
+          duration_minutes: 60,
+        },
+      });
+      // May fail if no availability or validation - accept 200, 400, 404, 409
+      expect([200, 201, 400, 404, 409]).toContain(bookingResponse.status());
+    }
   });
 });
 

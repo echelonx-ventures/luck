@@ -88,9 +88,8 @@ class Settings(BaseSettings):
     llm_model: str = ""  # model name sent to the server; defaults to the requested model id
     llm_timeout_seconds: int = 60
 
-    # Payment
+    # Payment (billing uses server-redirect only; no publishable key exposed to frontend)
     stripe_secret_key: str = ""
-    stripe_publishable_key: str = ""
     stripe_webhook_secret: str = ""
 
     # Push Notifications - FCM
