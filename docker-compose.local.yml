@@ -119,6 +119,46 @@ services:
       retries: 3
       start_period: 10s
 
+  # ── Celery Worker — local async tasks ──────────
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: runtime
+    command: celery -A backend.core.celery_app worker --loglevel=info --concurrency=1
+    env_file:
+      - path: .env.test
+        required: false
+    environment:
+      LUCK_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-luck_test_pass}@db:5432/${POSTGRES_DB:-luck_test}
+      LUCK_REDIS_URL: redis://redis:6379/0
+      LUCK_DEBUG: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ── Celery Beat — local periodic scheduler ─────
+  beat:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: runtime
+    command: celery -A backend.core.celery_app beat --loglevel=info
+    env_file:
+      - path: .env.test
+        required: false
+    environment:
+      LUCK_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-luck_test_pass}@db:5432/${POSTGRES_DB:-luck_test}
+      LUCK_REDIS_URL: redis://redis:6379/0
+      LUCK_DEBUG: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   # ── Database Migrations (One-shot) ───────────
   migrate:
     build:

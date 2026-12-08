@@ -41,6 +41,10 @@ def create_celery_app() -> Celery:
 
     # Beat schedule for periodic tasks
     app.conf.beat_schedule = {
+        "webhook-retry": {
+            "task": "apps.webhooks.tasks.process_pending_retries",
+            "schedule": 60.0,  # Every 60 seconds
+        },
         "cleanup-old-report-files": {
             "task": "apps.reports.tasks.cleanup_old_reports",
             "schedule": crontab(hour=2, minute=0),  # Daily at 2 AM
