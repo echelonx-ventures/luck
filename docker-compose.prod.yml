@@ -133,11 +133,12 @@ services:
       LUCK_JWT_SECRET: ${LUCK_JWT_SECRET}
       LUCK_JWT_REFRESH_SECRET: ${LUCK_JWT_REFRESH_SECRET}
       LUCK_CORS_ORIGINS_STR: ${CORS_ORIGINS:-https://luck.example.com}
-      SMTP_HOST: ${SMTP_HOST}
-      SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_USERNAME: ${SMTP_USERNAME}
-      SMTP_PASSWORD: ${SMTP_PASSWORD}
-      SMTP_USE_TLS: "true"
+      LUCK_SMTP_HOST: ${LUCK_SMTP_HOST}
+      LUCK_SMTP_PORT: ${LUCK_SMTP_PORT:-587}
+      LUCK_SMTP_USER: ${LUCK_SMTP_USER}
+      LUCK_SMTP_PASSWORD: ${LUCK_SMTP_PASSWORD}
+      LUCK_SMTP_USE_TLS: "true"
+      LUCK_FROM_EMAIL: ${LUCK_FROM_EMAIL:-noreply@luck.example.com}
       LUCK_SETTINGS_ENCRYPTION_KEY: ${LUCK_SETTINGS_ENCRYPTION_KEY}
       LUCK_PII_ENCRYPTION_KEY: ${LUCK_PII_ENCRYPTION_KEY}
       LUCK_STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY}
@@ -177,7 +178,7 @@ services:
       target: runtime
     restart: unless-stopped
     environment:
-      NEXT_PUBLIC_API_URL: https://${DOMAIN:-luck.example.com}/api
+      NEXT_PUBLIC_API_URL: https://${DOMAIN:-luck.example.com}/api/v1
       NEXT_PUBLIC_WS_URL: wss://${DOMAIN:-luck.example.com}/ws
     depends_on:
       - backend
@@ -448,8 +449,8 @@ services:
     image: grafana/grafana:10.4.0
     restart: unless-stopped
     environment:
-      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?set GRAFANA_ADMIN_USER in .env (see .env.example)}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env (see .env.example)}
       GF_INSTALL_PLUGINS: ""
       GF_SERVER_ROOT_URL: https://${DOMAIN:-luck.example.com}/grafana
       GF_SERVER_SERVE_FROM_SUB_PATH: "true"

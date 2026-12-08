@@ -51,12 +51,13 @@ services:
       LUCK_DEBUG: "true"
       LUCK_JWT_SECRET: ${LUCK_JWT_SECRET:?set LUCK_JWT_SECRET in .env (see .env.example)}
       LUCK_CORS_ORIGINS_STR: http://localhost:3000
-      SMTP_HOST: ${SMTP_HOST:-localhost}
-      SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_USERNAME: ${SMTP_USERNAME:-}
-      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      SMTP_USE_TLS: "true"
+      LUCK_SMTP_HOST: ${LUCK_SMTP_HOST:-localhost}
+      LUCK_SMTP_PORT: ${LUCK_SMTP_PORT:-587}
+      LUCK_SMTP_USER: ${LUCK_SMTP_USER:-}
+      LUCK_SMTP_PASSWORD: ${LUCK_SMTP_PASSWORD:-}
+      LUCK_SMTP_USE_TLS: "true"
       LUCK_SETTINGS_ENCRYPTION_KEY: ${LUCK_SETTINGS_ENCRYPTION_KEY:-}
+      LUCK_PII_ENCRYPTION_KEY: ${LUCK_PII_ENCRYPTION_KEY:-}
     depends_on:
       db:
         condition: service_healthy
