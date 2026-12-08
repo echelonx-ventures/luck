@@ -78,6 +78,7 @@ class UserOut(BaseModel):
     role: str
     is_active: bool
     tenant_id: int | None = None
+    two_fa_enabled: bool = False
     created_at: datetime | None = None
 
     model_config = {"from_attributes": True}
@@ -158,3 +159,27 @@ class DataDeleteResponse(BaseModel):
     detail: str
     deleted_user_id: int
     deleted_at: datetime
+
+
+# ── 2FA TOTP ──────────────────────────────────────────────────────────────────
+
+class TwoFASetupResponse(BaseModel):
+    """Response for 2FA setup — contains the secret and provisioning URI."""
+    secret: str
+    provisioning_uri: str
+
+
+class TwoFAVerifyRequest(BaseModel):
+    """Request to verify a TOTP code during setup."""
+    code: str = Field(..., min_length=6, max_length=6, description="6-digit TOTP code")
+
+
+class TwoFAVerifyResponse(BaseModel):
+    """Response after successful 2FA verification."""
+    two_fa_enabled: bool
+    detail: str
+
+
+class TwoFADisableRequest(BaseModel):
+    """Request to disable 2FA — requires password confirmation."""
+    password: str = Field(..., min_length=1, description="Current password for confirmation")

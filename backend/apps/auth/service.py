@@ -555,3 +555,54 @@ class AuthService:
             "deleted_at": datetime.now(UTC).isoformat(),
             "deleted_counts": counts,
         }
+
+    # ── 2FA TOTP ─────────────────────────────────────────────────────────────
+
+    async def setup_2fa(self, user: User) -> tuple[str, str]:
+        """Generate a new TOTP secret and provisioning URI for the user.
+
+        Returns (secret, provisioning_uri). The secret is NOT saved yet —
+        the user must verify a code first via ``verify_2fa_setup``.
+        """
+        import pyotp
+
+        totp = pyotp.TOTP(pyotp.random_base32())
+        provisioning_uri = totp.provisioning_uri(
+            name=user.email,
+            issuer_name="Luck",
+        )
+        # Store the secret temporarily (not enabled until verified)
+        user.totp_secret = totp.secret
+        await self.session.flush()
+        return totp.secret, provisioning_uri
+
+    async def verify_2fa_setup(self, user: User, code: str) -> bool:
+        """Verify the TOTP code and enable 2FA if valid.
+
+        Returns True if the code is valid and 2FA is now enabled.
+        """
+        import pyotp
+
+        if not user.totp_secret:
+            raise HTTPException(status_code=400, detail="2FA not initialized — call setup first")
+        if user.two_fa_enabled:
+            raise HTTPException(status_code=400, detail="2FA is already enabled")
+
+        totp = pyotp.TOTP(user.totp_secret)
+        if not totp.verify(code, valid_window=1):
+            raise HTTPException(status_code=400, detail="Invalid TOTP code")
+
+        user.two_fa_enabled = True
+        await self.session.flush()
+        return True
+
+    async def disable_2fa(self, user: User, password: str) -> None:
+        """Disable 2FA after password verification."""
+        if not user.two_fa_enabled:
+            raise HTTPException(status_code=400, detail="2FA is not enabled")
+        if not verify_password(password, user.hashed_password):
+            raise HTTPException(status_code=401, detail="Invalid password")
+
+        user.two_fa_enabled = False
+        user.totp_secret = None
+        await self.session.flush()

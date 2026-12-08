@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from core.database import Base
 from core.pii_encryption import EncryptedString
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 if TYPE_CHECKING:
@@ -98,6 +98,9 @@ class User(Base):
     reset_token_expires_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Two-factor authentication (TOTP)
+    totp_secret: Mapped[str] = mapped_column(Text, nullable=True)
+    two_fa_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )

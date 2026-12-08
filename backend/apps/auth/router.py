@@ -25,6 +25,10 @@ from .schemas import (
     RegisterResponse,
     ResetPasswordRequest,
     TokenResponse,
+    TwoFADisableRequest,
+    TwoFASetupResponse,
+    TwoFAVerifyRequest,
+    TwoFAVerifyResponse,
     UserCreate,
     UserLogin,
     UserOut,
@@ -222,3 +226,40 @@ async def delete_user_account(
     result = await service.delete_user_data(user, body.password)
     await service.session.commit()
     return DataDeleteResponse(**result)
+
+
+# ── 2FA TOTP endpoints ────────────────────────────────────────────────────────
+
+@router.post("/2fa/setup", response_model=TwoFASetupResponse)
+async def setup_2fa(
+    user: User = Depends(get_current_user),
+    service: AuthService = Depends(_get_service),
+):
+    """Generate a TOTP secret and provisioning URI for 2FA setup."""
+    secret, provisioning_uri = await service.setup_2fa(user)
+    await service.session.commit()
+    return TwoFASetupResponse(secret=secret, provisioning_uri=provisioning_uri)
+
+
+@router.post("/2fa/verify", response_model=TwoFAVerifyResponse)
+async def verify_2fa_setup(
+    body: TwoFAVerifyRequest,
+    user: User = Depends(get_current_user),
+    service: AuthService = Depends(_get_service),
+):
+    """Verify a TOTP code to confirm and enable 2FA."""
+    await service.verify_2fa_setup(user, body.code)
+    await service.session.commit()
+    return TwoFAVerifyResponse(two_fa_enabled=True, detail="2FA enabled successfully")
+
+
+@router.post("/2fa/disable")
+async def disable_2fa(
+    body: TwoFADisableRequest,
+    user: User = Depends(get_current_user),
+    service: AuthService = Depends(_get_service),
+):
+    """Disable 2FA (requires password re-authentication)."""
+    await service.disable_2fa(user, body.password)
+    await service.session.commit()
+    return {"detail": "2FA disabled"}

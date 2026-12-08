@@ -64,6 +64,10 @@ export default function SettingsPage() {
   });
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
+  const [twoFASetupData, setTwoFASetupData] = useState<{ secret: string; provisioning_uri: string } | null>(null);
+  const [twoFACode, setTwoFACode] = useState("");
+  const [show2FADisable, setShow2FADisable] = useState(false);
+  const [twoFADisablePassword, setTwoFADisablePassword] = useState("");
 
   useEffect(() => {
     loadProfile();
@@ -189,8 +193,47 @@ export default function SettingsPage() {
   };
 
   const handle2FAToggle = async () => {
-    // TODO: Implement 2FA setup/verification flow
-    setError(t("twofaComingSoon"));
+    setError(null);
+    setSaving("2fa");
+    try {
+      const response = await api.post("/auth/2fa/setup", {}, { headers: getAuthHeaders() });
+      setTwoFASetupData(response.data);
+      setTwoFACode("");
+    } catch (err: any) {
+      setError(err.response?.data?.detail || t("twofaSetupFailed"));
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  const handle2FAVerify = async () => {
+    setError(null);
+    setSaving("2fa");
+    try {
+      await api.post("/auth/2fa/verify", { code: twoFACode }, { headers: getAuthHeaders() });
+      setTwoFASetupData(null);
+      setTwoFACode("");
+      setProfile((prev) => prev ? { ...prev, two_fa_enabled: true } : prev);
+    } catch (err: any) {
+      setError(err.response?.data?.detail || t("twofaVerifyFailed"));
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  const handle2FADisable = async () => {
+    setError(null);
+    setSaving("2fa");
+    try {
+      await api.post("/auth/2fa/disable", { password: twoFADisablePassword }, { headers: getAuthHeaders() });
+      setShow2FADisable(false);
+      setTwoFADisablePassword("");
+      setProfile((prev) => prev ? { ...prev, two_fa_enabled: false } : prev);
+    } catch (err: any) {
+      setError(err.response?.data?.detail || t("twofaDisableFailed"));
+    } finally {
+      setSaving(null);
+    }
   };
 
   const formatDate = (dateStr: string | null) => {
@@ -491,27 +534,76 @@ export default function SettingsPage() {
                   <p className="text-sm text-muted-foreground">{t("twoFactorDesc")}</p>
                 </div>
               </div>
-              <button
-                onClick={handle2FAToggle}
-                disabled={saving === "2fa" || profile?.two_fa_enabled}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg font-medium ${
-                  profile?.two_fa_enabled
-                    ? "bg-green-100 text-green-700 cursor-not-allowed"
-                    : "bg-brand-600 text-white hover:bg-brand-700"
-                } disabled:opacity-50`}
-              >
-                {profile?.two_fa_enabled ? (
-                  <>
+              {profile?.two_fa_enabled ? (
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex items-center gap-2 px-4 py-2 rounded-lg font-medium bg-green-100 text-green-700">
                     <CheckCircle className="w-4 h-4" />
                     {t("enabled")}
-                  </>
-                ) : (
-                  <>
+                  </span>
+                  <button
+                    onClick={() => setShow2FADisable(true)}
+                    className="px-4 py-2 text-sm text-red-600 border border-red-300 rounded-lg hover:bg-red-50"
+                  >
+                    {t("disable2fa")}
+                  </button>
+                </div>
+              ) : twoFASetupData ? (
+                <div className="space-y-4 w-full mt-4">
+                  <div className="bg-gray-50 rounded-lg p-4">
+                    <p className="text-sm font-medium mb-2">{t("twofaStep1")}</p>
+                    <p className="text-xs text-muted-foreground mb-3">{t("twofaScanQR")}</p>
+                    <div className="bg-white border rounded p-3 mb-3">
+                      <img
+                        src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(twoFASetupData.provisioning_uri)}`}
+                        alt="2FA QR Code"
+                        className="mx-auto"
+                      />
+                    </div>
+                    <p className="text-xs text-muted-foreground mb-1">{t("twofaManualKey")}:</p>
+                    <code className="text-sm bg-white px-2 py-1 rounded border block">{twoFASetupData.secret}</code>
+                  </div>
+                  <div className="bg-gray-50 rounded-lg p-4">
+                    <p className="text-sm font-medium mb-2">{t("twofaStep2")}</p>
+                    <input
+                      type="text"
+                      value={twoFACode}
+                      onChange={(e) => setTwoFACode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      placeholder="000000"
+                      maxLength={6}
+                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-500 text-center text-lg font-mono tracking-widest"
+                      autoFocus
+                    />
+                  </div>
+                  <div className="flex gap-3">
+                    <button
+                      onClick={handle2FAVerify}
+                      disabled={saving === "2fa" || twoFACode.length !== 6}
+                      className="flex-1 px-4 py-2 bg-brand-600 text-white rounded-lg hover:bg-brand-700 disabled:opacity-50"
+                    >
+                      {saving === "2fa" ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : t("verifyAndEnable")}
+                    </button>
+                    <button
+                      onClick={() => { setTwoFASetupData(null); setTwoFACode(""); }}
+                      className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                    >
+                      {tCommon("cancel")}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  onClick={handle2FAToggle}
+                  disabled={saving === "2fa"}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg font-medium bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-50"
+                >
+                  {saving === "2fa" ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
                     <Shield className="w-4 h-4" />
-                    {t("enable2fa")}
-                  </>
-                )}
-              </button>
+                  )}
+                  {t("enable2fa")}
+                </button>
+              )}
             </div>
           </div>
 
@@ -625,6 +717,51 @@ export default function SettingsPage() {
                   </span>
                 ) : (
                   t("deletePermanently")
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2FA Disable Modal */}
+      {show2FADisable && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-background rounded-xl p-6 w-full max-w-md">
+            <div className="flex items-center gap-3 mb-4">
+              <Shield className="w-6 h-6 text-amber-600" />
+              <h3 className="text-lg font-semibold">{t("disable2fa")}</h3>
+            </div>
+            <p className="text-sm text-muted-foreground mb-6">
+              {t("twofaDisableConfirm")}
+            </p>
+            <input
+              type="password"
+              value={twoFADisablePassword}
+              onChange={(e) => setTwoFADisablePassword(e.target.value)}
+              placeholder={t("enterPassword")}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-amber-500 mb-4"
+              autoFocus
+            />
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={() => { setShow2FADisable(false); setTwoFADisablePassword(""); }}
+                className="flex-1 px-4 py-2 border border-gray-300 rounded-lg hover:bg-accent"
+              >
+                {tCommon("cancel")}
+              </button>
+              <button
+                onClick={handle2FADisable}
+                disabled={saving === "2fa" || !twoFADisablePassword}
+                className="flex-1 px-4 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 disabled:opacity-50"
+              >
+                {saving === "2fa" ? (
+                  <span className="flex items-center justify-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    {t("disabling")}
+                  </span>
+                ) : (
+                  t("disable2fa")
                 )}
               </button>
             </div>

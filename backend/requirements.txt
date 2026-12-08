@@ -25,6 +25,7 @@ aiosmtplib==3.0.1
 PyJWT==2.9.0
 cryptography==43.0.3
 celery[redis]==5.4.0
+pyotp==2.9.0
 
 # Testing (dev)
 pytest==8.3.4
