@@ -11,24 +11,14 @@ export interface User {
 }
 
 /**
- * Set the auth token cookie so middleware can read it.
- * Uses a short maxAge (7 days) to limit exposure; the JWT itself
- * expires sooner (15 min access, 7 day refresh).
+ * Read the auth token from the httpOnly cookie.
+ * The backend sets this cookie on login/register/refresh (DEP19).
+ * Used for the Bearer header fallback in API requests.
  */
-function setTokenCookie(token: string): void {
-  if (typeof document === 'undefined') return;
-  const maxAge = 7 * 24 * 60 * 60; // 7 days
-  document.cookie = `${TOKEN_KEY}=${token}; path=/; max-age=${maxAge}; SameSite=Lax`;
-}
-
-function removeTokenCookie(): void {
-  if (typeof document === 'undefined') return;
-  document.cookie = `${TOKEN_KEY}=; path=/; max-age=0`;
-}
-
 export function getToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  return localStorage.getItem(TOKEN_KEY);
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie.match(new RegExp(`(^| )${TOKEN_KEY}=([^;]+)`));
+  return match ? decodeURIComponent(match[2]) : null;
 }
 
 export function isAuthenticated(): boolean {
@@ -37,20 +27,31 @@ export function isAuthenticated(): boolean {
 
 export function getAuthHeaders(): Record<string, string> {
   const token = getToken();
-  return { Authorization: `Bearer ${token}` };
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+/**
+ * Call the backend logout endpoint to clear the httpOnly cookie,
+ * then clear any local state.
+ */
+export async function logout(): Promise<void> {
+  try {
+    await axios.post(`${baseURL}/auth/logout`, null, { withCredentials: true });
+  } catch {
+    // Ignore errors — the cookie will expire naturally
+  }
 }
 
 export async function login(
   email: string,
   password: string
 ): Promise<{ token: string; user: User }> {
-  const response = await axios.post(`${baseURL}/auth/login`, {
-    email,
-    password,
-  });
+  const response = await axios.post(
+    `${baseURL}/auth/login`,
+    { email, password },
+    { withCredentials: true }
+  );
   const { access_token, user } = response.data;
-  localStorage.setItem(TOKEN_KEY, access_token);
-  setTokenCookie(access_token);
   return { token: access_token, user };
 }
 
@@ -59,20 +60,11 @@ export async function register(
   email: string,
   password: string
 ): Promise<{ token: string; user: User }> {
-  const response = await axios.post(`${baseURL}/auth/register`, {
-    name,
-    email,
-    password,
-  });
+  const response = await axios.post(
+    `${baseURL}/auth/register`,
+    { name, email, password },
+    { withCredentials: true }
+  );
   const { access_token, user } = response.data;
-  localStorage.setItem(TOKEN_KEY, access_token);
-  setTokenCookie(access_token);
   return { token: access_token, user };
-}
-
-export function logout(): void {
-  if (typeof window !== 'undefined') {
-    localStorage.removeItem(TOKEN_KEY);
-    removeTokenCookie();
-  }
 }
