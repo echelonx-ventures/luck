@@ -28,9 +28,20 @@ class PIIEncryption:
 
     def _load_keys(self) -> None:
         """Load encryption keys from environment."""
-        # Current key (required)
+        from core.config import settings
+
+        # Current key (required outside debug)
         current_key_b64 = os.environ.get("LUCK_PII_ENCRYPTION_KEY", "").strip()
         if not current_key_b64:
+            debug = getattr(settings, "debug", False)
+            if not debug:
+                # A random key would differ per process/restart and silently
+                # make stored PII undecryptable. Fail loudly instead.
+                raise RuntimeError(
+                    "LUCK_PII_ENCRYPTION_KEY must be set when LUCK_DEBUG is "
+                    "false. Generate one with: python -c \"from cryptography.fernet "
+                    "import Fernet; print(Fernet.generate_key().decode())\""
+                )
             # Generate a development key if not set
             current_key_b64 = Fernet.generate_key().decode()
             os.environ["LUCK_PII_ENCRYPTION_KEY"] = current_key_b64

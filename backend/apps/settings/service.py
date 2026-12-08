@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import json
 import os
 from contextlib import contextmanager
@@ -20,6 +19,7 @@ from apps.settings.models import (
     SettingCategory,
     UserConsent,
 )
+from core.config import settings
 from core.database import async_session
 from cryptography.fernet import Fernet
 from sqlalchemy import and_, delete, select
@@ -32,9 +32,18 @@ class _SettingsService:
     def __init__(self) -> None:
         key_b64: bytes = os.environ.get("LUCK_SETTINGS_ENCRYPTION_KEY", "").encode()
         if not key_b64:
-            # Generate a throw-away key for development; production MUST set LUCK_SETTINGS_ENCRYPTION_KEY
+            debug = getattr(settings, "debug", False)
+            if not debug:
+                # A random key would differ per process/restart and silently
+                # make stored ciphertext undecryptable. Fail loudly instead.
+                raise RuntimeError(
+                    "LUCK_SETTINGS_ENCRYPTION_KEY must be set when LUCK_DEBUG is "
+                    "false. Generate one with: python -c \"from cryptography.fernet "
+                    "import Fernet; print(Fernet.generate_key().decode())\""
+                )
+            # Debug/dev convenience: throw-away key, clearly logged.
             key_b64 = Fernet.generate_key()
-            os.environ["LUCK_SETTINGS_ENCRYPTION_KEY"] = base64.urlsafe_b64encode(key_b64).decode()
+            os.environ["LUCK_SETTINGS_ENCRYPTION_KEY"] = key_b64.decode()
         self._fernet = Fernet(key_b64)
         self._cache: dict[str, dict] | None = None
 
@@ -694,4 +703,24 @@ class _SettingsService:
         }
 
 
-settings_service = _SettingsService()
+_settings_service: _SettingsService | None = None
+
+
+def get_settings_service() -> _SettingsService:
+    """Return the process-wide settings service, creating it on first use.
+
+    Lazy construction ensures the encryption-key environment variable is read
+    after the application has loaded its configuration (an eager module-level
+    instance would be created at import time, before .env is parsed).
+    """
+    global _settings_service
+    if _settings_service is None:
+        _settings_service = _SettingsService()
+    return _settings_service
+
+
+def __getattr__(name: str):
+    # Module-level `settings_service` resolves lazily on first attribute access.
+    if name == "settings_service":
+        return get_settings_service()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

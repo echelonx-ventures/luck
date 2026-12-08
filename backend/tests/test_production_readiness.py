@@ -1,6 +1,6 @@
 """Tests for production-readiness fixes: LLM fallback, seeder admin guard,
-docker entrypoint, RLS migration table list, tenant context params, and
-a single-head Alembic migration graph."""
+docker entrypoint, RLS migration table list, tenant context params,
+a single-head Alembic migration graph, and encryption-key guards."""
 
 from __future__ import annotations
 
@@ -415,3 +415,85 @@ class TestAlembicSingleHead:
             ):
                 downs.update(m.groups())
         return downs
+
+
+# ---------------------------------------------------------------------------
+# 7. Encryption keys: hard-fail in production, throw-away only in debug
+# ---------------------------------------------------------------------------
+
+
+class TestEncryptionKeyGuards:
+    """LUCK_SETTINGS_ENCRYPTION_KEY / LUCK_PII_ENCRYPTION_KEY must never be
+    silently regenerated outside debug mode — a per-process random key makes
+    stored ciphertext undecryptable after restart or across workers."""
+
+    def test_missing_settings_key_raises_when_debug_false(self, monkeypatch):
+        pytest.importorskip("cryptography")
+        monkeypatch.delenv("LUCK_SETTINGS_ENCRYPTION_KEY", raising=False)
+        import apps.settings.service as svc
+
+        monkeypatch.setattr(svc, "settings", type("S", (), {"debug": False})())
+        monkeypatch.setattr(svc, "_settings_service", None, raising=False)
+        with pytest.raises((RuntimeError, ValueError)) as excinfo:
+            svc.get_settings_service()
+        assert "LUCK_SETTINGS_ENCRYPTION_KEY" in str(excinfo.value)
+
+    def test_missing_settings_key_generates_key_only_in_debug(self, monkeypatch):
+        pytest.importorskip("cryptography")
+        import os
+
+        from cryptography.fernet import Fernet
+
+        monkeypatch.delenv("LUCK_SETTINGS_ENCRYPTION_KEY", raising=False)
+        import apps.settings.service as svc
+
+        monkeypatch.setattr(svc, "settings", type("S", (), {"debug": True})())
+        monkeypatch.setattr(svc, "_settings_service", None, raising=False)
+        service = svc.get_settings_service()
+        generated = os.environ["LUCK_SETTINGS_ENCRYPTION_KEY"]
+        Fernet(generated.encode())  # must be a valid Fernet key
+        assert service._fernet is not None
+
+    def test_valid_settings_key_is_used(self, monkeypatch):
+        pytest.importorskip("cryptography")
+        from cryptography.fernet import Fernet
+
+        key = Fernet.generate_key().decode()
+        monkeypatch.setenv("LUCK_SETTINGS_ENCRYPTION_KEY", key)
+        import apps.settings.service as svc
+
+        monkeypatch.setattr(svc, "_settings_service", None, raising=False)
+        service = svc.get_settings_service()
+        token = service.encrypt("hello")
+        assert service.decrypt(token) == "hello"
+
+    def test_missing_pii_key_raises_when_debug_false(self, monkeypatch):
+        pytest.importorskip("cryptography")
+        import core.pii_encryption as pii
+
+        monkeypatch.delenv("LUCK_PII_ENCRYPTION_KEY", raising=False)
+        # Patch the effective Settings object: pydantic loads .env values into
+        # Settings but not into os.environ.
+        monkeypatch.setattr(
+            pii.settings if hasattr(pii, "settings") else __import__("core.config", fromlist=["settings"]).settings,
+            "debug",
+            False,
+            raising=False,
+        )
+        with pytest.raises((RuntimeError, ValueError)) as excinfo:
+            pii.PIIEncryption()
+        assert "LUCK_PII_ENCRYPTION_KEY" in str(excinfo.value)
+
+    def test_missing_pii_key_generates_key_only_in_debug(self, monkeypatch):
+        pytest.importorskip("cryptography")
+        import os
+
+        import core.config as cfg
+        import core.pii_encryption as pii
+
+        monkeypatch.delenv("LUCK_PII_ENCRYPTION_KEY", raising=False)
+        monkeypatch.setattr(cfg.settings, "debug", True, raising=False)
+        enc = pii.PIIEncryption()
+        assert os.environ.get("LUCK_PII_ENCRYPTION_KEY")
+        token = enc.encrypt("secret")
+        assert enc.decrypt(token) == "secret"
