@@ -116,8 +116,12 @@ class ForgotPasswordRequest(BaseModel):
 
 
 class ResetPasswordRequest(BaseModel):
-    token: str
-    new_password: str = Field(..., min_length=8)
+    token: str = Field(..., min_length=1, description="Password reset token")
+    new_password: str = Field(
+        ...,
+        min_length=12,
+        description="New password (minimum 12 characters)"
+    )
 
 
 # ── GDPR ────────────────────────────────────────────────────────────────────────
