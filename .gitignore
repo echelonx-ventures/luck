@@ -38,3 +38,16 @@ node_modules/
 out/
 dist/
 
+# Test and build artifacts
+.coverage
+coverage/
+*.tsbuildinfo
+playwright-report/
+test-results/
+.pytest_cache/
+
+# Debug and development files
+debug_*.py
+*.bak
+*.tmp
+
