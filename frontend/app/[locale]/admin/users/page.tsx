@@ -20,7 +20,7 @@ export default function AdminUsersPage() {
   const tCommon = useTranslations("common");
 
   if (typeof window !== "undefined" && !isAuthenticated()) {
-    window.location.href = "/auth/login";
+    window.location.href = `/${window.location.pathname.split("/")[1] || "en"}/auth/login`;
     return null;
   }
 

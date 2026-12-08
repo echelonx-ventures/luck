@@ -46,7 +46,7 @@ export default function SettingsPage() {
   const router = useRouter();
 
   if (typeof window !== "undefined" && !isAuthenticated()) {
-    window.location.href = "/auth/login";
+    window.location.href = `/${window.location.pathname.split("/")[1] || "en"}/auth/login`;
     return null;
   }
 
@@ -180,7 +180,7 @@ export default function SettingsPage() {
       });
       // Clear auth and redirect
       localStorage.removeItem("luck_token");
-      window.location.href = "/auth/login";
+      window.location.href = `/${window.location.pathname.split("/")[1] || "en"}/auth/login`;
     } catch (err: any) {
       setError(err.response?.data?.detail || t("deleteFailed"));
     } finally {

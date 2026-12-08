@@ -10,6 +10,22 @@ export interface User {
   role: string;
 }
 
+/**
+ * Set the auth token cookie so middleware can read it.
+ * Uses a short maxAge (7 days) to limit exposure; the JWT itself
+ * expires sooner (15 min access, 7 day refresh).
+ */
+function setTokenCookie(token: string): void {
+  if (typeof document === 'undefined') return;
+  const maxAge = 7 * 24 * 60 * 60; // 7 days
+  document.cookie = `${TOKEN_KEY}=${token}; path=/; max-age=${maxAge}; SameSite=Lax`;
+}
+
+function removeTokenCookie(): void {
+  if (typeof document === 'undefined') return;
+  document.cookie = `${TOKEN_KEY}=; path=/; max-age=0`;
+}
+
 export function getToken(): string | null {
   if (typeof window === 'undefined') return null;
   return localStorage.getItem(TOKEN_KEY);
@@ -34,6 +50,7 @@ export async function login(
   });
   const { access_token, user } = response.data;
   localStorage.setItem(TOKEN_KEY, access_token);
+  setTokenCookie(access_token);
   return { token: access_token, user };
 }
 
@@ -49,11 +66,13 @@ export async function register(
   });
   const { access_token, user } = response.data;
   localStorage.setItem(TOKEN_KEY, access_token);
+  setTokenCookie(access_token);
   return { token: access_token, user };
 }
 
 export function logout(): void {
   if (typeof window !== 'undefined') {
     localStorage.removeItem(TOKEN_KEY);
+    removeTokenCookie();
   }
 }

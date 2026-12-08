@@ -106,7 +106,7 @@ export default function MatchingPage() {
 
   // Auth check
   if (typeof window !== "undefined" && !isAuthenticated()) {
-    window.location.href = "/auth/login";
+    window.location.href = `/${window.location.pathname.split("/")[1] || "en"}/auth/login`;
     return null;
   }
 
