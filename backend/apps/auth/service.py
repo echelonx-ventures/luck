@@ -209,15 +209,18 @@ class AuthService:
             return None
 
         token = secrets.token_urlsafe(48)
-        user.reset_token = token
+        import hashlib
+        user.reset_token = hashlib.sha256(token.encode()).hexdigest()
         # Token expires in 1 hour
         user.reset_token_expires_at = datetime.now(UTC) + timedelta(hours=1)
         await self.session.flush()
         return token
 
     async def reset_password(self, token: str, new_password: str) -> User:
+        import hashlib
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
         result = await self.session.execute(
-            select(User).where(User.reset_token == token)
+            select(User).where(User.reset_token == token_hash)
         )
         user = result.scalar_one_or_none()
         if not user:
@@ -225,7 +228,7 @@ class AuthService:
 
         if (
             not user.reset_token_expires_at
-            or user.reset_token_expires_at < datetime.now(UTC)
+            or user.reset_token_expires_at.replace(tzinfo=UTC) < datetime.now(UTC)
         ):
             raise HTTPException(status_code=400, detail="Reset token has expired")
 
