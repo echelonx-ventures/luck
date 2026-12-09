@@ -276,7 +276,21 @@
     "deleteConfirm": "این کار به طور دائمی حساب و تمام داده‌های شما را حذف می‌کند. این کار قابل بازگشت نیست.",
     "enterPassword": "رمز عبور را برای تأیید وارد کنید",
     "deletePermanently": "به طور دائمی حذف کنید",
-    "accountDeleted": "حساب با موفقیت حذف شد"
+    "accountDeleted": "حساب با موفقیت حذف شد",
+    "disable2fa": "Disable 2FA",
+    "disabling": "Disabling...",
+    "enable2fa": "Enable 2FA",
+    "enabled": "Enabled",
+    "twoFactorDesc": "Add an extra layer of security to your account",
+    "twofaDisableConfirm": "Enter your password to disable two-factor authentication.",
+    "twofaDisableFailed": "Failed to disable 2FA",
+    "twofaManualKey": "Or enter this key manually",
+    "twofaScanQR": "Use an authenticator app like Google Authenticator or Authy",
+    "twofaSetupFailed": "Failed to start 2FA setup",
+    "twofaStep1": "Step 1: Scan the QR code",
+    "twofaStep2": "Step 2: Enter the 6-digit code",
+    "twofaVerifyFailed": "Invalid verification code",
+    "verifyAndEnable": "Verify & Enable"
   },
   "admin": {
     "tenants": "مدیریت مستأجران",
@@ -378,6 +392,53 @@
       "porphyrius": "پورفیریوس",
       "morinus": "مورینوس",
       "topocentric": "توپوسنترك"
+    }
+  },
+  "home": {
+    "cta": {
+      "button": "Get Started Free",
+      "subtitle": "Join thousands discovering their astrological path. Start free, upgrade anytime.",
+      "title": "Ready to Explore Your Cosmic Blueprint?"
+    },
+    "features": {
+      "billing": {
+        "desc": "Free tier for hobbyists, Pro for practitioners, Enterprise for teams.",
+        "title": "Flexible Plans"
+      },
+      "charts": {
+        "desc": "Precise planetary positions, houses, aspects, yogas, and dashas using Swiss Ephemeris.",
+        "title": "Birth Charts"
+      },
+      "chat": {
+        "desc": "Ask questions about your chart, get instant insights powered by LLMs with astrological context.",
+        "title": "AI Astrology Chat"
+      },
+      "marketplace": {
+        "desc": "Book live consultations with verified Vedic astrologers worldwide.",
+        "title": "Expert Astrologers"
+      },
+      "matching": {
+        "desc": "Comprehensive compatibility analysis with Ashtakoot, Manglik, Nadi, and 15+ factors.",
+        "title": "Kundali Matching"
+      },
+      "predictions": {
+        "desc": "Yearly, monthly, and daily forecasts with transit timeline and dasha analysis.",
+        "title": "Predictions & Transits"
+      },
+      "subtitle": "From birth charts to predictive analytics, our platform combines ancient wisdom with modern technology.",
+      "title": "Everything You Need for Astrological Mastery"
+    },
+    "hero": {
+      "ctaPrimary": "Start Free",
+      "ctaSecondary": "Sign In",
+      "subtitle": "Discover your cosmic blueprint with precision calculations, AI insights, and human astrologer consultations — all in one platform.",
+      "title": "AI-Powered Vedic Astrology"
+    },
+    "stats": {
+      "charts": "Charts Generated",
+      "languages": "Languages",
+      "uptime": "Uptime",
+      "users": "Active Users"
     }
   }
 }

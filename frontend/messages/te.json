@@ -276,7 +276,21 @@
     "deleteConfirm": "ఇది మీ అకౌంట్ మరియు అన్ని డేటాను VĩnhIVALుగా నివారిస్తుంది. దీన్ని వదలబడదు.",
     "enterPassword": "నిర్ధారించడానికి پاس్వర్డ్ నమోదు చేయండి",
     "deletePermanently": "వĩnhివలుగా నివారించండి",
-    "accountDeleted": "అకౌంట్ విజయవంతంగా నివారించబడింది"
+    "accountDeleted": "అకౌంట్ విజయవంతంగా నివారించబడింది",
+    "disable2fa": "Disable 2FA",
+    "disabling": "Disabling...",
+    "enable2fa": "Enable 2FA",
+    "enabled": "Enabled",
+    "twoFactorDesc": "Add an extra layer of security to your account",
+    "twofaDisableConfirm": "Enter your password to disable two-factor authentication.",
+    "twofaDisableFailed": "Failed to disable 2FA",
+    "twofaManualKey": "Or enter this key manually",
+    "twofaScanQR": "Use an authenticator app like Google Authenticator or Authy",
+    "twofaSetupFailed": "Failed to start 2FA setup",
+    "twofaStep1": "Step 1: Scan the QR code",
+    "twofaStep2": "Step 2: Enter the 6-digit code",
+    "twofaVerifyFailed": "Invalid verification code",
+    "verifyAndEnable": "Verify & Enable"
   },
   "admin": {
     "tenants": "టెనెంట్స్ మేనేజ్‌మెంట్",
@@ -349,7 +363,8 @@
       "ninth": "తొమ్మిది",
       "tenth": "పది",
       "eleventh": "పదహేడు",
-      "twelfth": "పన్నెండు"
+      "twelfth": "పన్నెండు",
+      "eighth": "8th House"
     },
     "aspects": {
       "conjunction": "కంజంక్షన్",
@@ -378,6 +393,53 @@
       "porphyrius": "పార్ఫిరియస్",
       "morinus": "మొరినస్",
       "topocentric": "టోపోసెంట్రిక్"
+    }
+  },
+  "home": {
+    "cta": {
+      "button": "Get Started Free",
+      "subtitle": "Join thousands discovering their astrological path. Start free, upgrade anytime.",
+      "title": "Ready to Explore Your Cosmic Blueprint?"
+    },
+    "features": {
+      "billing": {
+        "desc": "Free tier for hobbyists, Pro for practitioners, Enterprise for teams.",
+        "title": "Flexible Plans"
+      },
+      "charts": {
+        "desc": "Precise planetary positions, houses, aspects, yogas, and dashas using Swiss Ephemeris.",
+        "title": "Birth Charts"
+      },
+      "chat": {
+        "desc": "Ask questions about your chart, get instant insights powered by LLMs with astrological context.",
+        "title": "AI Astrology Chat"
+      },
+      "marketplace": {
+        "desc": "Book live consultations with verified Vedic astrologers worldwide.",
+        "title": "Expert Astrologers"
+      },
+      "matching": {
+        "desc": "Comprehensive compatibility analysis with Ashtakoot, Manglik, Nadi, and 15+ factors.",
+        "title": "Kundali Matching"
+      },
+      "predictions": {
+        "desc": "Yearly, monthly, and daily forecasts with transit timeline and dasha analysis.",
+        "title": "Predictions & Transits"
+      },
+      "subtitle": "From birth charts to predictive analytics, our platform combines ancient wisdom with modern technology.",
+      "title": "Everything You Need for Astrological Mastery"
+    },
+    "hero": {
+      "ctaPrimary": "Start Free",
+      "ctaSecondary": "Sign In",
+      "subtitle": "Discover your cosmic blueprint with precision calculations, AI insights, and human astrologer consultations — all in one platform.",
+      "title": "AI-Powered Vedic Astrology"
+    },
+    "stats": {
+      "charts": "Charts Generated",
+      "languages": "Languages",
+      "uptime": "Uptime",
+      "users": "Active Users"
     }
   }
 }
