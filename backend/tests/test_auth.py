@@ -12,7 +12,7 @@ async def test_register_success(client: AsyncClient):
         "name": "Test User",
         "role": "user",
     })
-    assert resp.status_code == 200, f"{resp.status_code}: {resp.text}"
+    assert resp.status_code == 201, f"{resp.status_code}: {resp.text}"
     data = resp.json()
     assert data["user"]["email"] == "user@example.com"
     assert data["user"]["role"] == "user"
@@ -29,7 +29,7 @@ async def test_register_as_admin(client: AsyncClient):
         "name": "Admin User",
         "role": "admin",
     })
-    assert resp.status_code == 200
+    assert resp.status_code == 201
     data = resp.json()
     assert data["user"]["role"] == "admin"
 

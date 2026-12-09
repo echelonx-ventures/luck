@@ -313,7 +313,7 @@ async def auth_client(client: AsyncClient) -> AsyncGenerator[AsyncClient, None]:
         "name": "Auth User",
         "role": "user",
     })
-    assert resp.status_code == 200, f"Register failed: {resp.text}"
+    assert resp.status_code == 201, f"Register failed: {resp.text}"
 
     # Login
     resp = await client.post("/api/v1/auth/login", json={
@@ -346,7 +346,7 @@ async def admin_client(client: AsyncClient) -> AsyncGenerator[AsyncClient, None]
         "name": "Admin User",
         "role": "admin",
     })
-    assert resp.status_code == 200, f"Register failed: {resp.text}"
+    assert resp.status_code == 201, f"Register failed: {resp.text}"
 
     # Login
     resp = await client.post("/api/v1/auth/login", json={

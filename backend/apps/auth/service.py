@@ -20,6 +20,11 @@ from .models import RefreshToken, User, permissions_for_role
 
 logger = logging.getLogger(__name__)
 
+# Brute-force protection: lock the account for 15 minutes after 5
+# consecutive failed logins.
+LOCKOUT_THRESHOLD = 5
+LOCKOUT_WINDOW = timedelta(minutes=15)
+
 
 def _token_exp() -> timedelta:
     return timedelta(minutes=Settings().jwt_expire_minutes)
@@ -89,8 +94,42 @@ class AuthService:
         result = await self.session.execute(select(User).where(User.email == email))
         user = result.scalar_one_or_none()
 
+        # Check lockout window before any credential check — even a correct
+        # password is refused while the account is locked. SQLite returns
+        # naive datetimes, so normalise before comparing.
+        if user and user.locked_until:
+            locked_until = user.locked_until
+            if locked_until.tzinfo is None:
+                locked_until = locked_until.replace(tzinfo=UTC)
+            if locked_until > datetime.now(UTC):
+                raise HTTPException(
+                    status_code=423,
+                    detail="Account temporarily locked due to too many failed "
+                    "login attempts. Try again later.",
+                )
+
         if not user or not verify_password(password, user.hashed_password):
+            # Brute-force protection: count the failure and lock the account
+            # once the threshold is reached. The attempt that trips the
+            # threshold reports the lockout (423) so the client learns the
+            # account state immediately instead of on the next try.
+            if user:
+                user.failed_login_attempts = (user.failed_login_attempts or 0) + 1
+                if user.failed_login_attempts >= LOCKOUT_THRESHOLD:
+                    user.locked_until = datetime.now(UTC) + LOCKOUT_WINDOW
+                    await self.session.commit()
+                    raise HTTPException(
+                        status_code=423,
+                        detail="Account temporarily locked due to too many "
+                        "failed login attempts. Try again later.",
+                    )
+            await self.session.commit()
             raise HTTPException(status_code=401, detail="Invalid credentials")
+
+        # Successful login: reset the failure counter and clear any lock.
+        if user.failed_login_attempts or user.locked_until:
+            user.failed_login_attempts = 0
+            user.locked_until = None
 
         if not user.is_active:
             raise HTTPException(status_code=403, detail="Account is disabled")

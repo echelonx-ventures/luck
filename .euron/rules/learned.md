@@ -3,7 +3,7 @@
 
 # Learned in this project
 
-- Tests: `cd /Users/bipin/Desktop/luck/backend && python3 -m pytest tests/ -x --tb=short -q -W ignore::DeprecationWarning 2>&1 | …` works here (passed 103x, last 2026-12-08). Use it to verify changes.
+- Tests: `cd /Users/bipin/Desktop/luck/backend && python3 -m pytest tests/ -x --tb=short -q -W ignore::DeprecationWarning 2>&1 | …` works here (passed 104x, last 2026-12-09). Use it to verify changes.
 - Tests: `cd /Users/bipin/Desktop/luck/backend && python3 -m pytest tests/ -x --tb=short -q 2>&1 | head -80` works here (passed 24x, last 2026-11-27). Use it to verify changes.
 - Tests: `cd /Users/bipin/Desktop/luck/backend && python3 -m pytest tests/test_settings.py tests/test_auth.py tests/test_health.p…` has failed 2x and never passed; check why before relying on it.
 - Lint / type check: `cd /Users/bipin/Desktop/luck/frontend && npx tsc --noEmit --pretty 2>&1 | head -40` works here (passed 3x, last 2026-12-08). Use it to verify changes.

@@ -98,6 +98,12 @@ class User(Base):
     reset_token_expires_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Account lockout (brute-force protection)
+    failed_login_attempts: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False, server_default="0"
+    )
+    locked_until: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
+
     # Two-factor authentication (TOTP)
     totp_secret: Mapped[str] = mapped_column(Text, nullable=True)
     two_fa_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")

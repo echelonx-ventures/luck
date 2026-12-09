@@ -7,7 +7,7 @@ import logging
 from apps.email.service import EmailService
 from core.config import Settings, settings
 from core.database import get_db
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -73,7 +73,11 @@ def _get_email_service() -> EmailService:
 
 # ── endpoints ────────────────────────────────────────────────────────────────
 
-@router.post("/register", response_model=RegisterResponse)
+@router.post(
+    "/register",
+    response_model=RegisterResponse,
+    status_code=status.HTTP_201_CREATED,
+)
 async def register(
     body: UserCreate,
     response: Response,

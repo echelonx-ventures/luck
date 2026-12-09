@@ -365,33 +365,34 @@ class TestAlembicSingleHead:
                 current = parent_of.get(current)
 
     def test_head_is_merge_of_rls_join_and_2fa(self):
-        """The merge head must list both previous heads as parents so that
-        databases stamped at either branch upgrade correctly."""
-        import re
+        """The single alembic head must descend from the merge of the two
+        previous heads (012_rls_join and 013_add_2fa) so that databases
+        stamped at either branch upgrade correctly. Uses alembic's own
+        ScriptDirectory instead of regex parsing of migration files."""
+        from alembic.config import Config
+        from alembic.script import ScriptDirectory
 
-        versions_dir = BACKEND_ROOT / "alembic" / "versions"
-        revisions, _ = self._parse_graph()
-        heads = [rev for rev in revisions if rev not in
-                 {d for d in self._head_parents(versions_dir)}]
-        assert len(heads) == 1
-        merge_file = next(
-            p for p in versions_dir.glob("*.py")
-            if re.search(
-                rf"^revision(?::\s*[^=]+)?\s*=\s*[\"']{re.escape(heads[0])}[\"']",
-                p.read_text(),
-                re.M,
+        script = ScriptDirectory.from_config(Config(str(BACKEND_ROOT / "alembic.ini")))
+        heads = script.get_heads()
+        assert len(heads) == 1, f"expected a single alembic head, found {heads}"
+
+        # Walk every ancestor of the head; the merge revision must appear
+        # and must declare both branch revisions as parents.
+        ancestors: set[str] = set()
+        merge_rev = None
+        for rev in script.walk_revisions():
+            ancestors.add(rev.revision)
+            downs = rev.down_revision
+            parents = (
+                {downs} if isinstance(downs, str) else set(downs or ())
             )
+            if {"012_rls_join", "013_add_2fa"} <= parents:
+                merge_rev = rev.revision
+        assert merge_rev is not None, (
+            "No revision merges both 012_rls_join and 013_add_2fa; "
+            "databases stamped at either branch cannot upgrade to head"
         )
-        content = merge_file.read_text()
-        down_match = re.search(
-            r"^down_revision(?::\s*[^=]+)?\s*=\s*(.+)$", content, re.M
-        )
-        assert down_match, "merge head must declare down_revision"
-        parents = set(re.findall(r"[\"']([^\"']+)[\"']", down_match.group(1)))
-        assert {"012_rls_join", "013_add_2fa"} <= parents, (
-            f"Merge head {merge_file.name} must merge both previous heads "
-            f"012_rls_join and 013_add_2fa; found parents {parents}"
-        )
+        assert merge_rev in ancestors
 
     @staticmethod
     def _head_parents(versions_dir) -> set[str]:
