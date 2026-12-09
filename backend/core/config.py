@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     # JWT
     jwt_secret: Annotated[str, Field(min_length=32)]  # Required: set via LUCK_JWT_SECRET env var (64+ chars for production)
     jwt_algorithm: str = "HS256"
-    jwt_expire_minutes: int = 1440
+    jwt_expire_minutes: int = 30
     jwt_refresh_expire_minutes: int = 10080  # 7 days
     jwt_secret_rotation_enabled: bool = False
     jwt_previous_secrets: str = ""  # Comma-separated list of previous secrets for rotation

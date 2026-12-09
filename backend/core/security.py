@@ -1,11 +1,18 @@
 """JWT token handling and password hashing.
 
-Provides password verification, access/refresh token creation,
-and token decoding using the project's ``Settings`` for secrets.
-Supports JWT secret rotation via multiple valid secrets.
+Provides password verification, access/refresh token creation, and token
+decoding using the project's ``Settings`` for secrets. Supports JWT secret
+rotation via multiple valid secrets.
+
+Each token helper is defined exactly once: duplicate definitions in this
+module would silently shadow each other. Access tokens are short-lived
+(default ``LUCK_JWT_EXPIRE_MINUTES``) and are the only tokens accepted by
+``decode_token`` for API authentication — refresh tokens are opaque random
+strings verified against the ``refresh_tokens`` table.
 
 Password hashing: Uses Argon2id (primary) with bcrypt fallback for migration.
 """
+
 import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -53,57 +60,26 @@ def hash_password(password: str) -> str:
     return _argon2_hasher.hash(password)
 
 
-def create_access_token(
-    subject: str,
-    expires_delta: timedelta,
-    token_data: dict[str, Any] | None = None,
-) -> str:
-    """Create a short-lived JWT access token.
-
-    Args:
-        subject: Typically a user ID or tenant identifier.
-        expires_delta: How long the token remains valid.
-        token_data: Extra claims to embed (e.g. tenant_id, roles).
-
-    Returns:
-        The encoded JWT string.
-    """
-    to_encode = {"sub": subject} | (token_data or {})
-    expire = datetime.now(UTC) + expires_delta
-    to_encode["exp"] = expire
-    return jwt.encode(to_encode, get_jwt_secret(), algorithm=get_jwt_algorithm())
-
-
-def create_refresh_token(
-    subject: str,
-    expires_delta: timedelta,
-) -> str:
-    """Create a long-lived JWT refresh token."""
-    expire = datetime.now(UTC) + expires_delta
-    return jwt.encode(
-        {"sub": subject, "exp": expire, "type": "refresh"},
-        get_jwt_secret(),
-        algorithm=get_jwt_algorithm(),
-    )
-
-
-def decode_token(token: str) -> dict[str, Any]:
-    """Decode and verify a JWT token.
-
-    Raises:
-        ValueError: If the token is missing, expired, or otherwise invalid.
-    """
-    try:
-        return jwt.decode(token, get_jwt_secret(), algorithms=[get_jwt_algorithm()])
-    except JWTError as e:
-        raise ValueError(f"Invalid token: {e}") from e
+# ---------------------------------------------------------------------------
+# JWT secret helpers (single definitions)
+# ---------------------------------------------------------------------------
 
 
 def get_jwt_secret() -> str:
-    """Return the JWT signing secret from application settings."""
+    """Return the current JWT signing secret from application settings.
+
+    Raises when unset or left at the insecure default so a fresh deployment
+    cannot silently sign tokens with a known value.
+    """
     from .config import settings
 
-    return settings.jwt_secret
+    secret = (settings.jwt_secret or "").strip()
+    if not secret or secret == "change-me-in-production":
+        raise ValueError(
+            "LUCK_JWT_SECRET must be set to a strong value. Generate one with: "
+            "python -c \"import secrets; print(secrets.token_hex(32))\""
+        )
+    return secret
 
 
 def get_jwt_algorithm() -> str:
@@ -121,7 +97,7 @@ def get_jwt_secrets() -> list[str]:
     """
     from .config import settings
 
-    secrets_list = [settings.jwt_secret]
+    secrets_list = [get_jwt_secret()]
     if settings.jwt_secret_rotation_enabled and settings.jwt_previous_secrets:
         prev_secrets = [s.strip() for s in settings.jwt_previous_secrets.split(",") if s.strip()]
         secrets_list.extend(prev_secrets)
@@ -133,58 +109,67 @@ def get_current_jwt_secret() -> str:
     return get_jwt_secrets()[0]
 
 
-def decode_token(token: str) -> dict[str, Any]:
-    """Decode and verify a JWT token, trying all valid secrets (rotation support).
-
-    Raises:
-        ValueError: If the token is missing, expired, or otherwise invalid with all secrets.
-    """
-    secrets_list = get_jwt_secrets()
-    last_error = None
-
-    for secret in secrets_list:
-        try:
-            return jwt.decode(token, secret, algorithms=[get_jwt_algorithm()])
-        except JWTError as e:
-            last_error = e
-            continue
-
-    # If we get here, all secrets failed
-    raise ValueError(f"Invalid token: {last_error}")
+# ---------------------------------------------------------------------------
+# Access tokens (short-lived, the only tokens decode_token accepts)
+# ---------------------------------------------------------------------------
 
 
 def create_access_token(
     subject: str,
-    expires_delta: timedelta,
+    expires_delta: timedelta | None = None,
     token_data: dict[str, Any] | None = None,
 ) -> str:
     """Create a short-lived JWT access token.
 
     Args:
         subject: Typically a user ID or tenant identifier.
-        expires_delta: How long the token remains valid.
+        expires_delta: How long the token remains valid; defaults to
+            ``LUCK_JWT_EXPIRE_MINUTES``.
         token_data: Extra claims to embed (e.g. tenant_id, roles).
 
     Returns:
         The encoded JWT string.
     """
-    to_encode = {"sub": subject} | (token_data or {})
+    if expires_delta is None:
+        from .config import settings
+
+        expires_delta = timedelta(minutes=settings.jwt_expire_minutes)
+    to_encode = {"sub": subject, "type": "access"} | (token_data or {})
     expire = datetime.now(UTC) + expires_delta
     to_encode["exp"] = expire
     return jwt.encode(to_encode, get_current_jwt_secret(), algorithm=get_jwt_algorithm())
 
 
-def create_refresh_token(
-    subject: str,
-    expires_delta: timedelta,
-) -> str:
-    """Create a long-lived JWT refresh token."""
-    expire = datetime.now(UTC) + expires_delta
-    return jwt.encode(
-        {"sub": subject, "exp": expire, "type": "refresh"},
-        get_current_jwt_secret(),
-        algorithm=get_jwt_algorithm(),
-    )
+def decode_token(token: str) -> dict[str, Any]:
+    """Decode and verify an ACCESS JWT token, trying all valid secrets.
+
+    Refresh tokens are rejected: API authentication must never accept a
+    long-lived refresh credential.
+
+    Raises:
+        ValueError: If the token is missing, expired, a refresh token, or
+            otherwise invalid with all secrets.
+    """
+    secrets_list = get_jwt_secrets()
+    last_error: Exception | None = None
+
+    for secret in secrets_list:
+        try:
+            payload = jwt.decode(token, secret, algorithms=[get_jwt_algorithm()])
+        except JWTError as e:
+            last_error = e
+            continue
+        if payload.get("type") != "access":
+            raise ValueError("Token is not an access token")
+        return payload
+
+    # If we get here, all secrets failed
+    raise ValueError(f"Invalid token: {last_error}")
+
+
+# ---------------------------------------------------------------------------
+# Refresh tokens (opaque random strings, verified against the DB)
+# ---------------------------------------------------------------------------
 
 
 def hash_refresh_token(token: str) -> str:
@@ -196,7 +181,8 @@ def generate_refresh_token() -> tuple[str, str]:
     """Generate a secure refresh token and its hash.
 
     Returns:
-        tuple: (plain_token, token_hash) - plain for client, hash for DB storage
+        tuple: (plain_token, token_hash) - plain for the client cookie,
+        hash for DB storage.
     """
     token = secrets.token_urlsafe(48)
     token_hash = hash_refresh_token(token)

@@ -72,7 +72,6 @@ services:
       LUCK_REDIS_URL: redis://redis:6379/0
       LUCK_DEBUG: "false"
       LUCK_JWT_SECRET: ${LUCK_JWT_SECRET:-local-dev-secret-key-change-in-production-32chars}
-      LUCK_JWT_REFRESH_SECRET: ${LUCK_JWT_REFRESH_SECRET:-local-dev-refresh-secret-key-change-in-prod-32chars}
       LUCK_CORS_ORIGINS_STR: ${CORS_ORIGINS:-http://localhost:3000,http://localhost}
       LUCK_SMTP_HOST: ${LUCK_SMTP_HOST:-mailhog}
       LUCK_SMTP_PORT: ${LUCK_SMTP_PORT:-1025}

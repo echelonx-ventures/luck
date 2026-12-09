@@ -131,7 +131,6 @@ services:
       LUCK_REDIS_URL: redis://redis:6379/0
       LUCK_DEBUG: "false"
       LUCK_JWT_SECRET: ${LUCK_JWT_SECRET}
-      LUCK_JWT_REFRESH_SECRET: ${LUCK_JWT_REFRESH_SECRET}
       LUCK_CORS_ORIGINS_STR: ${CORS_ORIGINS:-https://luck.example.com}
       LUCK_SMTP_HOST: ${LUCK_SMTP_HOST}
       LUCK_SMTP_PORT: ${LUCK_SMTP_PORT:-587}

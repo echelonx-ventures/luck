@@ -259,7 +259,7 @@ DEFAULT_SETTINGS: list[tuple[str, str | None, SettingCategory, bool, str]] = [
     ("cors_origins", "http://localhost:3000", SettingCategory.api, False, "Allowed CORS origins (comma-separated)"),
     # ── JWT ──
     ("jwt_algorithm", "HS256", SettingCategory.auth, False, "JWT signing algorithm"),
-    ("jwt_expire_minutes", "1440", SettingCategory.auth, False, "JWT access token expiry (minutes)"),
+    ("jwt_expire_minutes", "30", SettingCategory.auth, False, "JWT access token expiry (minutes)"),
     # ── SMTP ──
     ("smtp_host", "localhost", SettingCategory.smtp, False, "SMTP server hostname"),
     ("smtp_port", "587", SettingCategory.smtp, False, "SMTP server port"),
