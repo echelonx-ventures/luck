@@ -210,7 +210,6 @@ async def get_chat_session(
     result = await db.execute(
         select(ChatSession)
         .where(ChatSession.id == session_id, ChatSession.user_id == user_id)
-        .options(selectinload(ChatSession.messages))
     )
     session = result.scalar_one_or_none()
     if not session:
@@ -389,8 +388,25 @@ async def _build_context_messages(
         system_content = session.system_prompt or ASTROLOGY_SYSTEM_PROMPT
         # Add chart context if available
         if session.context_chart_id:
-            # TODO: Fetch chart data and inject into system prompt
-            pass
+            from apps.chart.models import BirthChart
+
+            chart_result = await db.execute(
+                select(BirthChart).where(BirthChart.id == str(session.context_chart_id))
+            )
+            chart = chart_result.scalar_one_or_none()
+            if chart:
+                chart_ctx = (
+                    f"\n\n--- User's Birth Chart Context ---\n"
+                    f"Name: {chart.name}\n"
+                    f"Birth: {chart.birth_day:02d}-{chart.birth_month:02d}-{chart.birth_year} "
+                    f"at {int(chart.birth_hour):02d}:{int(chart.birth_minute):02d} "
+                    f"({chart.birth_latitude:.4f}°N, {chart.birth_longitude:.4f}°E)\n"
+                    f"Timezone: {chart.timezone}\n"
+                    f"Ayanamsa: {chart.ayanamsa}, House system: {chart.house_system}"
+                )
+                if chart.calculated_data:
+                    chart_ctx += "\nChart calculations are available in the session data."
+                system_content += chart_ctx
         messages.append({"role": "system", "content": system_content})
 
     # Get recent messages (last 20 for context)
