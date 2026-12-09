@@ -29,6 +29,13 @@ class Settings(BaseSettings):
     max_overflow: int = 10
 
     # Cache
+    # Rate limiting: fail closed (refuse) when Redis is down instead of
+    # failing open (allow). Production default: True — brute-force protection
+    # on pre-auth routes must never silently disappear during a Redis outage.
+    # The test rig (tests/conftest.py) sets this to false because the unit
+    # tests run without a Redis server.
+    rate_limiter_fail_closed_on_outage: bool = True
+
     redis_url: str = "redis://localhost:6379/0"
     cache_ttl: int = 300
 

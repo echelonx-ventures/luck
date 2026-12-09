@@ -1,10 +1,17 @@
 """Shared test fixtures for the Luck platform backend."""
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 from collections.abc import AsyncGenerator, AsyncIterator
 from pathlib import Path
+
+# The unit-test rig runs WITHOUT a Redis server. Fail-closed rate limiting
+# (the production default) would 503 every request; disable it for tests so
+# the rest of the suite exercises the intended code paths. Production keeps
+# LUCK_RATE_LIMITER_FAIL_CLOSED_ON_OUTAGE=true.
+os.environ.setdefault("LUCK_RATE_LIMITER_FAIL_CLOSED_ON_OUTAGE", "false")
 
 import pytest_asyncio
 from fastapi import Request

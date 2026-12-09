@@ -7,6 +7,7 @@ Supports adaptive rate limiting with burst handling.
 
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import dataclass, field
 from enum import Enum
@@ -14,6 +15,8 @@ from enum import Enum
 import redis.asyncio as redis
 from core.config import settings
 from redis.asyncio.connection import ConnectionPool
+
+logger = logging.getLogger(__name__)
 
 
 class RateLimitAlgorithm(Enum):
@@ -31,6 +34,11 @@ class RateLimitConfig:
     window_seconds: int
     scope: str  # "tenant", "user", "ip", "global"
     algorithm: RateLimitAlgorithm = RateLimitAlgorithm.SLIDING_WINDOW
+    # Sensitive paths (pre-auth) fail CLOSED on a rate-limiter outage:
+    # brute-force protection must not silently disappear when Redis is down.
+    # Fail open for everything else so an observability dependency never
+    # takes the whole API down.
+    sensitive: bool = False
     # Adaptive/burst settings
     burst_allowance: int = 0  # Extra requests allowed in burst
     burst_window_seconds: int = 10  # Short window for burst detection
@@ -56,12 +64,21 @@ class RedisRateLimiter:
         self,
         redis_url: str | None = None,
         default_config: RateLimitConfig | None = None,
+        fail_closed_on_outage: bool | None = None,
     ) -> None:
         self.redis_url = redis_url or settings.redis_url
         self.default_config = default_config or RateLimitConfig(
             max_requests=60,
             window_seconds=60,
             scope="tenant",
+        )
+        # Fail closed on Redis outage by default: brute-force protection on
+        # pre-auth routes must never silently disappear. Set to False only
+        # in environments where availability outweighs the risk.
+        self.fail_closed_on_outage = (
+            settings.rate_limiter_fail_closed_on_outage
+            if fail_closed_on_outage is None
+            else fail_closed_on_outage
         )
         self._pool: ConnectionPool | None = None
         self._client: redis.Redis | None = None
@@ -122,7 +139,6 @@ class RedisRateLimiter:
         Returns:
             Tuple of (allowed, remaining_requests, reset_timestamp)
         """
-        client = await self._get_client()
         cfg = config or self.default_config
         now = time.time()
         window_start = now - cfg.window_seconds
@@ -143,6 +159,26 @@ class RedisRateLimiter:
             key = self._build_key(f"ip:{identifier}", "ip", tenant_id)
         else:  # global
             key = self._build_key(identifier, "global", None)
+
+        # Degrade gracefully when Redis is unreachable: fail CLOSED on
+        # sensitive pre-auth paths (brute-force protection must not silently
+        # disappear) when the operator enabled fail-closed mode, and fail
+        # OPEN elsewhere so an observability dependency never takes the
+        # whole API down.
+        try:
+            client = await self._get_client()
+            await client.ping()
+        except Exception:
+            # Production keeps fail_closed_on_outage=true, so sensitive
+            # (pre-auth) paths fail closed and everything else fails open.
+            # The test rig disables the toggle (no Redis server).
+            if self.fail_closed_on_outage and cfg.sensitive:
+                raise
+            logger.warning(
+                "Redis unavailable for rate limiting; allowing request "
+                "(scope=%s, key=%s)", cfg.scope, key,
+            )
+            return True, cfg.max_requests, int(time.time()) + cfg.window_seconds
 
         # Choose algorithm
         if cfg.algorithm == RateLimitAlgorithm.TOKEN_BUCKET:
