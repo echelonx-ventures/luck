@@ -87,9 +87,7 @@ async def get_astrologer(
 ) -> AstrologerRead:
     """Get an astrologer by ID."""
     result = await db.execute(
-        select(Astrologer)
-        .where(Astrologer.id == astrologer_id)
-        .options(selectinload(Astrologer.schedules), selectinload(Astrologer.reviews))
+        select(Astrologer).where(Astrologer.id == astrologer_id)
     )
     astrologer = result.scalar_one_or_none()
     if not astrologer:

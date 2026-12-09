@@ -1053,29 +1053,17 @@ async def get_available_slots(
     date: datetime,
     duration_minutes: int = 30,
 ) -> list[datetime]:
-    """Get available time slots for an astrologer on a given date."""
-    # TODO: Implement based on astrologer schedule/availability
-    # Mock implementation
-    start_of_day = date.replace(hour=9, minute=0, second=0, microsecond=0)
-    end_of_day = date.replace(hour=18, minute=0, second=0, microsecond=0)
+    """Get available time slots for an astrologer on a given date.
 
-    # Get existing bookings
-    result = await db.execute(
-        select(AstrologerBooking.scheduled_at).where(
-            AstrologerBooking.astrologer_id == astrologer_id,
-            AstrologerBooking.scheduled_at >= start_of_day,
-            AstrologerBooking.scheduled_at < end_of_day,
-            AstrologerBooking.status.in_(["pending", "confirmed"]),
-        )
+    Delegates to the marketplace service's real schedule-driven
+    implementation to avoid duplication.
+    """
+    from apps.astrologer_marketplace.service import get_available_slots as _marketplace_slots
+
+    slots = await _marketplace_slots(
+        db,
+        uuid.UUID(astrologer_id) if isinstance(astrologer_id, str) else astrologer_id,
+        date,
+        duration_minutes,
     )
-    booked_slots = {row[0] for row in result.all()}
-
-    # Generate available slots
-    slots = []
-    current = start_of_day
-    while current + timedelta(minutes=duration_minutes) <= end_of_day:
-        if current not in booked_slots:
-            slots.append(current)
-        current += timedelta(minutes=duration_minutes)
-
-    return slots
+    return [s.start_time for s in slots]
