@@ -21,6 +21,7 @@ from .schemas import (
     DataExportRequest,
     DataExportResponse,
     ForgotPasswordRequest,
+    LoginChallengeResponse,
     RefreshRequest,
     RegisterResponse,
     ResetPasswordRequest,
@@ -96,13 +97,21 @@ async def register(
     )
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login")
 async def login(
     body: UserLogin,
     response: Response,
     service: AuthService = Depends(_get_service),
 ):
-    user, access, refresh = await service.login(body.email, body.password)
+    user, access, refresh = await service.login(
+        body.email, body.password, body.totp_code
+    )
+    if access is None or refresh is None:
+        # Account has 2FA enabled: issue no tokens, challenge the client.
+        return LoginChallengeResponse(
+            detail="Two-factor authentication required. "
+            "Submit the 6-digit code via the totp_code field.",
+        )
     _set_auth_cookie(response, access)
     return TokenResponse(
         access_token=access,

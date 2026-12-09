@@ -90,7 +90,9 @@ class AuthService:
 
     # ── login ────────────────────────────────────────────────────────────────
 
-    async def login(self, email: str, password: str) -> tuple[User, str, str]:
+    async def login(
+        self, email: str, password: str, totp_code: str | None = None
+    ) -> tuple[User, str, str] | tuple[User, None, None]:
         result = await self.session.execute(select(User).where(User.email == email))
         user = result.scalar_one_or_none()
 
@@ -133,6 +135,19 @@ class AuthService:
 
         if not user.is_active:
             raise HTTPException(status_code=403, detail="Account is disabled")
+
+        # 2FA challenge: when the account has TOTP enabled, no tokens are
+        # issued until the correct code is supplied. Password alone is not
+        # enough — this is the second factor, enforced server-side.
+        if user.two_fa_enabled and user.totp_secret:
+            if not totp_code:
+                return user, None, None
+            import pyotp
+            totp = pyotp.TOTP(user.totp_secret)
+            if not totp.verify(totp_code, valid_window=1):
+                raise HTTPException(
+                    status_code=401, detail="Invalid two-factor code"
+                )
 
         access = create_access_token(
             subject=email,

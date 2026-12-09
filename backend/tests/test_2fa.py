@@ -134,3 +134,81 @@ async def test_2fa_disable_with_wrong_password_rejected(client: AsyncClient):
         headers=headers,
     )
     assert resp.status_code == 401
+
+
+# ── login enforcement ────────────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_login_without_totp_code_returns_challenge(client: AsyncClient):
+    """With 2FA enabled, login with password only issues NO tokens."""
+    headers = await _register_and_login(client)
+    setup_resp = await client.post("/api/v1/auth/2fa/setup", headers=headers)
+    code = pyotp.TOTP(setup_resp.json()["secret"]).now()
+    await client.post("/api/v1/auth/2fa/verify", json={"code": code}, headers=headers)
+
+    resp = await client.post("/api/v1/auth/login", json={
+        "email": "2fa-test@example.com",
+        "password": "TestPass@x9kLm!",
+    })
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["two_factor_required"] is True
+    assert "access_token" not in data
+    assert "refresh_token" not in data
+
+
+@pytest.mark.asyncio
+async def test_login_with_correct_totp_code_returns_tokens(client: AsyncClient):
+    """With 2FA enabled and the correct TOTP code, login succeeds."""
+    headers = await _register_and_login(client)
+    setup_resp = await client.post("/api/v1/auth/2fa/setup", headers=headers)
+    secret = setup_resp.json()["secret"]
+    code = pyotp.TOTP(secret).now()
+    await client.post("/api/v1/auth/2fa/verify", json={"code": code}, headers=headers)
+
+    resp = await client.post("/api/v1/auth/login", json={
+        "email": "2fa-test@example.com",
+        "password": "TestPass@x9kLm!",
+        "totp_code": pyotp.TOTP(secret).now(),
+    })
+    assert resp.status_code == 200, f"{resp.status_code}: {resp.text}"
+    data = resp.json()
+    assert "access_token" in data
+    assert data["user"]["email"] == "2fa-test@example.com"
+
+
+@pytest.mark.asyncio
+async def test_login_with_wrong_totp_code_rejected(client: AsyncClient):
+    """A wrong TOTP code is refused with 401 and issues no tokens."""
+    headers = await _register_and_login(client)
+    setup_resp = await client.post("/api/v1/auth/2fa/setup", headers=headers)
+    code = pyotp.TOTP(setup_resp.json()["secret"]).now()
+    await client.post("/api/v1/auth/2fa/verify", json={"code": code}, headers=headers)
+
+    resp = await client.post("/api/v1/auth/login", json={
+        "email": "2fa-test@example.com",
+        "password": "TestPass@x9kLm!",
+        "totp_code": "000000",
+    })
+    assert resp.status_code == 401
+    assert "access_token" not in resp.json()
+
+
+@pytest.mark.asyncio
+async def test_login_without_2fa_unaffected(client: AsyncClient):
+    """Accounts without 2FA log in exactly as before (no regression)."""
+    await client.post("/api/v1/auth/register", json={
+        "email": "no2fa-login@example.com",
+        "password": "TestPass@x9kLm!",
+        "name": "No 2FA User",
+        "role": "user",
+    })
+    resp = await client.post("/api/v1/auth/login", json={
+        "email": "no2fa-login@example.com",
+        "password": "TestPass@x9kLm!",
+    })
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "access_token" in data
+    assert "two_factor_required" not in data

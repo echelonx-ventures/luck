@@ -44,6 +44,10 @@ class UserCreate(BaseModel):
 class UserLogin(BaseModel):
     email: str
     password: str
+    # Optional TOTP code, required when the account has 2FA enabled.
+    totp_code: str | None = Field(
+        default=None, min_length=6, max_length=6, description="6-digit TOTP code"
+    )
 
     @field_validator("email")
     @classmethod
@@ -89,6 +93,16 @@ class TokenResponse(BaseModel):
     refresh_token: str
     token_type: str = "bearer"
     user: UserOut
+
+
+class LoginChallengeResponse(BaseModel):
+    """Returned instead of tokens when the account has 2FA enabled.
+
+    The client must POST /auth/login again with ``totp_code`` to receive
+    the tokens. No access or refresh token is ever issued at this stage.
+    """
+    two_factor_required: bool = True
+    detail: str
 
 
 class RegisterResponse(BaseModel):
