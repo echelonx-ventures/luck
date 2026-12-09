@@ -287,6 +287,10 @@ async def client() -> AsyncGenerator[AsyncClient, None]:
             finally:
                 await s.commit()
 
+    # Reset rate limiter state for this test (prevents 429 leaks across tests)
+    from core.rate_limiter import reset_rate_limiter_cache
+    reset_rate_limiter_cache()
+
     app_instance = create_application()
     app_instance.dependency_overrides[get_db] = _test_get_db
     # Store engine on app state for middleware to check dialect
